@@ -1,3 +1,7 @@
+## New in 1.3.1
+
+- **Studio is the default look again.** The Graphite and Spectrum looks are still in Settings, Look, but nothing switches to them on its own. Spectrum no longer uses pink or purple: it follows your accent colour only.
+
 ## New in 1.3.0
 
 - **Sites opens as cards.** Each site is a big colourful card with its first letter, address, type and quick actions. The List view is one click away and your choice is remembered. A site with a preview picture shows it instead of the colour.

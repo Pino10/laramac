@@ -7,7 +7,7 @@ describe('Graphite and Spectrum looks', () => {
   it('is accepted and is the default for new installs', () => {
     expect(sanitizeSettingsPatch({ glassStyle: 'graphite' })).toEqual({ glassStyle: 'graphite' })
     expect(sanitizeSettingsPatch({ glassStyle: 'spectrum' })).toEqual({ glassStyle: 'spectrum' })
-    expect(rf('src/main/settings.ts', 'utf8')).toContain("glassStyle: 'spectrum'")
+    expect(rf('src/main/settings.ts', 'utf8')).toContain("glassStyle: 'studio'")
     expect(() => sanitizeSettingsPatch({ glassStyle: 'midnight' })).toThrow()
   })
   it('has a stylesheet that only applies to the Graphite look', () => {

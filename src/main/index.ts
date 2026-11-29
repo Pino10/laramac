@@ -3630,8 +3630,8 @@ app.whenReady().then(() => {
       }
     })()
   }, 25_000)
-  // 1.2.1 brings the Spectrum look as the default; it reaches everyone once, and Settings, Look switches back.
-  if ((getSettings().lookVersion ?? 0) < 25) setSettings({ glassStyle: 'spectrum', lookVersion: 25 })
+  // 1.3.1 puts the Studio look back as the default (the Graphite and Spectrum looks stay in Settings, Look).
+  if ((getSettings().lookVersion ?? 0) < 26) setSettings({ glassStyle: 'studio', lookVersion: 26 })
   // Light, dark or the Mac's own: for the window, its glass and Laramac Code.
   nativeTheme.themeSource = getSettings().appearance === 'light' ? 'light' : getSettings().appearance === 'auto' ? 'system' : 'dark'
   ensureWww()
