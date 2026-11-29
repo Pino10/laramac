@@ -684,19 +684,19 @@ html[data-glass='spectrum'] .code-hero {
 
 /* Spectrum: what makes it different from Graphite. */
 html[data-glass='spectrum'] {
-  --canvas: 12 9 24;
-  --void: #0c0918;
-  --glass: #151030;
-  --glass-strong: #1c1640;
-  --glass-solid: #261e52;
-  --glass-edge: #2b2358;
-  --surface: #151030;
-  --surface-2: #1c1640;
-  --line: #2b2358;
-  --line-strong: #3d3377;
-  --ink: #f3f0ff;
-  --ink-2: #c4bdea;
-  --ink-3: #8f87bd;
+  --canvas: 10 12 18;
+  --void: #0a0d14;
+  --glass: #10141d;
+  --glass-strong: #161b27;
+  --glass-solid: #1e2535;
+  --glass-edge: #242c3d;
+  --surface: #10141d;
+  --surface-2: #161b27;
+  --line: #242c3d;
+  --line-strong: #33405a;
+  --ink: #eef2fa;
+  --ink-2: #b8c2d6;
+  --ink-3: #8a96ad;
   --sel: rgba(160, 130, 255, 0.1);
   --r-xl: 22px;
   --r-lg: 18px;
@@ -721,13 +721,13 @@ html[data-glass='spectrum'][data-tone='light'] {
 html[data-glass='spectrum'] .canvas {
   background:
     radial-gradient(55% 45% at 0% 0%, rgb(var(--a1-rgb) / 0.22), transparent 70%),
-    radial-gradient(45% 40% at 100% 0%, rgba(255, 90, 170, 0.14), transparent 72%),
+    radial-gradient(45% 40% at 100% 0%, rgb(var(--a1-rgb) / 0.08), transparent 72%),
     rgb(var(--canvas));
 }
 html[data-glass='spectrum'][data-tone='light'] .canvas {
   background:
     radial-gradient(55% 45% at 0% 0%, rgb(var(--a1-rgb) / 0.12), transparent 70%),
-    radial-gradient(45% 40% at 100% 0%, rgba(255, 90, 170, 0.08), transparent 72%),
+    radial-gradient(45% 40% at 100% 0%, rgb(var(--a1-rgb) / 0.05), transparent 72%),
     rgb(var(--canvas));
 }
 html[data-glass='spectrum'] .sidebar,
@@ -743,7 +743,7 @@ html[data-glass='spectrum'] .page-title {
 html[data-glass='spectrum'] .nav-item[aria-current='page'],
 html[data-glass='spectrum'][data-tone='dark'] .nav-item[aria-current='page'],
 html[data-glass='spectrum'][data-tone='light'] .nav-item[aria-current='page'] {
-  background: linear-gradient(100deg, rgb(var(--a1-rgb) / 0.38), rgba(255, 90, 170, 0.18));
+  background: linear-gradient(100deg, rgb(var(--a1-rgb) / 0.38), rgb(var(--a1-rgb) / 0.08));
   box-shadow: inset 0 0 0 1px rgb(var(--a1-rgb) / 0.45);
   border-radius: 10px;
 }
@@ -752,7 +752,7 @@ html[data-glass='spectrum'] .nav-item {
 }
 html:root[data-glass='spectrum'] .btn-primary,
 html:root[data-glass='spectrum'] .btn-primary:hover:not(:disabled) {
-  background: linear-gradient(110deg, var(--a1), #ff7ab8);
+  background: linear-gradient(110deg, var(--a1), var(--a1));
   color: #170f33;
   font-weight: 650;
   box-shadow: 0 8px 22px -10px rgb(var(--a1-rgb) / 0.9);
@@ -800,11 +800,11 @@ html[data-glass='spectrum'] .svc-tile:hover {
   box-shadow: 0 14px 34px -18px rgb(var(--a1-rgb) / 0.8);
 }
 html[data-glass='spectrum'] .banner {
-  background: linear-gradient(100deg, rgb(var(--a1-rgb) / 0.2), rgba(255, 90, 170, 0.1));
+  background: linear-gradient(100deg, rgb(var(--a1-rgb) / 0.2), rgb(var(--a1-rgb) / 0.06));
   border-radius: 14px;
 }
 html[data-glass='spectrum'] .switch[aria-checked='true'] {
-  background: linear-gradient(110deg, var(--a1), #ff5aaa);
+  background: linear-gradient(110deg, var(--a1), var(--a1));
 }
 html[data-glass='spectrum'] .main-inner {
   max-width: 1400px;
@@ -815,9 +815,9 @@ html[data-glass='spectrum'] .main-inner {
 .gp-graphite .gp-side, .gp-graphite .gp-card { background: #12151b; border: 1px solid #252b37; }
 .gp-graphite .gp-pop { background: var(--a1, #4ea8ff); border: 1px solid transparent; color: #fff; }
 
-.gp-spectrum { background: radial-gradient(70% 70% at 0% 0%, rgba(124, 77, 255, 0.5), transparent 70%), radial-gradient(60% 60% at 100% 0%, rgba(255, 90, 170, 0.35), transparent 70%), #0c0918; }
-.gp-spectrum .gp-side, .gp-spectrum .gp-card { background: #151030; border: 1px solid #3d3377; border-radius: 8px; }
-.gp-spectrum .gp-pop { background: linear-gradient(110deg, var(--a1, #7c4dff), #ff5aaa); border: 1px solid transparent; color: #fff; }
+.gp-spectrum { background: radial-gradient(70% 70% at 0% 0%, rgba(124, 77, 255, 0.5), transparent 70%), radial-gradient(60% 60% at 100% 0%, rgb(var(--a1-rgb) / 0.2), transparent 70%), #0a0d14; }
+.gp-spectrum .gp-side, .gp-spectrum .gp-card { background: #10141d; border: 1px solid #33405a; border-radius: 8px; }
+.gp-spectrum .gp-pop { background: linear-gradient(110deg, var(--a1, #7c4dff), var(--a1)); border: 1px solid transparent; color: #fff; }
 
 /* ------------------------------------------------ Spectrum: site cards and the first-run plan */
 html[data-glass='spectrum'] .gallery {
@@ -842,7 +842,7 @@ html[data-glass='spectrum'] .gal-thumb {
   border-bottom: 1px solid var(--line);
   background:
     radial-gradient(80% 90% at 15% 0%, hsl(var(--hue, 260) 85% 60% / 0.55), transparent 70%),
-    radial-gradient(70% 80% at 100% 100%, hsl(calc(var(--hue, 260) + 60) 85% 60% / 0.4), transparent 70%),
+    radial-gradient(70% 80% at 100% 100%, hsl(calc(var(--hue, 260) + 30) 70% 55% / 0.35), transparent 70%),
     var(--surface-2);
 }
 html[data-glass='spectrum'] .gal-empty {
@@ -883,7 +883,7 @@ html[data-glass='spectrum'] .plan li {
 }
 html[data-glass='spectrum'] .plan li::before {
   grid-row: 1 / span 2;
-  background: linear-gradient(135deg, var(--a1), #ff7ab8);
+  background: linear-gradient(135deg, var(--a1), var(--a1));
   color: #170f33;
   font-weight: 700;
 }
