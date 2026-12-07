@@ -1,3 +1,9 @@
+## New in 1.4.0
+
+- **PHP updates work again.** The daily PHP build failed on the brand-new 8.6 line, and it was the only line being built, so 8.5 and 8.4 never got their newest fixes. Laramac now builds the newest line and the two before it, so one broken new release can no longer block updates. The app also stops offering a new PHP line until it has a build you can install.
+- **The web server map is back** on Overview and Sites: your sites, the web server and the lines between them.
+- **Looks:** only three remain. **Hound** is the new default: black, white and grey in the Outfit typeface, with red for problems and green for done. It is inspired by the calm style of strikehound.ai, an original take and not a copy. **Spectrum** and **Ion** stay, as dark looks only. Everyone moves to Hound unless they were on Spectrum or Ion.
+
 ## New in 1.3.1
 
 - **Studio is the default look again.** The Graphite and Spectrum looks are still in Settings, Look, but nothing switches to them on its own. Spectrum no longer uses pink or purple: it follows your accent colour only.

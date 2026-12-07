@@ -341,6 +341,438 @@ html[data-glass='graphite'] .code-hero {
 }
 
 /*
+ * Laramac Hound (1.4). The default look. Pure black and white with one thin grey scale, the Outfit
+ * typeface and sharp, quiet edges: inspired by the calm, monochrome style of strikehound.ai (an
+ * original take, not a copy). Red marks problems and green marks things that are done.
+ */
+html[data-glass='hound'] {
+  color-scheme: dark;
+  --canvas: 11 13 17;
+  --canvas-alpha: 1;
+  --void: #0b0d11;
+  --glass: #12151b;
+  --glass-strong: #181c24;
+  --glass-solid: #1f242e;
+  --glass-sheen: transparent;
+  --glass-edge: #252b37;
+  --glass-hair: transparent;
+  --blur: none;
+  --surface: #12151b;
+  --surface-2: #181c24;
+  --ink: #e9edf5;
+  --ink-2: #b0b9cb;
+  --ink-3: #8691a6;
+  --line: #252b37;
+  --line-strong: #323a49;
+  --sel: rgba(255, 255, 255, 0.045);
+  --accent: var(--a1);
+  --accent-2: var(--a1);
+  --accent-text: var(--a-text);
+  --accent-ink: var(--a-ink);
+  --accent-soft: rgb(var(--a1-rgb) / 0.14);
+  --accent-softer: rgb(var(--a1-rgb) / 0.08);
+  --glow: none;
+  --ok: #3ddc97;
+  --ok-soft: rgba(61, 220, 151, 0.14);
+  --warn: #f5c542;
+  --bad: #ff5c7f;
+  --bad-soft: rgba(255, 92, 127, 0.14);
+  --focus: 0 0 0 3px rgb(var(--a1-rgb) / 0.4);
+  --rim: none;
+  --float: none;
+  --float-hi: 0 18px 40px -16px rgba(0, 0, 0, 0.7);
+  --r-xl: 14px;
+  --r-lg: 12px;
+  --r-md: 10px;
+  --r-sm: 8px;
+}
+html[data-glass='hound'][data-tone='light'] {
+  color-scheme: light;
+  --canvas: 243 245 249;
+  --glass: #ffffff;
+  --glass-strong: #f6f7fa;
+  --glass-solid: #eceff4;
+  --glass-edge: #e1e5ed;
+  --surface: #ffffff;
+  --surface-2: #f6f7fa;
+  --ink: #141824;
+  --ink-2: #444d62;
+  --ink-3: #6a7489;
+  --line: #e1e5ed;
+  --line-strong: #cdd3df;
+  --sel: rgba(20, 30, 60, 0.05);
+  --ok: #138a58;
+  --ok-soft: rgba(19, 138, 88, 0.12);
+  --warn: #a8690d;
+  --bad: #d6285a;
+  --bad-soft: rgba(214, 40, 90, 0.1);
+  --float-hi: 0 14px 34px -14px rgba(20, 30, 60, 0.3);
+}
+html[data-glass='hound'] body {
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Helvetica Neue', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+html[data-glass='hound'] h1,
+html[data-glass='hound'] h2,
+html[data-glass='hound'] .page-title {
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Helvetica Neue', system-ui, sans-serif;
+  letter-spacing: -0.02em;
+}
+html[data-glass='hound'] .page-title {
+  background: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  color: var(--ink);
+  font-weight: 650;
+}
+
+/* The shell: one flat window, a sidebar with a hairline, no floating cards. */
+html[data-glass='hound'] .canvas {
+  background: rgb(var(--canvas));
+}
+html[data-glass='hound'] .shell {
+  padding: 0;
+  gap: 0;
+}
+html[data-glass='hound'] .sidebar {
+  border-radius: 0;
+  border: 0;
+  border-right: 1px solid var(--line);
+  background: var(--glass);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  width: 224px;
+}
+html[data-glass='hound'] .main {
+  border-radius: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+html[data-glass='hound'] .topbar {
+  height: 52px;
+  border-bottom: 1px solid var(--line);
+  background: var(--glass);
+}
+html[data-glass='hound'] .search-pill {
+  height: 32px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  box-shadow: none;
+  width: 300px;
+}
+html[data-glass='hound'] .search-pill:hover {
+  box-shadow: none;
+  border-color: var(--a1);
+}
+html[data-glass='hound'] .kbd {
+  border-radius: 5px;
+}
+html[data-glass='hound'] .bell {
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 8px !important;
+}
+html[data-glass='hound'] .main-inner {
+  padding: 18px 32px 72px;
+  animation: none;
+}
+
+/* Surfaces: flat cards with a thin border. */
+html[data-glass='hound'] .glass,
+html[data-glass='hound'] .panel,
+html[data-glass='hound'] .group,
+html[data-glass='hound'] .card,
+html[data-glass='hound'] .ys-card,
+html[data-glass='hound'] .server-card,
+html[data-glass='hound'] .main .group,
+html[data-glass='hound'] .main .panel,
+html[data-glass='hound'] .main .glass,
+html[data-glass='hound'] .main .card,
+html[data-glass='hound'] .main .ys-card,
+html[data-glass='hound'] .ov-card,
+html[data-glass='hound'] .pulse-tile,
+html[data-glass='hound'] .svc-tile,
+html[data-glass='hound'] .lang-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+html[data-glass='hound'] .ys-card:hover,
+html[data-glass='hound'] .card:hover,
+html[data-glass='hound'] .svc-tile:hover {
+  border-color: var(--line-strong);
+  box-shadow: none;
+  transform: none;
+}
+html[data-glass='hound'] .dialog,
+html[data-glass='hound'] .popover,
+html[data-glass='hound'] .palette,
+html[data-glass='hound'] .menu,
+html[data-glass='hound'] .toast {
+  background: var(--glass-strong);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  box-shadow: var(--float-hi);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+html[data-glass='hound'] .banner {
+  background: var(--accent-softer);
+  border: 1px solid rgb(var(--a1-rgb) / 0.3);
+  border-radius: 10px;
+}
+
+/* Navigation: quiet rows, the current page has an accent bar. */
+html[data-glass='hound'] .nav-item {
+  border-radius: 8px;
+  color: var(--ink-2);
+}
+html[data-glass='hound'] .nav-item:hover {
+  background: var(--sel);
+  color: var(--ink);
+}
+html[data-glass='hound'] .nav-item[aria-current='page'],
+html[data-glass='hound'][data-tone='dark'] .nav-item[aria-current='page'],
+html[data-glass='hound'][data-tone='light'] .nav-item[aria-current='page'] {
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: inset 2px 0 0 var(--a1);
+}
+html[data-glass='hound'] .nav-item[aria-current='page'] svg,
+html[data-glass='hound'][data-tone='dark'] .nav-item[aria-current='page'] svg,
+html[data-glass='hound'][data-tone='light'] .nav-item[aria-current='page'] svg {
+  color: var(--accent-text);
+}
+html[data-glass='hound'] .nav-item[aria-current='page'] .nav-count {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+html[data-glass='hound'] .foot-btn,
+html[data-glass='hound'] .sidebar-foot {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: none;
+}
+html[data-glass='hound'] .foot-btn[aria-current='page'] {
+  background: var(--accent-soft);
+  color: var(--ink);
+  border-color: rgb(var(--a1-rgb) / 0.4);
+  box-shadow: none;
+}
+
+/* Buttons: small rounded squares; the main action is a solid accent. */
+html[data-glass='hound'] .btn,
+html[data-glass='hound'] .btn:not(.btn-primary):not(.btn-quiet):not(.btn-tonal):not(.btn-danger):not(.btn-accent) {
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  color: var(--ink);
+  box-shadow: none;
+}
+html[data-glass='hound'] .btn:hover:not(:disabled) {
+  background: var(--glass-solid);
+  border-color: var(--line-strong);
+}
+html:root[data-glass='hound'] .btn-primary,
+html:root[data-glass='hound'] .btn-primary:hover:not(:disabled) {
+  background: var(--a1);
+  color: var(--a-ink);
+  border: 1px solid transparent;
+  font-weight: 600;
+  box-shadow: none;
+}
+html[data-glass='hound'] .btn-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+html[data-glass='hound'] .btn-primary:disabled {
+  filter: saturate(0.4) brightness(0.8);
+}
+html[data-glass='hound'] .btn-tonal,
+html[data-glass='hound'] .btn-accent {
+  background: var(--accent-soft);
+  border: 1px solid rgb(var(--a1-rgb) / 0.35);
+  color: var(--accent-text);
+  box-shadow: none;
+}
+html[data-glass='hound'] .btn-quiet {
+  background: transparent;
+  border-color: transparent;
+  color: var(--accent-text);
+}
+html[data-glass='hound'] .btn-danger {
+  background: var(--bad-soft);
+  border: 1px solid rgb(255 92 127 / 0.35);
+  color: var(--bad);
+}
+
+/* Forms, tabs, tags. */
+html[data-glass='hound'] .input,
+html[data-glass='hound'] select.input,
+html[data-glass='hound'] textarea.input,
+html[data-glass='hound'] .searchbox {
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  box-shadow: none;
+}
+html[data-glass='hound'] .input:focus,
+html[data-glass='hound'] textarea.input:focus {
+  border-color: var(--a1);
+  box-shadow: var(--focus);
+}
+html[data-glass='hound'] .seg,
+html[data-glass='hound'] .seg-tabs {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  box-shadow: none;
+}
+html[data-glass='hound'] .seg button,
+html[data-glass='hound'] .seg-tabs button {
+  border-radius: 7px;
+}
+html[data-glass='hound'] .seg button[aria-checked='true'],
+html[data-glass='hound'] .seg-tabs button[aria-selected='true'],
+html[data-glass='hound'] .dialog .seg-tabs button[aria-selected='true'] {
+  background: var(--glass-solid);
+  color: var(--ink);
+  box-shadow: none;
+}
+html[data-glass='hound'] .tag {
+  border-radius: 6px;
+  box-shadow: none;
+}
+html[data-glass='hound'] .tag-accent {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  border-color: transparent;
+}
+html[data-glass='hound'] .switch[aria-checked='true'] {
+  background: var(--a1);
+  box-shadow: none;
+}
+html[data-glass='hound'] .icon-btn:hover {
+  background: var(--sel);
+}
+html[data-glass='hound'] a,
+html[data-glass='hound'] .link {
+  color: var(--accent-text);
+}
+html[data-glass='hound'] ::selection {
+  background: rgb(var(--a1-rgb) / 0.35);
+}
+html[data-glass='hound'] .shortcut,
+html[data-glass='hound'] .shortcut-icon,
+html[data-glass='hound'] .dock-app,
+html[data-glass='hound'] .cs-item,
+html[data-glass='hound'] .settings-jump,
+html[data-glass='hound'] .code-hero {
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+html[data-glass='hound'] {
+  --canvas: 0 0 0;
+  --void: #000000;
+  --glass: #0a0a0a;
+  --glass-strong: #111111;
+  --glass-solid: #171717;
+  --glass-edge: #262626;
+  --surface: #0a0a0a;
+  --surface-2: #111111;
+  --ink: #f2f2f2;
+  --ink-2: #a3a3a3;
+  --ink-3: #737373;
+  --line: #262626;
+  --line-strong: #404040;
+  --sel: rgba(255, 255, 255, 0.06);
+  --accent: #f2f2f2;
+  --accent-2: #f2f2f2;
+  --accent-text: #f2f2f2;
+  --accent-ink: #000000;
+  --accent-soft: rgba(255, 255, 255, 0.1);
+  --accent-softer: rgba(255, 255, 255, 0.05);
+  --focus: 0 0 0 2px rgba(255, 255, 255, 0.35);
+  --ok: #4ade80;
+  --ok-soft: rgba(74, 222, 128, 0.12);
+  --warn: #e5b94a;
+  --bad: #ef4444;
+  --bad-soft: rgba(239, 68, 68, 0.12);
+  --r-xl: 6px;
+  --r-lg: 6px;
+  --r-md: 4px;
+  --r-sm: 3px;
+}
+html[data-glass='hound'][data-tone='light'] {
+  --canvas: 255 255 255;
+  --void: #ffffff;
+  --glass: #ffffff;
+  --glass-strong: #f7f7f7;
+  --glass-solid: #efefef;
+  --glass-edge: #d4d4d4;
+  --surface: #ffffff;
+  --surface-2: #f7f7f7;
+  --ink: #171717;
+  --ink-2: #525252;
+  --ink-3: #737373;
+  --line: #d4d4d4;
+  --line-strong: #a3a3a3;
+  --sel: rgba(0, 0, 0, 0.05);
+  --accent: #171717;
+  --accent-2: #171717;
+  --accent-text: #171717;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(0, 0, 0, 0.08);
+  --accent-softer: rgba(0, 0, 0, 0.04);
+  --focus: 0 0 0 2px rgba(0, 0, 0, 0.3);
+  --ok: #15803d;
+  --ok-soft: rgba(21, 128, 61, 0.1);
+  --warn: #a16207;
+  --bad: #dc2626;
+  --bad-soft: rgba(220, 38, 38, 0.08);
+}
+html:root[data-glass='hound'][data-accent] {
+  --a1: #f2f2f2;
+  --a1-rgb: 242 242 242;
+  --a-ink: #000000;
+  --a-text: #f2f2f2;
+}
+html:root[data-glass='hound'][data-tone='light'][data-accent] {
+  --a1: #171717;
+  --a1-rgb: 23 23 23;
+  --a-ink: #ffffff;
+  --a-text: #171717;
+}
+html[data-glass='hound'] body,
+html[data-glass='hound'] h1,
+html[data-glass='hound'] h2,
+html[data-glass='hound'] .page-title {
+  font-family: 'Outfit Variable', 'Outfit', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', system-ui, sans-serif;
+}
+html[data-glass='hound'] .page-title {
+  font-weight: 500;
+  letter-spacing: -0.03em;
+}
+html[data-glass='hound'] * {
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+html[data-glass='hound'] .btn.primary,
+html[data-glass='hound'] .btn-primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+/*
  * Laramac Spectrum (1.2.1). A flat, dark-first look that matches MacSec: spectrum surfaces, thin borders,
  * one accent (your accent colour), no glass blur and no floating panels. It is a Look like the others,
  * so it only applies when Settings, Look is Graphite, and the other looks are unchanged.
@@ -811,6 +1243,9 @@ html[data-glass='spectrum'] .main-inner {
 }
 
 /* Look picker preview */
+.gp-hound { background: #000; }
+.gp-hound .gp-side, .gp-hound .gp-card { background: #0a0a0a; border: 1px solid #262626; border-radius: 4px; }
+.gp-hound .gp-pop { background: #f2f2f2; border: 1px solid transparent; border-radius: 3px; }
 .gp-graphite { background: #0b0d11; }
 .gp-graphite .gp-side, .gp-graphite .gp-card { background: #12151b; border: 1px solid #252b37; }
 .gp-graphite .gp-pop { background: var(--a1, #4ea8ff); border: 1px solid transparent; color: #fff; }

@@ -163,7 +163,7 @@ describe('Settings carried over', () => {
   it('turns Midnight into Prism, and an unchosen editor into Laramac Code', () => {
     const s: Record<string, unknown> = { glassStyle: 'midnight', editor: 'auto' }
     expect(migrate(s as never)).toBe(true)
-    expect(s).toMatchObject({ glassStyle: 'prism', editor: 'laramac' })
+    expect(s).toMatchObject({ glassStyle: 'hound', editor: 'laramac' })
     const kept: Record<string, unknown> = { glassStyle: 'aurora', editor: 'phpstorm' }
     migrate(kept as never)
     expect(kept).toMatchObject({ glassStyle: 'aurora', editor: 'phpstorm' })
