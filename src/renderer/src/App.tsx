@@ -38,11 +38,12 @@ function Shell(): React.JSX.Element {
   // Mac, or always light or dark), so the media query below already says which one to show.
   useEffect(() => {
     const root = document.documentElement
-    const style = settings?.glassStyle ?? 'studio'
+    const style = settings?.glassStyle ?? 'hound'
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
     const apply = (): void => {
       root.dataset.glass = style
-      root.dataset.tone = mq.matches ? 'dark' : 'light'
+      // Spectrum and Ion are dark looks only; Hound follows the Mac or your appearance choice.
+      root.dataset.tone = style !== 'hound' || mq.matches ? 'dark' : 'light'
       root.dataset.accent = settings?.accent ?? 'blue'
       root.dataset.font = settings?.uiFont ?? 'poppins'
     }

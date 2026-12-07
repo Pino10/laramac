@@ -107,6 +107,18 @@ export function fetchPhpNetLatest(minors: string[] = PHP_PROBE): Promise<Record<
   })
 }
 
+/**
+ * The PHP line to offer for a new install: the newest one that has a build people can actually install.
+ * A brand new line php.net already lists (8.6.0, say) is skipped while no build of it exists yet, so the
+ * page never offers something that cannot be installed. With no builds at all it falls back to what php.net lists.
+ */
+export function newestOffered(builds: Record<string, unknown>, upstream: Record<string, string>, probe: string[] = PHP_PROBE): string | undefined {
+  const ok = (m: string): boolean => /^\d+\.\d+$/.test(m)
+  const byBuild = [...new Set([...probe, ...Object.keys(builds)])].filter((m) => ok(m) && builds[m]).sort((a, b) => compareVersions(b, a))[0]
+  if (byBuild) return byBuild
+  return [...new Set([...probe, ...Object.keys(upstream)])].filter((m) => ok(m) && upstream[m]).sort((a, b) => compareVersions(b, a))[0]
+}
+
 export interface PhpBuild {
   version: string
   cliUrl: string

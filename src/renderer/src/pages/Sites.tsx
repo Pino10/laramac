@@ -35,6 +35,7 @@ import type { SiteLogSource, DeployResult, GitHubRepo, GitPushOptions, GitPushRe
 import { useApp } from '../store'
 import StatStrip from '../components/StatStrip'
 import NextLine from '../components/NextLine'
+import StackMap from '../components/StackMap'
 import { formatBytes, Monogram, PageHead, Switch } from '../ui'
 import SitePage from './SitePage'
 import { useAsk } from '../components/Ask'
@@ -433,6 +434,7 @@ export default function Sites(): React.JSX.Element {
 
       {sites.length > 0 && (
         <>
+          {web !== 'none' && <StackMap />}
           <StatStrip
             stats={[
               { label: 'Sites', value: sites.length, sub: `${sites.filter((x) => ['laravel', 'wordpress', 'symfony', 'php', 'static'].includes(x.kind)).length} PHP or static, ${sites.filter((x) => x.dev).length} with a dev server` },

@@ -1,9 +1,9 @@
 name: Build latest PHP
 
-# Keeps Laramac's PHP up to date. Every day this checks php.net for the newest PHP release and,
-# if Laramac does not have it yet, builds a static PHP (CLI, FPM and Xdebug) for Apple Silicon and
-# Intel with static-php-cli, then publishes it to the "php-builds" release. Only the newest PHP is
-# built; people add older versions themselves from a download (PHP page > Add a version).
+# Keeps Laramac's PHP up to date. Every day this checks php.net for the newest release of the newest three PHP lines and,
+# if Laramac does not have one yet, builds a static PHP (CLI, FPM and Xdebug) for Apple Silicon and
+# Intel with static-php-cli, then publishes it to the "php-builds" release. Older lines are
+# added by people themselves from a download (PHP page > Add a version).
 # The app prefers these builds and falls back to static-php.dev when one is not ready.
 
 on:
@@ -52,8 +52,14 @@ jobs:
           include='[]'
           if [ -z "$MINORS" ]; then
             newest=$(curl -fsSL "https://www.php.net/releases/?json&version=8" | jq -r .version)
-            MINORS=$(cut -d. -f1,2 <<<"$newest")
+            top=$(cut -d. -f1,2 <<<"$newest")
             echo "Newest PHP: $newest"
+            # The newest line plus the two before it. A brand new line (for example 8.6.0) can fail to build for
+            # a while, and the lines people actually run (8.5, 8.4) must keep getting their security fixes meanwhile.
+            major=${top%%.*}; mn=${top#*.}
+            MINORS="$top"
+            for back in 1 2; do [ $((mn - back)) -ge 0 ] && MINORS="$MINORS,$major.$((mn - back))"; done
+            echo "Keeping up to date: $MINORS"
             # Only an automatic run (newest PHP) removes older builds afterwards.
             echo "keep=$MINORS" >> "$GITHUB_OUTPUT"
           fi
@@ -175,7 +181,7 @@ jobs:
             php-${{ matrix.version }}-*-macos-${{ matrix.arch }}.* \
             php-${{ matrix.version }}-macos-${{ matrix.arch }}.sha256
 
-  # Only the newest PHP is kept in the release; older builds are removed once the new one is out.
+  # The newest three PHP lines are kept in the release; older builds are removed once the new ones are out.
   # PHP already installed on anyone's Mac is not affected.
   tidy:
     needs: [plan, build]

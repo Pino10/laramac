@@ -13,7 +13,7 @@ const defaults = (): AppSettings => ({
   wwwPath: DEFAULT_WWW(),
   tld: 'test',
   glass: true,
-  glassStyle: 'studio',
+  glassStyle: 'hound',
   appearance: 'dark',
   darkDefault: true,
   tourDone: false,
@@ -93,7 +93,7 @@ export function migrate(loaded: Partial<AppSettings> & Record<string, unknown>):
   }
   // 0.26: Midnight became Prism.
   if ((loaded.glassStyle as string) === 'midnight') {
-    loaded.glassStyle = 'prism'
+    loaded.glassStyle = 'hound'
     changed = true
   }
   // 0.35: Paper and Carbon (0.33 and 0.34) became Zen and Studio.
