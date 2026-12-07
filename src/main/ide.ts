@@ -307,6 +307,20 @@ function poppinsFonts(): { family: string; weight: number; data: string }[] {
   return poppins
 }
 
+/** Outfit, the typeface of the Hound look (one variable file, declared at the three weights the interface uses). */
+let outfit: { family: string; weight: number; data: string }[] | null = null
+function outfitFonts(): { family: string; weight: number; data: string }[] {
+  if (outfit) return outfit
+  try {
+    const req = createRequire(__filename)
+    const data = readFileSync(req.resolve('@fontsource-variable/outfit/files/outfit-latin-wght-normal.woff2')).toString('base64')
+    outfit = [400, 500, 600].map((weight) => ({ family: 'Laramac Outfit', weight, data }))
+  } catch {
+    outfit = []
+  }
+  return outfit
+}
+
 /**
  * launch.json: how the Laramac Code app starts the editor. Laramac's PATH and folders, the look,
  * the skills for AI reviews. No password or token: the app makes a password for each start.
@@ -323,12 +337,14 @@ const safeServers = (): ReturnType<typeof listServers> => {
 export function modeSetting(): 'dark' | 'light' | 'system' {
   const st = getSettings()
   const pick = st.codeAppearance ?? 'follow'
+  // Spectrum and Ion are dark looks only.
+  if (st.codeLook === 'spectrum' || st.codeLook === 'ion') return 'dark'
   const from = pick === 'follow' ? (st.appearance ?? 'dark') : pick
   return from === 'light' ? 'light' : from === 'auto' ? 'system' : 'dark'
 }
 
-/** The look chosen in Laramac (Aurora until another is picked). */
-export const currentLook = (): CodeLook => (isCodeLook(getSettings().codeLook) ? (getSettings().codeLook as CodeLook) : 'aurora')
+/** The look chosen in Laramac (Hound until another is picked). */
+export const currentLook = (): CodeLook => (isCodeLook(getSettings().codeLook) ? (getSettings().codeLook as CodeLook) : 'hound')
 
 /** A newer Laramac, shown inside Laramac Code as a quiet banner. */
 let pendingUpdate: { version: string; current: string } | null = null
@@ -363,7 +379,7 @@ export function writeLaunch(): void {
     theme: accentBuild(isAccent(getSettings().accent) ? (getSettings().accent as Accent) : 'blue', currentLook()),
     update: pendingUpdate,
     css: workbenchCss({ uiFont: (getSettings().uiFont ?? 'poppins'), look: currentLook() }),
-    fonts: (getSettings().uiFont ?? 'poppins') === 'poppins' ? poppinsFonts() : [],
+    fonts: currentLook() === 'hound' ? outfitFonts() : (getSettings().uiFont ?? 'poppins') === 'poppins' ? poppinsFonts() : [],
     home: getSettings().wwwPath,
     background: LOOK_BACKGROUND[currentLook()],
     ai: aiLaunch({ llm: getSettings().llm, servers: safeServers(), freellm: { baseUrl: freeLlmUrl(getSettings().freellm?.baseUrl ?? FREELLM_DEFAULT_URL) }, freeModels: FREELLM_MODELS })

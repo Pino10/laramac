@@ -300,8 +300,10 @@ export function checksPackage(version: string): Record<string, unknown> {
 export function workbenchCss(o: { uiFont: 'system' | 'poppins'; look?: CodeLook }): string {
   const faces = ''
   const family = o.uiFont === 'poppins' ? "'Laramac Poppins', -apple-system, BlinkMacSystemFont, sans-serif" : "-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif"
+  const hound = (o.look ?? 'hound') === 'hound'
+  const face = hound ? "'Laramac Outfit', -apple-system, BlinkMacSystemFont, sans-serif" : family
   return `${faces}
-.monaco-workbench{font-family:${family}!important;-webkit-font-smoothing:antialiased}
+.monaco-workbench{font-family:${face}!important;-webkit-font-smoothing:antialiased}
 .monaco-workbench .part>.title .title-label h2,.monaco-workbench .pane-header .title,.monaco-workbench .composite.title .title-label{text-transform:none!important;letter-spacing:.01em;font-weight:600}
 .monaco-workbench .part.editor>.content .editor-group-container>.title .tabs-container>.tab{border-radius:9px 9px 0 0}
 .monaco-workbench .part.editor>.content .editor-group-container>.title .tabs-container>.tab.active{font-weight:500}
@@ -317,7 +319,7 @@ export function workbenchCss(o: { uiFont: 'system' | 'poppins'; look?: CodeLook 
 .monaco-workbench .part.statusbar .statusbar-item .statusbar-item-label{border-radius:6px}
 .monaco-workbench .command-center .command-center-center{border-radius:8px!important}
 .monaco-workbench .welcomePageContainer .welcomePage h1{font-weight:600}
-${lookCss(o.look ?? 'aurora')}`
+${lookCss(o.look ?? 'hound')}`
 }
 
 /** The Laramac Code app's zip for this Mac's chip, in Laramac's release of that version. */

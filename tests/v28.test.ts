@@ -285,15 +285,15 @@ describe('Laramac Code: look, languages and Laravel', () => {
     expect(s.defaults['workbench.productIconTheme']).toBe('fluent-icons')
   })
   it('islands: the parts float on a deeper base', () => {
-    // Aurora (the default) floats the parts as rounded cards; Terminal keeps them as hard-edged panels.
-    expect(workbenchCss({ uiFont: 'system' })).toContain('clip-path:inset(0 7px 8px 7px round 12px)')
-    expect(workbenchCss({ uiFont: 'system', look: 'terminal' })).toContain('clip-path:inset(0 1px 1px 1px round 0)')
-    const dark = themeJson('dark', 'blue') as { colors: Record<string, string> }
+    // Ion floats the parts as rounded cards; Hound keeps them as flat panels.
+    expect(workbenchCss({ uiFont: 'system', look: 'ion' })).toContain('clip-path:inset(0 7px 8px 7px round 12px)')
+    expect(workbenchCss({ uiFont: 'system', look: 'hound' })).not.toContain('clip-path:inset(0 7px 8px 7px round 12px)')
+    const dark = themeJson('dark', 'blue', 'ion') as { colors: Record<string, string> }
     expect(dark.colors['titleBar.activeBackground']).toBe('#070913')
     expect(dark.colors['sideBar.background']).toBe(dark.colors['editor.background'])
     expect(dark.colors['sideBar.border']).toBe('#00000000')
     expect(accentBuild('blue')).toBeGreaterThanOrEqual(30)
-    expect(accentBuild('blue', 'terminal')).not.toBe(accentBuild('blue', 'aurora'))
+    expect(accentBuild('blue', 'hound')).not.toBe(accentBuild('blue', 'ion'))
   })
   it('the Laravel panel reads real route:list output and finds the controller', () => {
     const routes = ext.parseRoutes(fx('route-list.json'))!

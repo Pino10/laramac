@@ -1,20 +1,13 @@
 import { Check } from 'lucide-react'
 import { useApp } from '../store'
 
-type Look = 'studio' | 'classic' | 'zen' | 'notepad' | 'ember' | 'aurora' | 'orbit' | 'sunset' | 'terminal' | 'mono'
+type Look = 'hound' | 'spectrum' | 'ion'
 type Mode = 'follow' | 'dark' | 'light' | 'auto'
 
 const LOOKS: { id: Look; name: string; about: string }[] = [
-  { id: 'studio', name: 'Studio', about: 'Feels like a classic IDE: a narrow tool strip, grey panels, underlined tabs, a path bar on top.' },
-  { id: 'classic', name: 'Classic', about: 'Feels like VS Code: icon bar on the left, minimap, a bold coloured status bar.' },
-  { id: 'zen', name: 'Zen', about: 'Feels like Zed: no icon bar, almost no chrome, soft tabs, a tiny status bar.' },
-  { id: 'notepad', name: 'Notepad', about: 'Feels like Notepad++: light grey chrome, coloured tab bars, a ruled status bar, no icon bar.' },
-  { id: 'ember', name: 'Ember', about: 'Feels like Sublime Text: warm dark with a minimap, no icon bar, almost no lines.' },
-  { id: 'aurora', name: 'Aurora', about: 'Agent-first: the AI panel stays open on the right, in floating glass cards.' },
-  { id: 'orbit', name: 'Orbit', about: 'Feels like Antigravity: a wide agent panel on the right, gradient accents, flat dark panels.' },
-  { id: 'sunset', name: 'Sunset', about: 'Warm plum and amber glow, icon bar along the bottom, big soft corners.' },
-  { id: 'terminal', name: 'Terminal', about: 'Green on near-black, monospace everywhere, block cursor, relative line numbers.' },
-  { id: 'mono', name: 'Mono', about: 'Pure black and white. Inverted status bar, hairlines, no colour at all.' }
+  { id: 'hound', name: 'Hound', about: 'Black, white and grey in the Outfit typeface. Hairlines, sharp edges, no colour except red and green. The default.' },
+  { id: 'spectrum', name: 'Spectrum', about: 'Deep, dark and bold: flat panels, a wide AI panel on the right and blue to violet accents. Dark only.' },
+  { id: 'ion', name: 'Ion', about: 'Deep space in ion blue and violet: floating glass cards with the AI panel open on the right. Dark only.' }
 ]
 
 const MODES: [Mode, string][] = [
@@ -73,10 +66,10 @@ function Mini({ look }: { look: Look }): React.JSX.Element {
   )
 }
 
-/** Three different looks for Laramac Code. Picking one changes the open editor within a minute. */
+/** Three looks for Laramac Code. Picking one changes the open editor within a minute. */
 export default function CodeLooks(): React.JSX.Element {
   const { settings, updateSettings } = useApp()
-  const current = (settings?.codeLook ?? 'aurora') as Look
+  const current = (settings?.codeLook ?? 'hound') as Look
   const mode = (settings?.codeAppearance ?? 'follow') as Mode
   return (
     <>

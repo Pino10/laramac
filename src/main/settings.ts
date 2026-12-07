@@ -96,9 +96,10 @@ export function migrate(loaded: Partial<AppSettings> & Record<string, unknown>):
     loaded.glassStyle = 'hound'
     changed = true
   }
-  // 0.35: Paper and Carbon (0.33 and 0.34) became Zen and Studio.
-  if ((loaded.codeLook as string) === 'paper' || (loaded.codeLook as string) === 'carbon') {
-    loaded.codeLook = (loaded.codeLook as string) === 'paper' ? 'zen' : 'studio'
+  // 1.4.1: Laramac Code has three looks. Orbit becomes Spectrum, Aurora becomes Ion, anything else Hound.
+  if (loaded.codeLook !== undefined && !['hound', 'spectrum', 'ion'].includes(loaded.codeLook as string)) {
+    const was = loaded.codeLook as string
+    loaded.codeLook = was === 'orbit' ? 'spectrum' : was === 'aurora' ? 'ion' : 'hound'
     changed = true
   }
   // An editor that was never really chosen ('auto') means Laramac Code now.

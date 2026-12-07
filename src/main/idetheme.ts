@@ -102,59 +102,24 @@ const LIGHT: Palette = {
 
 /**
  * Each look has its own colours, so the looks are different at a glance and not only in layout.
- * Sunset and Terminal also bring their own accent; the others use the accent chosen in Laramac.
+ * Hound brings its own near-white accent; the others use the accent chosen in Laramac.
  */
 const LOOK_COLORS: Record<CodeLook, { dark: Partial<Palette>; light: Partial<Palette>; accent?: { dark: string; light: string } }> = {
-  studio: {
-    dark: { bg: '#1e1f22', bg2: '#2b2d30', base: '#2b2d30', bg3: '#2b2d30', fg: '#dfe1e5', fg2: '#9da0a8', fg3: '#6f737a', line: '#ffffff14', keyword: '#cf8e6d', string: '#6aab73', number: '#2aacb8', type: '#dfe1e5', func: '#56a8f5', variable: '#bcbec4', property: '#c77dbb', comment: '#7a7e85', tag: '#d5b778', attr: '#bababa', constant: '#c77dbb' },
-    light: { bg: '#ffffff', bg2: '#f7f8fa', base: '#f2f3f5', bg3: '#f7f8fa', keyword: '#0033b3', string: '#067d17', number: '#1750eb', type: '#1d2433', func: '#00627a', property: '#871094', comment: '#8c8c8c', tag: '#0033b3', attr: '#174ad4', constant: '#871094' },
-    accent: { dark: '#548af7', light: '#3574f0' }
+  hound: {
+    dark: { bg: '#000000', bg2: '#0a0a0a', base: '#000000', bg3: '#111111', fg: '#f2f2f2', fg2: '#bdbdbd', fg3: '#7a7a7a', line: '#ffffff26', sel: '#ffffff2e', keyword: '#ffffff', string: '#bdbdbd', number: '#a8a8a8', type: '#ffffff', func: '#e6e6e6', variable: '#bdbdbd', property: '#cfcfcf', comment: '#777777', tag: '#ffffff', attr: '#bdbdbd', constant: '#a8a8a8', regex: '#d4d4d4', error: '#ef4444', warn: '#cfcfcf', ok: '#4ade80' },
+    light: { bg: '#ffffff', bg2: '#ffffff', base: '#ffffff', bg3: '#f2f2f2', fg: '#000000', fg2: '#444444', fg3: '#8a8a8a', line: '#00000033', sel: '#0000002b', keyword: '#000000', string: '#333333', number: '#555555', type: '#000000', func: '#222222', variable: '#444444', property: '#333333', comment: '#8a8a8a', tag: '#000000', attr: '#444444', constant: '#555555', regex: '#333333', error: '#dc2626', warn: '#444444', ok: '#15803d' },
+    accent: { dark: '#ffffff', light: '#000000' }
   },
-  classic: {
-    dark: { bg: '#1f1f1f', bg2: '#181818', base: '#181818', bg3: '#2b2b2b', fg: '#cccccc', fg2: '#9d9d9d', fg3: '#6e7681', keyword: '#569cd6', string: '#ce9178', number: '#b5cea8', type: '#4ec9b0', func: '#dcdcaa', variable: '#9cdcfe', property: '#9cdcfe', comment: '#6a9955', tag: '#569cd6', attr: '#9cdcfe', constant: '#4fc1ff' },
-    light: { bg: '#ffffff', bg2: '#f8f8f8', base: '#f8f8f8', bg3: '#f3f3f3', keyword: '#0000ff', string: '#a31515', number: '#098658', type: '#267f99', func: '#795e26', variable: '#001080', property: '#001080', comment: '#008000', tag: '#800000', attr: '#e50000', constant: '#0070c1' },
-    accent: { dark: '#0078d4', light: '#005fb8' }
-  },
-  zen: {
-    dark: { bg: '#282c34', bg2: '#21252b', base: '#21252b', bg3: '#2c313a', fg: '#abb2bf', fg2: '#8b92a0', fg3: '#5c6370', keyword: '#c678dd', string: '#98c379', number: '#d19a66', type: '#e5c07b', func: '#61afef', variable: '#e06c75', property: '#e06c75', comment: '#5c6370', tag: '#e06c75', attr: '#d19a66', constant: '#d19a66' },
-    light: { bg: '#fafafa', bg2: '#f0f0f1', base: '#eaeaeb', bg3: '#eeeeef', fg: '#383a42', fg2: '#696c77', fg3: '#a0a1a7', keyword: '#a626a4', string: '#50a14f', number: '#986801', type: '#c18401', func: '#4078f2', variable: '#e45649', property: '#e45649', comment: '#a0a1a7', tag: '#e45649', attr: '#986801', constant: '#986801' },
-    accent: { dark: '#74ade8', light: '#3b82f6' }
-  },
-  notepad: {
-    dark: { bg: '#2b2b2b', bg2: '#3a3a3a', base: '#383838', bg3: '#333333', fg: '#e0e0e0', fg2: '#b0b0b0', fg3: '#808080', keyword: '#6aa9ff', string: '#c3c3c3', number: '#ffa040', type: '#c586ff', func: '#9cc3ff', variable: '#e0e0e0', property: '#c586ff', comment: '#6fae6f', tag: '#6aa9ff', attr: '#ff7a7a', constant: '#ffa040' },
-    light: { bg: '#ffffff', bg2: '#f0f0f0', base: '#ececec', bg3: '#f5f5f5', fg: '#000000', fg2: '#404040', fg3: '#808080', keyword: '#0000ff', string: '#808080', number: '#ff8000', type: '#8000ff', func: '#000080', variable: '#000000', property: '#8000ff', comment: '#008000', tag: '#000080', attr: '#ff0000', constant: '#ff8000', regex: '#000000' },
-    accent: { dark: '#6ab7ff', light: '#2d7ee5' }
-  },
-  ember: {
-    dark: { bg: '#272822', bg2: '#1e1f1c', base: '#1e1f1c', bg3: '#3e3d32', fg: '#f8f8f2', fg2: '#cfcfc2', fg3: '#75715e', keyword: '#f92672', string: '#e6db74', number: '#ae81ff', type: '#66d9ef', func: '#a6e22e', variable: '#f8f8f2', property: '#66d9ef', comment: '#75715e', tag: '#f92672', attr: '#a6e22e', constant: '#ae81ff' },
-    light: { bg: '#fafaf5', bg2: '#f1f1e9', base: '#eeeee6', bg3: '#ecece2', fg: '#272822', fg2: '#55564b', fg3: '#98998c', keyword: '#d6275f', string: '#8c7a00', number: '#7a4fd1', type: '#0a7fa0', func: '#5a8f00', comment: '#98998c', tag: '#d6275f', attr: '#5a8f00', constant: '#7a4fd1' },
-    accent: { dark: '#fd971f', light: '#d9720b' }
-  },
-  orbit: {
+  spectrum: {
     dark: { bg: '#0f1218', bg2: '#0b0d12', base: '#0b0d12', bg3: '#171b24', fg: '#e3e6ee', fg2: '#a4abbd', fg3: '#6b7390', keyword: '#c4a7ff', string: '#8bd5a0', number: '#ffb86b', type: '#7dc4ff', func: '#82aaff', variable: '#e3e6ee', property: '#a6c8ff', comment: '#6b7390', tag: '#c4a7ff', attr: '#ffb86b' },
     light: { bg: '#ffffff', bg2: '#f6f7fb', base: '#f1f3f8', bg3: '#eef1f8' },
     accent: { dark: '#6ea8ff', light: '#1a73e8' }
   },
-  aurora: { dark: { bg: '#0e1220', bg2: '#0a0d18', base: '#070913', bg3: '#171c30' }, light: { base: '#e6eaf6', bg2: '#f3f5fc' } },
-  sunset: {
-    dark: { bg: '#1a1118', bg2: '#140c13', base: '#0d070c', bg3: '#27181f', keyword: '#ff8fb1', string: '#ffb86b', number: '#ffd37a', type: '#ff9a8b', func: '#ffc9a0', property: '#ffa6c9', attr: '#ffcf8a' },
-    light: { bg: '#fff8f4', bg2: '#fdeee6', base: '#f6e3da', bg3: '#fbece4', keyword: '#c2255c', string: '#b35400', number: '#a8470d', type: '#a8321f' },
-    accent: { dark: '#ff9a62', light: '#d9531e' }
-  },
-  terminal: {
-    dark: { bg: '#050a07', bg2: '#030604', base: '#010302', bg3: '#0b150f', fg: '#c9f5d3', fg2: '#7fb892', fg3: '#4a7a5a', line: '#39ff8822', keyword: '#5af78e', string: '#f3f99d', number: '#ff9f6b', type: '#57c7ff', func: '#9aedfe', property: '#b4f9f8', comment: '#4f7a5f', tag: '#5af78e', attr: '#ff6ac1', constant: '#ff9f6b', variable: '#c9f5d3' },
-    light: { bg: '#f3faf5', bg2: '#e8f4ec', base: '#d5e8da', bg3: '#e3f1e7', fg: '#12301c', fg2: '#2f5a3c', fg3: '#6b9179', keyword: '#0a7a3a', string: '#8a6d00', type: '#0b5f8a' },
-    accent: { dark: '#39ff88', light: '#0a8f4a' }
-  },
-  mono: {
-    dark: { bg: '#000000', bg2: '#000000', base: '#000000', bg3: '#111111', fg: '#ffffff', fg2: '#bdbdbd', fg3: '#7a7a7a', line: '#ffffff33', sel: '#ffffff2e', keyword: '#ffffff', string: '#d4d4d4', number: '#a8a8a8', type: '#ffffff', func: '#e6e6e6', variable: '#bdbdbd', property: '#cfcfcf', comment: '#777777', tag: '#ffffff', attr: '#bdbdbd', constant: '#a8a8a8', regex: '#d4d4d4', error: '#ffffff', warn: '#cfcfcf', ok: '#ffffff' },
-    light: { bg: '#ffffff', bg2: '#ffffff', base: '#ffffff', bg3: '#f2f2f2', fg: '#000000', fg2: '#444444', fg3: '#8a8a8a', line: '#00000033', sel: '#0000002b', keyword: '#000000', string: '#333333', number: '#555555', type: '#000000', func: '#222222', variable: '#444444', property: '#333333', comment: '#8a8a8a', tag: '#000000', attr: '#444444', constant: '#555555', regex: '#333333', error: '#000000', warn: '#444444', ok: '#000000' },
-    accent: { dark: '#ffffff', light: '#000000' }
-  }
+  ion: { dark: { bg: '#0e1220', bg2: '#0a0d18', base: '#070913', bg3: '#171c30' }, light: { base: '#e6eaf6', bg2: '#f3f5fc' } }
 }
 
 /** A VS Code colour theme (the JSON inside a theme extension). */
-export function themeJson(kind: 'dark' | 'light', accent: Accent, look: CodeLook = 'aurora'): Record<string, unknown> {
+export function themeJson(kind: 'dark' | 'light', accent: Accent, look: CodeLook = 'hound'): Record<string, unknown> {
   const lc = LOOK_COLORS[look]
   const p: Palette = { ...(kind === 'dark' ? DARK : LIGHT), ...lc[kind] }
   const a = lc.accent?.[kind] ?? ACCENTS[accent][kind]
@@ -296,7 +261,7 @@ export function themeJson(kind: 'dark' | 'light', accent: Accent, look: CodeLook
 }
 
 /** The theme extension's package.json. The version changes with the accent so code-server reinstalls it. */
-export function themePackage(accent: Accent, build: number, look: CodeLook = 'aurora'): Record<string, unknown> {
+export function themePackage(accent: Accent, build: number, look: CodeLook = 'hound'): Record<string, unknown> {
   return {
     name: 'laramac-studio-theme',
     displayName: 'Laramac Studio',
@@ -345,4 +310,4 @@ export const VSIX_CONTENT_TYPES = `<?xml version="1.0" encoding="utf-8"?>
 `
 
 /** A small number that changes when the accent does, for the theme's version. */
-export const accentBuild = (accent: Accent, look: CodeLook = 'aurora'): number => (Object.keys(ACCENTS).indexOf(accent) + 10) * 10 + ['studio', 'classic', 'zen', 'aurora', 'sunset', 'terminal', 'mono', 'notepad', 'ember', 'orbit'].indexOf(look)
+export const accentBuild = (accent: Accent, look: CodeLook = 'hound'): number => (Object.keys(ACCENTS).indexOf(accent) + 10) * 10 + ['hound', 'spectrum', 'ion'].indexOf(look)

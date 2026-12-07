@@ -7295,3 +7295,41 @@ html[data-dock='true'] .main-inner { padding-bottom: 140px; }
 .term .term-cmds .chip { color: #e4e1f4; border-color: rgba(255, 255, 255, 0.2); background: rgba(255, 255, 255, 0.05); }
 .term .term-cmds .chip:hover:not(:disabled) { background: rgba(255, 255, 255, 0.14); color: #fff; }
 .term .term-cmds .chip:disabled { opacity: 0.45; cursor: default; }
+
+/* Laramac Code look previews: Hound, Spectrum and Ion reuse the drawings of Mono, Orbit and Aurora. */
+.lk-hound { background: #000; --lk-a: #f2f2f2; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15); }
+.lk-hound .lk-title i, .lk-hound .lk-title b, .lk-hound .lk-rail i { background: rgba(255, 255, 255, 0.3); }
+.lk-hound .lk-rail i:first-child { background: #f2f2f2; }
+.lk-hound .lk-side, .lk-hound .lk-main { background: #000; border-radius: 0; }
+.lk-hound .lk-side { border-right: 1px solid rgba(255, 255, 255, 0.15); }
+.lk-hound .lk-side u, .lk-hound .lk-code em { background: rgba(255, 255, 255, 0.4); border-radius: 1px; }
+.lk-hound .lk-code em.k { background: #f2f2f2; }
+.lk-hound .lk-tabs { padding: 0; gap: 1px; }
+.lk-hound .lk-tabs span { border-radius: 0; background: transparent; height: 11px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15); }
+.lk-hound .lk-tabs span.on { background: #0a0a0a; box-shadow: inset 0 -2px 0 #f2f2f2; }
+.lk-hound .lk-status { background: #000; border-top: 1px solid rgba(255, 255, 255, 0.15); height: 9px; }
+/* Spectrum and Ion previews */
+.lk-spectrum { background: #0b0d12; --lk-a: #6ea8ff; }
+.lk-spectrum .lk-rail { background: #0b0d12; border-right: 1px solid rgba(255, 255, 255, 0.08); }
+.lk-spectrum .lk-rail i:first-child { background: linear-gradient(135deg, #4285f4, #a142f4); }
+.lk-spectrum .lk-side { background: #0b0d12; border-right: 1px solid rgba(255, 255, 255, 0.08); width: 20%; }
+.lk-spectrum .lk-main { background: #0f1218; }
+.lk-spectrum .lk-ai { display: flex; width: 32%; background: #121722; border-left: 1px solid rgba(255, 255, 255, 0.08); box-shadow: inset 0 2px 0 #7a6cf6; }
+.lk-spectrum .lk-tabs span { border-radius: 4px 4px 0 0; background: transparent; }
+.lk-spectrum .lk-tabs span.on { background: #0f1218; box-shadow: inset 0 -2px 0 #7a6cf6; }
+.lk-spectrum .lk-code em.k { background: #c4a7ff; }
+.lk-spectrum .lk-code em.s { background: #8bd5a0; }
+.lk-spectrum .lk-status { background: #0b0d12; border-top: 1px solid rgba(255, 255, 255, 0.08); height: 8px; }
+.lk-ion { background: radial-gradient(75% 80% at 0% 0%, color-mix(in srgb, var(--lk-a) 70%, transparent), transparent 70%), radial-gradient(65% 70% at 100% 100%, color-mix(in srgb, #c084fc 55%, transparent), transparent 70%), #0a0d16; }
+.lk-ion .lk-body { gap: 4px; padding: 0 5px; }
+.lk-ion .lk-side, .lk-ion .lk-main { background: rgba(14, 18, 30, 0.72); backdrop-filter: blur(6px); border-radius: 10px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1); }
+.lk-ion .lk-tabs span { border-radius: 999px; }
+.lk-ion .lk-tabs span.on { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lk-a) 60%, transparent); }
+.lk-ion .lk-status { margin: 0 14px 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); }
+.lk-ion { background: radial-gradient(75% 80% at 0% 0%, color-mix(in srgb, var(--lk-a) 70%, transparent), transparent 70%), radial-gradient(65% 70% at 100% 100%, color-mix(in srgb, #c084fc 55%, transparent), transparent 70%), #0a0d16; }
+.lk-ion .lk-body { gap: 4px; padding: 0 5px; }
+.lk-ion .lk-side, .lk-ion .lk-main, .lk-ion .lk-ai { background: rgba(14, 18, 30, 0.72); backdrop-filter: blur(6px); border-radius: 10px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1); }
+.lk-ion .lk-ai { display: flex; }
+.lk-ion .lk-tabs span { border-radius: 999px; }
+.lk-ion .lk-tabs span.on { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lk-a) 60%, transparent); }
+.lk-ion .lk-status { margin: 0 14px 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); }
