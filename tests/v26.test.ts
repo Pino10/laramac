@@ -106,11 +106,11 @@ describe('Laramac Code setup', () => {
     expect(vsixManifest('1.0.7', { id: 'laramac-checks', name: 'Laramac Checks', description: 'x', category: 'Linters' })).toMatch(/Id="laramac-checks" Version="1.0.7"/)
   })
   it('gives the editor Laramac’s look, with Poppins only when chosen', () => {
-    const p = workbenchCss({ uiFont: 'poppins' })
+    const p = workbenchCss({ uiFont: 'poppins', look: 'ion' })
     expect(p).toMatch(/\.monaco-workbench\{font-family:'Laramac Poppins'/)
     // The editor's page refuses font addresses, so the app loads the font itself (code-app/lib.js).
     expect(p).not.toMatch(/@font-face|data:font/)
-    const sys = workbenchCss({ uiFont: 'system' })
+    const sys = workbenchCss({ uiFont: 'system', look: 'ion' })
     expect(sys).not.toMatch(/Poppins/)
     // Only the interface: the code itself keeps its monospaced font.
     expect(sys).not.toMatch(/\.view-lines/)

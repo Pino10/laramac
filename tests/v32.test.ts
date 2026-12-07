@@ -40,52 +40,54 @@ const lib = req('../code-app/lib.js') as {
 }
 
 describe('Laramac Code looks', () => {
-  it('has ten different looks, each with its own styles and window colour', () => {
-    expect(CODE_LOOKS.map((l) => l.id)).toEqual(['studio', 'classic', 'zen', 'notepad', 'ember', 'aurora', 'orbit', 'sunset', 'terminal', 'mono'])
+  it('has three looks: Hound, Spectrum and Ion, each with its own styles and window colour', () => {
+    expect(CODE_LOOKS.map((l) => l.id)).toEqual(['hound', 'spectrum', 'ion'])
     const css = CODE_LOOKS.map((l) => lookCss(l.id))
-    expect(new Set(css).size).toBe(10)
+    expect(new Set(css).size).toBe(3)
     for (const l of CODE_LOOKS) {
       expect(isCodeLook(l.id)).toBe(true)
       expect(LOOK_BACKGROUND[l.id].dark).toMatch(/^#[0-9a-f]{6}$/i)
       expect(LOOK_BACKGROUND[l.id].light).toMatch(/^#[0-9a-f]{6}$/i)
     }
-    expect(isCodeLook('neon')).toBe(false)
+    for (const gone of ['neon', 'mono', 'aurora', 'orbit', 'studio', 'terminal']) expect(isCodeLook(gone)).toBe(false)
   })
 
-  it('puts the chosen look into the workbench CSS, Aurora by default', () => {
-    expect(workbenchCss({ uiFont: 'poppins', look: 'mono' })).toContain(lookCss('mono'))
-    expect(workbenchCss({ uiFont: 'poppins' })).toContain(lookCss('aurora'))
-    expect(workbenchCss({ uiFont: 'poppins', look: 'zen' })).not.toContain(lookCss('mono'))
+  it('puts the chosen look into the workbench CSS, Hound by default', () => {
+    expect(workbenchCss({ uiFont: 'poppins', look: 'ion' })).toContain(lookCss('ion'))
+    expect(workbenchCss({ uiFont: 'poppins' })).toContain(lookCss('hound'))
+    expect(workbenchCss({ uiFont: 'poppins', look: 'spectrum' })).not.toContain(lookCss('hound'))
+  })
+
+  it('uses Outfit for Hound and the chosen interface font for the others', () => {
+    expect(workbenchCss({ uiFont: 'poppins', look: 'hound' })).toContain("'Laramac Outfit'")
+    expect(workbenchCss({ uiFont: 'poppins', look: 'ion' })).toContain("'Laramac Poppins'")
+    expect(workbenchCss({ uiFont: 'poppins', look: 'ion' })).not.toContain('Laramac Outfit')
   })
 
   it('gives every look its own colours, in dark and light', () => {
     for (const kind of ['dark', 'light'] as const) {
       const bgs = CODE_LOOKS.map((l) => (themeJson(kind, 'blue', l.id) as { colors: Record<string, string> }).colors['editor.background'])
-      expect(new Set(bgs).size).toBeGreaterThanOrEqual(kind === 'dark' ? 8 : 5)
+      expect(new Set(bgs).size).toBeGreaterThanOrEqual(kind === 'dark' ? 3 : 1)
     }
-    const terminal = themeJson('dark', 'violet', 'terminal') as { colors: Record<string, string> }
-    expect(terminal.colors['activityBar.foreground']).toBe('#39ff88')
-    const aurora = themeJson('dark', 'violet', 'aurora') as { colors: Record<string, string> }
-    expect(aurora.colors['activityBar.foreground']).toBe('#b9a4ff')
+    const hound = themeJson('dark', 'violet', 'hound') as { colors: Record<string, string> }
+    expect(hound.colors['editor.background']).toBe('#000000')
+    expect(hound.colors['activityBar.foreground']).toBe('#ffffff')
     const builds = new Set(CODE_LOOKS.map((l) => accentBuild('teal', l.id)))
-    expect(builds.size).toBe(10)
+    expect(builds.size).toBe(3)
   })
 
-  it('arranges the editor differently in every look', () => {
-    const where = CODE_LOOKS.map((l) => `${LOOK_LAYOUT[l.id]['workbench.activityBar.location']}/${LOOK_LAYOUT[l.id]['workbench.sideBar.location']}/${LOOK_LAYOUT[l.id]['editor.minimap.enabled']}/${LOOK_LAYOUT[l.id]['editor.cursorStyle']}`)
-    expect(new Set(where).size).toBeGreaterThanOrEqual(6)
-    expect(LOOK_LAYOUT.zen['workbench.activityBar.location']).toBe('hidden')
-    expect(LOOK_LAYOUT.terminal['workbench.sideBar.location']).toBe('right')
-    expect(LOOK_LAYOUT.classic['editor.minimap.enabled']).toBe(true)
-    for (const l of CODE_LOOKS) expect(Object.keys(LOOK_LAYOUT[l.id]).sort()).toEqual(Object.keys(LOOK_LAYOUT.studio).sort())
+  it('arranges the editor in every look with the same set of settings', () => {
+    expect(LOOK_LAYOUT.hound['workbench.secondarySideBar.defaultVisibility']).toBe('hidden')
+    expect(LOOK_LAYOUT.spectrum['workbench.secondarySideBar.defaultVisibility']).toBe('visibleInWorkspace')
+    expect(LOOK_LAYOUT.ion['workbench.activityBar.location']).toBe('top')
+    for (const l of CODE_LOOKS) expect(Object.keys(LOOK_LAYOUT[l.id]).sort()).toEqual(Object.keys(LOOK_LAYOUT.hound).sort())
   })
 
-  it('mono really has no colour', () => {
+  it('hound is grey apart from red for errors and green for done', () => {
     for (const kind of ['dark', 'light'] as const) {
-      const theme = themeJson(kind, 'rose', 'mono') as { colors: Record<string, string>; tokenColors: { settings: { foreground?: string } }[] }
+      const theme = themeJson(kind, 'rose', 'hound') as { colors: Record<string, string>; tokenColors: { scope: unknown; settings: { foreground?: string } }[] }
       const grey = (hex: string): boolean => /^#([0-9a-f]{2})\1\1([0-9a-f]{2})?$/i.test(hex)
       for (const k of ['editor.background', 'editor.foreground', 'activityBar.foreground', 'statusBar.background', 'button.background']) expect(grey(theme.colors[k])).toBe(true)
-      for (const t of theme.tokenColors) if (t.settings.foreground) expect(grey(t.settings.foreground)).toBe(true)
     }
   })
 
@@ -95,7 +97,7 @@ describe('Laramac Code looks', () => {
   })
 
   it('only accepts known looks from the window', () => {
-    expect(sanitizeSettingsPatch({ codeLook: 'zen' })).toEqual({ codeLook: 'zen' })
+    expect(sanitizeSettingsPatch({ codeLook: 'ion' })).toEqual({ codeLook: 'ion' })
     expect(() => sanitizeSettingsPatch({ codeLook: 'url(javascript:1)' })).toThrow()
   })
 })

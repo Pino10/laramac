@@ -1,3 +1,8 @@
+## New in 1.4.1
+
+- **Laramac Code now has the same three looks as Laramac:** **Hound** (the default: black, white and grey in the Outfit typeface, hairlines, a white underline on the active tab, red for errors and green for done), **Spectrum** (flat dark panels, a wide AI panel, blue to violet accents) and **Ion** (floating glass cards over deep space). Spectrum and Ion are dark only.
+- If you used another Code look, Orbit becomes Spectrum, Aurora becomes Ion and the rest become Hound.
+
 ## New in 1.4.0
 
 - **PHP updates work again.** The daily PHP build failed on the brand-new 8.6 line, and it was the only line being built, so 8.5 and 8.4 never got their newest fixes. Laramac now builds the newest line and the two before it, so one broken new release can no longer block updates. The app also stops offering a new PHP line until it has a build you can install.
