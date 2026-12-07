@@ -434,7 +434,7 @@ html[data-glass='hound'] .shell {
   padding: 0;
   gap: 0;
 }
-html[data-glass='hound'] .sidebar {
+html:root[data-glass='hound'] .sidebar {
   border-radius: 0;
   border: 0;
   border-right: 1px solid var(--line);
@@ -444,7 +444,7 @@ html[data-glass='hound'] .sidebar {
   -webkit-backdrop-filter: none;
   width: 224px;
 }
-html[data-glass='hound'] .main {
+html:root[data-glass='hound'] .main {
   border-radius: 0;
   border: 0;
   background: transparent;

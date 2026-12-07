@@ -1,3 +1,7 @@
+## New in 1.4.2
+
+- **Hound sidebar is flat:** it now runs the full height of the window with one thin line on its right edge, instead of a rounded floating card. Buttons and cards keep their small rounded corners.
+
 ## New in 1.4.1
 
 - **Laramac Code now has the same three looks as Laramac:** **Hound** (the default: black, white and grey in the Outfit typeface, hairlines, a white underline on the active tab, red for errors and green for done), **Spectrum** (flat dark panels, a wide AI panel, blue to violet accents) and **Ion** (floating glass cards over deep space). Spectrum and Ion are dark only.
