@@ -2,6 +2,7 @@ import { useState } from 'react'
 import NextLine from '../components/NextLine'
 import Pulse from '../components/Pulse'
 import StackMap from '../components/StackMap'
+import PhpUpdateBanner from '../components/PhpUpdateBanner'
 import { ArrowUpRight, Database, FolderOpen, Info, Layers, Mail, Plus, Upload } from 'lucide-react'
 import SiteQuickView from '../components/SiteQuickView'
 import { useApp } from '../store'
@@ -249,6 +250,7 @@ export default function Dashboard(): React.JSX.Element {
       </div>
 
       <TourOffer />
+      <PhpUpdateBanner />
       <Pulse />
       <StackMap />
       <Doctor quietWhenFine />

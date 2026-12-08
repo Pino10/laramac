@@ -105,6 +105,8 @@ export interface StarterReadiness {
 }
 
 export interface SiteConfig {
+  /** Free notes about the site, saved in Laramac's settings file (not secret: no passwords). */
+  notes?: string
   /** PHP minor version like "8.3", or undefined to use the default. */
   php?: string
   secure?: boolean
@@ -1410,6 +1412,7 @@ export interface Channels {
   /** Whether MacSec, Laramac's security workbench, is on this Mac. */
   'macsec:status': { args: []; result: { installed: boolean } }
   'sites:open-claude': { args: [string]; result: void }
+  'site:set-notes': { args: [string, string]; result: void }
   /** Terminal in the site's folder, with that site's PHP, Composer and Node first on the PATH. */
   'sites:open-terminal': { args: [string]; result: void }
   'sites:share': { args: [string]; result: string }
