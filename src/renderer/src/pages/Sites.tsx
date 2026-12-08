@@ -15,7 +15,7 @@ import {
   RotateCcw,
   Search,
   Share2,
-  Terminal,
+  SquareTerminal,
   Trash2,
   Upload,
   UploadCloud,
@@ -392,6 +392,7 @@ export default function Sites(): React.JSX.Element {
       onDoctor={() => setDoctorFor(s)}
       extra={[
         { label: 'Show in Finder', icon: <FolderOpen size={14} />, run: () => void api.invoke('sites:open-folder', s.path) },
+        { label: 'Open Terminal here', icon: <SquareTerminal size={14} />, run: () => void act(`term-${s.name}`, () => api.invoke('sites:open-terminal', s.path)) },
         { label: s.shareUrl ? 'Stop sharing' : 'Share a public link', icon: <Share2 size={14} />, run: () => void share(s) },
         { label: 'Push to GitHub', icon: <GitBranch size={14} />, run: () => setPushFor(s) },
         { label: 'Deploy to a server', icon: <UploadCloud size={14} />, run: () => setDeployFor(s) },
@@ -400,7 +401,13 @@ export default function Sites(): React.JSX.Element {
     />
   )
   const [only, setOnly] = useState<'all' | 'running' | 'php' | 'js' | 'other'>('all')
-  const shown = sites.filter((s) => `${s.name} ${s.domain} ${s.kind}`.toLowerCase().includes(query.toLowerCase()) && (only === 'all' || (only === 'running' ? !!s.dev?.running || !s.dev : only === 'php' ? PHP_KINDS.includes(s.kind) : only === 'js' ? s.kind === 'node' : !PHP_KINDS.includes(s.kind) && s.kind !== 'node')))
+  const [sort, setSort] = useState<'name' | 'live' | 'kind'>('name')
+  const filtered = sites.filter((s) => `${s.name} ${s.domain} ${s.kind}`.toLowerCase().includes(query.toLowerCase()) && (only === 'all' || (only === 'running' ? !!s.dev?.running || !s.dev : only === 'php' ? PHP_KINDS.includes(s.kind) : only === 'js' ? s.kind === 'node' : !PHP_KINDS.includes(s.kind) && s.kind !== 'node')))
+  const shown = [...filtered].sort((a, b) => {
+    if (sort === 'live') return Number(!!b.dev?.running) - Number(!!a.dev?.running) || a.name.localeCompare(b.name)
+    if (sort === 'kind') return a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name)
+    return a.name.localeCompare(b.name)
+  })
   const current = openSite ? sites.find((s) => s.name === openSite.name) : undefined
   if (current) return <SitePage key={current.name} site={current} tab={openSite?.tab} onBack={() => showSite(null)} />
 
@@ -477,6 +484,19 @@ export default function Sites(): React.JSX.Element {
               </button>
             ))}
           </div>
+          <label className="sortbox">
+            <span className="dim">Sort</span>
+            <select aria-label="Sort sites" value={sort} onChange={(e) => setSort(e.target.value as 'name' | 'live' | 'kind')}>
+              <option value="name">Name</option>
+              <option value="live">Running first</option>
+              <option value="kind">Kind</option>
+            </select>
+          </label>
+          {shown.length !== sites.length && (
+            <span className="dim" aria-live="polite">
+              {shown.length} of {sites.length}
+            </span>
+          )}
           <button className="btn btn-quiet" onClick={() => api.invoke('www:reveal')}>
             <FolderOpen size={14} /> Show folder
           </button>
@@ -515,6 +535,7 @@ export default function Sites(): React.JSX.Element {
             aiName={aiName}
             renderDev={(s) => (s.dev || s.devSuggestion ? <DevControl site={s} onLogs={() => setLogsFor(s)} /> : null)}
             renderMenu={menuFor}
+            onOpenSite={(n) => showSite(n)}
           />
         </>
       ) : (
@@ -608,12 +629,20 @@ export default function Sites(): React.JSX.Element {
                   <Code size={18} />
                 </IconBtn>
                 <IconBtn
+                  label={`Open Terminal in ${site.name}`}
+                  title="Open Terminal here, with this site's PHP and Composer"
+                  word="Terminal"
+                  onClick={() => act(`term-${site.name}`, () => api.invoke('sites:open-terminal', site.path))}
+                >
+                  <SquareTerminal size={18} />
+                </IconBtn>
+                <IconBtn
                   label={`${aiName} in ${site.name}`}
                   title={`Open ${aiName} here`}
                   word="AI"
                   onClick={() => act(`claude-${site.name}`, () => api.invoke('sites:open-claude', site.path))}
                 >
-                  <Terminal size={18} />
+                  <Sparkles size={18} />
                 </IconBtn>
                 {site.shareUrl && (
                   <IconBtn label={`Stop sharing ${site.name}`} title="Shared: stop sharing" pressed onClick={() => act(`share-${site.name}`, () => api.invoke('sites:unshare', site.name))}>

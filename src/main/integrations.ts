@@ -24,9 +24,17 @@ function osascript(script: string): Promise<void> {
 }
 
 /** Opens a new Terminal window running a command, with Laramac's tools first on PATH. */
-export function openTerminal(cwd: string, command?: string): Promise<void> {
+export function openTerminal(cwd: string, command?: string, site?: { label: string; pathLine?: string; phpDir?: string; composerPhar?: string }): Promise<void> {
   const withPath = `export PATH=${shellQuote(dirs.bin())}:${shellQuote(join(dirs.root(), 'composer', 'vendor', 'bin'))}:$PATH`
-  const parts = [withPath, `cd ${shellQuote(cwd)}`]
+  const parts = [withPath]
+  if (site) {
+    // This site's own PHP and Node first, and a composer that runs on that PHP (so PHPMailer and friends match the site).
+    if (site.pathLine) parts.push(`export PATH=${shellQuote(site.pathLine)}:$PATH`)
+    if (site.phpDir && site.composerPhar) parts.push(`composer() { ${shellQuote(join(site.phpDir, 'php'))} ${shellQuote(site.composerPhar)} "$@"; }`)
+    parts.push(`export COMPOSER_HOME=${shellQuote(join(dirs.root(), 'composer'))}`)
+  }
+  parts.push(`cd ${shellQuote(cwd)}`)
+  if (site) parts.push(`clear`, `echo ${shellQuote(site.label)}`)
   if (command) parts.push(command)
   const line = applescriptString(parts.join(' && '))
   return osascript(`tell application "Terminal"\nactivate\ndo script "${line}"\nend tell`)

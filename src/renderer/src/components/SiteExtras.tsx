@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { Code, ExternalLink, FileCog, MoreHorizontal, RefreshCw, ScrollText, Search, Stethoscope, Terminal, Trash2, X } from 'lucide-react'
+import { Code, ExternalLink, FileCog, MoreHorizontal, RefreshCw, ScrollText, Search, SquareTerminal, Sparkles, Stethoscope, Terminal, Trash2, X } from 'lucide-react'
 import type { ProjectFile, ProjectPlan, SiteInfo, SiteLogSource } from '@shared/types'
 import { useApp } from '../store'
 import { useAsk } from './Ask'
@@ -286,13 +286,15 @@ export function SiteGallery({
   kindLabel,
   aiName,
   renderDev,
-  renderMenu
+  renderMenu,
+  onOpenSite
 }: {
   sites: SiteInfo[]
   kindLabel: Record<string, string>
   aiName: string
   renderDev: (s: SiteInfo) => React.ReactNode
   renderMenu: (s: SiteInfo) => React.ReactNode
+  onOpenSite: (name: string) => void
 }): React.JSX.Element {
   const { act } = useApp()
   const api = window.laramac
@@ -300,13 +302,15 @@ export function SiteGallery({
     <div className="gallery">
       {sites.map((s) => (
         <div key={s.path} className="gal-card glass">
-          <button className="gal-open" onClick={() => api.invoke('sites:open-url', s.secure ? s.httpsUrl : s.url)} aria-label={`Open ${s.name}`}>
+          <button className="gal-open" onClick={() => onOpenSite(s.name)} aria-label={`Open the ${s.name} page`}>
             <Thumb site={s} />
           </button>
           <div className="gal-body">
             <Monogram id={s.kind} />
             <div className="gal-title">
-              <strong>{s.name}</strong>
+              <button className="gal-name" onClick={() => onOpenSite(s.name)} title="Open the site page">
+                <strong>{s.name}</strong>
+              </button>
               <span className="mono">{s.shareUrl ? s.shareUrl.replace('https://', '') : s.domain}</span>
             </div>
             <span className="tag">{kindLabel[s.kind]}</span>
@@ -320,8 +324,11 @@ export function SiteGallery({
             <button className="icon-btn" data-tip="Open in editor" aria-label={`Open ${s.name} in your editor`} onClick={() => act(`editor-${s.name}`, () => api.invoke('sites:open-editor', s.path))}>
               <Code />
             </button>
+            <button className="icon-btn" data-tip="Open Terminal here" aria-label={`Open Terminal in ${s.name}`} onClick={() => act(`term-${s.name}`, () => api.invoke('sites:open-terminal', s.path))}>
+              <SquareTerminal />
+            </button>
             <button className="icon-btn" data-tip={aiName} aria-label={`${aiName} in ${s.name}`} onClick={() => act(`claude-${s.name}`, () => api.invoke('sites:open-claude', s.path))}>
-              <Terminal />
+              <Sparkles />
             </button>
             {renderMenu(s)}
           </div>

@@ -1,3 +1,10 @@
+## New in 1.4.3
+
+- **Open Terminal in a site's folder.** A new Terminal button on every site (list, gallery and the ... menu) opens Terminal right in that folder, with that site's own PHP, Node and Composer ready. Run `composer require phpmailer/phpmailer` and it installs for the right PHP.
+- **Click a site to see it.** In the gallery, the picture and the name now open the site's page. The Open button still opens the live site in your browser.
+- **Built for many sites.** Sort by name, running first or kind; a "3 of 40" count while you filter; cards and rows are only drawn when scrolled near, so long lists stay fast.
+- The AI button now has a sparkle icon, so it is not confused with Terminal. Gallery previews are grey in Hound.
+
 ## New in 1.4.2
 
 - **Hound sidebar is flat:** it now runs the full height of the window with one thin line on its right edge, instead of a rounded floating card. Buttons and cards keep their small rounded corners.
