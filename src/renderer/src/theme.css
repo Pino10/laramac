@@ -7334,9 +7334,7 @@ html[data-dock='true'] .main-inner { padding-bottom: 140px; }
 .lk-ion .lk-tabs span.on { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lk-a) 60%, transparent); }
 .lk-ion .lk-status { margin: 0 14px 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); }
 
-/* Many sites: cards and rows are only drawn when scrolled near, and the name opens the site page. */
-.gal-card, .site-row { content-visibility: auto; contain-intrinsic-size: auto 230px; }
-.site-row { contain-intrinsic-size: auto 64px; }
+/* Many sites: the name opens the site page. (No content-visibility: it clips the ... menu.) */
 .gal-name { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .gal-name:hover strong { text-decoration: underline; text-underline-offset: 3px; }
 .gal-open { cursor: pointer; }
@@ -7347,3 +7345,8 @@ html[data-dock='true'] .main-inner { padding-bottom: 140px; }
 html[data-glass='hound'] .gal-thumb { background: var(--surface-2); border-radius: 6px; border: 1px solid var(--line); aspect-ratio: 16 / 9; }
 html[data-glass='hound'] .gal-card { border-radius: 8px; }
 html[data-glass='hound'] .gal-initial { color: var(--ink-3); }
+/* A card or row with its ... menu open sits above the ones after it, so the menu is never covered. */
+.gal-card:has(.menu), .site-row:has(.menu) { position: relative; z-index: 60; }
+/* Menus are solid, so whatever is behind them (a bright site preview, say) never shows through. */
+html:root .menu.glass, html:root[data-glass] .menu.glass { background: #16161a !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; border: 1px solid var(--line-strong, var(--line)); }
+html:root[data-tone='light'] .menu.glass { background: #ffffff !important; }
