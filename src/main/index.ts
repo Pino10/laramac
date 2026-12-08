@@ -78,6 +78,7 @@ import { clearVersionCache, compareVersions } from './versions'
 import { runQuiet } from './starterrun'
 import { runtimeEnv, runtimesRoot } from './runtimes'
 import { normalize } from 'path'
+import { friendlyUpdateError } from './updatehelp'
 import { buildTrayMenu, type TrayAction, type TrayItem } from './traymenu'
 import { resetLaramac } from './reset'
 import { setupRecommended } from './setup'
@@ -757,6 +758,11 @@ function registerIpc(): void {
       phpDir: minor ? dirname(phpBinary(minor)) : undefined,
       composerPhar: composerPhar()
     })
+  })
+  handle('site:set-notes', (name, text) => {
+    const site = siteByName(name)
+    if (typeof text !== 'string') throw new ValidationError('Notes must be text.')
+    setSiteConfig(site.name, { notes: text.slice(0, 50_000) || undefined })
   })
   handle('sites:open-claude', (path) => launchAiTool(getSettings().aiTool, sitePath(path)).catch(() => openClaudeCode(sitePath(path))))
   handle('sites:share', async (name) => {
@@ -1570,12 +1576,12 @@ function registerIpc(): void {
           await applyOne(id, consent === true, update)
           done.push(id)
         } catch (e) {
-          failed.push({ id, error: (e as Error).message })
+          failed.push({ id, error: friendlyUpdateError((e as Error).message) })
         }
       }
     })
     if (done.length) activity.push('success', `Updated ${done.length} ${done.length === 1 ? 'thing' : 'things'}`, failed.length ? `${failed.length} could not be updated.` : 'Everything you chose is up to date.')
-    if (failed.length) activity.push('error', `${failed.length} ${failed.length === 1 ? 'update' : 'updates'} failed`, failed.map((f) => `${f.id}: ${f.error}`).join('\n').slice(0, 400))
+    if (failed.length) activity.push('error', `${failed.length} ${failed.length === 1 ? 'update' : 'updates'} failed`, failed.map((f) => `${f.id}: ${f.error}`).join('\n').slice(0, 3000))
     notifySitesChanged()
     clearVersionCache()
     const report = await collectUpdates(false)

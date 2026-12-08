@@ -15,11 +15,13 @@ import DbBrowser from '../components/DbBrowser'
 import { BackendRow, DeployDialog, kindLabel, PushDialog, SiteDoctor, SnapshotsDialog } from './Sites'
 import { FindingsList } from './Security'
 import { AzurePushDialog } from './Azure'
+import SiteNotes from '../components/SiteNotes'
 import { HostingPanel, RequestsTab, SiteExtras, TestsTab, WorkersTab } from '../components/SiteTools'
 
-type Tab = 'overview' | 'commands' | 'profiler' | 'logs' | 'requests' | 'database' | 'env' | 'packages' | 'workers' | 'tests' | 'security' | 'deploy'
+type Tab = 'overview' | 'notes' | 'commands' | 'profiler' | 'logs' | 'requests' | 'database' | 'env' | 'packages' | 'workers' | 'tests' | 'security' | 'deploy'
 const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: 'overview', label: 'Overview', icon: <Globe size={14} /> },
+  { id: 'notes', label: 'Notes', icon: <FileCog size={14} /> },
   { id: 'commands', label: 'Commands', icon: <SquareTerminal size={14} /> },
   { id: 'logs', label: 'Logs', icon: <ScrollText size={14} /> },
   { id: 'profiler', label: 'Profiler', icon: <Gauge size={14} /> },
@@ -35,7 +37,7 @@ const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
 
 /** The tabs in a few groups, so they fit on one row. */
 const TAB_GROUPS: { label: string; icon: React.ReactNode; tabs: Tab[] }[] = [
-  { label: 'Overview', icon: <Globe size={14} />, tabs: ['overview'] },
+  { label: 'Overview', icon: <Globe size={14} />, tabs: ['overview', 'notes'] },
   { label: 'Run', icon: <SquareTerminal size={14} />, tabs: ['commands', 'workers', 'tests'] },
   { label: 'Data', icon: <Database size={14} />, tabs: ['database', 'env'] },
   { label: 'Logs', icon: <ScrollText size={14} />, tabs: ['logs', 'requests', 'profiler'] },
@@ -198,6 +200,7 @@ export default function SitePage({ site, tab: first, onBack }: { site: SiteInfo;
           )}
         </div>
       )}
+      {tab === 'notes' && <SiteNotes site={site} />}
       {tab === 'env' && <EnvEditor site={site} files={facts?.envFiles ?? []} />}
       {tab === 'packages' && <Packages site={site} />}
       {tab === 'security' && <SiteSecurity site={site} facts={facts} />}

@@ -1,3 +1,11 @@
+## New in 1.5.0
+
+- **Failed updates now say why.** A failed Composer update used to be cut off before the reason. Laramac now explains it in plain words and keeps the full message. The common case: Composer refuses packages with known security problems (PHPMailer 6 right now), and the fix is to allow the newer major version in composer.json.
+- **PHP update banner on Overview** when a PHP you use has a newer patch release, with an Update PHP button.
+- **Site notes:** a Notes tab on every site page, saved as you type. They stay on this Mac in the settings file, so do not keep passwords there.
+- **Fix all** in the Doctor when more than one problem has a fix.
+- Backups already exist as Snapshots (files and database together): site menu, then Snapshots.
+
 ## New in 1.4.4
 
 - **Fixed: the ... menu on a site was hidden.** The speed-up in 1.4.3 clipped the menu inside its card or row. It is gone, and the menu now sits above the sites after it and has a solid background, so a bright site preview can never show through the text.

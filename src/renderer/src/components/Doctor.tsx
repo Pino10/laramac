@@ -37,14 +37,28 @@ export default function Doctor({ site, quietWhenFine = false }: { site?: string;
     const next = await act(`fix-${i.id}`, () => window.laramac.invoke('health:fix', i.fix!))
     if (next) setIssues(next)
   }
+  const fixable = shown.filter((i) => i.fix && !i.fix.startsWith('logs:'))
+  const fixAll = async (): Promise<void> => {
+    let next: HealthIssue[] | null | undefined = issues
+    for (const i of fixable) next = (await act(`fix-${i.id}`, () => window.laramac.invoke('health:fix', i.fix!))) ?? next
+    if (next) setIssues(next)
+    check()
+  }
   return (
     <div className="health glass">
       <div className="doctor-head">
         <Stethoscope size={17} />
         <b>{shown.length === 1 ? 'One thing needs attention' : `${shown.length} things need attention`}</b>
-        <button className="link" style={{ marginLeft: 'auto' }} onClick={check}>
-          Check again
-        </button>
+        <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 10, alignItems: 'center' }}>
+          {fixable.length > 1 && (
+            <button className="btn btn-sm btn-primary" disabled={fixable.some((i) => busy.has(`fix-${i.id}`))} onClick={() => void fixAll()}>
+              Fix all {fixable.length}
+            </button>
+          )}
+          <button className="link" onClick={check}>
+            Check again
+          </button>
+        </span>
       </div>
       {shown.map((i) => (
         <div key={i.id} className="doctor-row" data-level={i.level}>

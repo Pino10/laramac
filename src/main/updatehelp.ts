@@ -1,0 +1,46 @@
+/**
+ * Turns a failed update's raw output into a plain sentence and keeps enough of the original to act on.
+ * Composer 2.9 and later refuses versions with known security problems, which looks like "could not be
+ * resolved" and used to be cut off before the reason.
+ */
+export interface UpdateExplanation {
+  /** One or two plain sentences, or null when the output is not one we recognise. */
+  hint: string | null
+  /** The packages the message is about, such as phpmailer/phpmailer. */
+  packages: string[]
+}
+
+const PKG = /([a-z0-9][a-z0-9_.-]*\/[a-z0-9][a-z0-9_.-]*)/gi
+
+export function explainUpdateError(raw: string): UpdateExplanation {
+  const text = String(raw ?? '')
+  if (/affected by security advisories|PKSA-|block-insecure/i.test(text)) {
+    const requires = [...text.matchAll(/requires ([a-z0-9][a-z0-9_.-]*\/[a-z0-9][a-z0-9_.-]*) /gi)].map((m) => m[1].toLowerCase())
+    const named = [...new Set(requires)].filter((p) => !p.startsWith('ext-'))
+    const who = named.length ? named.slice(0, 3).join(', ') : 'a package'
+    return {
+      hint: `Composer will not install ${who}: every version your composer.json allows has a known security problem. Allow a newer major version in composer.json (for example change "^6.9" to the newest release), then update again. Packagist lists the fixed version.`,
+      packages: named
+    }
+  }
+  if (/requires ext-([a-z0-9_]+)[^\n]*missing from your system/i.test(text) || /ext-([a-z0-9_]+) \* -> it is missing/i.test(text)) {
+    const ext = /ext-([a-z0-9_]+)/i.exec(text)?.[1] ?? 'an extension'
+    return { hint: `This site's PHP does not have the ${ext} extension that a package needs. Pick a PHP version that has it on the site page, or install the extension.`, packages: [] }
+  }
+  if (/memory size .* exhausted|Allowed memory size/i.test(text)) {
+    return { hint: 'Composer ran out of memory. Close other apps and try again.', packages: [] }
+  }
+  if (/could not be resolved|Your requirements could not be resolved/i.test(text)) {
+    const names = [...new Set([...text.matchAll(PKG)].map((m) => m[1].toLowerCase()))].filter((p) => !p.startsWith('ext-') && !/^https?/.test(p) && !p.includes('.json'))
+    return { hint: 'Composer could not find versions of your packages that work together. The lines below say which ones clash.', packages: names.slice(0, 4) }
+  }
+  return { hint: null, packages: [] }
+}
+
+/** The hint first, then the start of Composer's own words, kept long enough to read the reason. */
+export function friendlyUpdateError(raw: string, limit = 1500): string {
+  const text = String(raw ?? '').trim()
+  const { hint } = explainUpdateError(text)
+  const body = text.length > limit ? `${text.slice(0, limit)}…` : text
+  return hint ? `${hint}\n\n${body}` : body
+}
