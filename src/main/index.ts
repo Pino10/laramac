@@ -746,6 +746,18 @@ function registerIpc(): void {
     setSettings({ editor: 'custom', editorApp: app.replace(/\/$/, '') })
     return { app, name: app.split('/').pop()!.replace(/\.app$/, '') }
   })
+  handle('sites:open-terminal', async (path) => {
+    const dir = sitePath(path)
+    const site = listSites().find((x) => x.path === dir)
+    const minor = site?.php ?? defaultMinor()
+    const label = `${site?.name ?? dir.split('/').pop()}: ${minor ? `PHP ${minor}, ` : ''}Composer and Node ready. Try: composer require phpmailer/phpmailer`
+    await openTerminal(dir, undefined, {
+      label,
+      pathLine: site ? siteCmdEnv(site).PATH : undefined,
+      phpDir: minor ? dirname(phpBinary(minor)) : undefined,
+      composerPhar: composerPhar()
+    })
+  })
   handle('sites:open-claude', (path) => launchAiTool(getSettings().aiTool, sitePath(path)).catch(() => openClaudeCode(sitePath(path))))
   handle('sites:share', async (name) => {
     const site = siteByName(name)

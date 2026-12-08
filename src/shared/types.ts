@@ -1410,6 +1410,8 @@ export interface Channels {
   /** Whether MacSec, Laramac's security workbench, is on this Mac. */
   'macsec:status': { args: []; result: { installed: boolean } }
   'sites:open-claude': { args: [string]; result: void }
+  /** Terminal in the site's folder, with that site's PHP, Composer and Node first on the PATH. */
+  'sites:open-terminal': { args: [string]; result: void }
   'sites:share': { args: [string]; result: string }
   'sites:unshare': { args: [string]; result: void }
   'www:reveal': { args: []; result: void }
