@@ -18,8 +18,20 @@ describe('Sites: Terminal in the site folder (1.4.3)', () => {
   it('the list, gallery and menu all offer it', () => {
     expect(readFileSync('src/renderer/src/pages/Sites.tsx', 'utf8').match(/sites:open-terminal/g)?.length).toBeGreaterThanOrEqual(2)
     expect(readFileSync('src/renderer/src/components/SiteExtras.tsx', 'utf8')).toContain('sites:open-terminal')
+    expect(readFileSync('src/renderer/src/pages/SitePage.tsx', 'utf8')).toContain('sites:open-terminal')
   })
   it('a gallery card opens the site page, not the live site', () => {
     expect(readFileSync('src/renderer/src/components/SiteExtras.tsx', 'utf8')).toContain('onClick={() => onOpenSite(s.name)}')
+  })
+})
+
+describe('Sites: the ... menu is never clipped (1.4.4)', () => {
+  const css = readFileSync('src/renderer/src/theme.css', 'utf8')
+  it('no content-visibility on cards and rows, which clips a menu that hangs below them', () => {
+    expect(css).not.toMatch(/\.(gal-card|site-row)[^{]*\{[^}]*content-visibility/)
+  })
+  it('a card with an open menu sits above the next ones, and menus are solid', () => {
+    expect(css).toContain('.gal-card:has(.menu)')
+    expect(css).toMatch(/\.menu\.glass[^{]*\{[^}]*background: #16161a !important/)
   })
 })

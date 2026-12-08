@@ -1,3 +1,8 @@
+## New in 1.4.4
+
+- **Fixed: the ... menu on a site was hidden.** The speed-up in 1.4.3 clipped the menu inside its card or row. It is gone, and the menu now sits above the sites after it and has a solid background, so a bright site preview can never show through the text.
+- A Terminal button on the site page too, next to Folder.
+
 ## New in 1.4.3
 
 - **Open Terminal in a site's folder.** A new Terminal button on every site (list, gallery and the ... menu) opens Terminal right in that folder, with that site's own PHP, Node and Composer ready. Run `composer require phpmailer/phpmailer` and it installs for the right PHP.
