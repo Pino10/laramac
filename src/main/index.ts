@@ -78,7 +78,7 @@ import { clearVersionCache, compareVersions } from './versions'
 import { runQuiet } from './starterrun'
 import { runtimeEnv, runtimesRoot } from './runtimes'
 import { normalize } from 'path'
-import { friendlyUpdateError } from './updatehelp'
+import { friendlyUpdateError, needsFreshVendor } from './updatehelp'
 import { buildTrayMenu, type TrayAction, type TrayItem } from './traymenu'
 import { resetLaramac } from './reset'
 import { setupRecommended } from './setup'
@@ -1502,7 +1502,17 @@ function registerIpc(): void {
     const comp = composerCmd()
     if (comp && existsSync(join(site.path, 'composer.json')) && (!names.length || compNames.length)) {
       const args = o.latest && compNames.length ? ['require', ...compNames.map((n) => `${n}:^${(pkgs.find((p) => p.name === n)?.latest ?? '').replace(/^v/, '')}`), '--update-with-dependencies'] : ['update', ...compNames, '--with-dependencies']
-      await runQuiet([...comp, ...args, '--no-interaction', '--no-progress'], site.path, env, line, 15 * 60_000)
+      const run = (): Promise<unknown> => runQuiet([...comp, ...args, '--no-interaction', '--no-progress', '--prefer-dist'], site.path, env, line, 15 * 60_000)
+      try {
+        await run()
+      } catch (e) {
+        // A package installed from source whose .git folder is gone cannot be updated in place. The vendor
+        // folder is rebuilt from composer.lock, so remove it and try once more.
+        if (!needsFreshVendor((e as Error).message) || !existsSync(join(site.path, 'composer.lock'))) throw e
+        line('Rebuilding the vendor folder: a package was installed from source and its .git folder is missing.')
+        rmSync(join(site.path, 'vendor'), { recursive: true, force: true })
+        await run()
+      }
     }
   }
   /** Newer versions installed next to the one in use during this apply: the person is asked about each. */
