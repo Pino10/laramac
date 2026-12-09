@@ -1,3 +1,7 @@
+## New in 1.5.1
+
+- **Fixed: a site update failing with "The .git directory is missing".** Composer had installed a package from source and the .git folder was gone, so it could not update in place. Laramac now rebuilds the vendor folder from composer.lock and tries once more, and it asks Composer for normal downloads from now on.
+
 ## New in 1.5.0
 
 - **Failed updates now say why.** A failed Composer update used to be cut off before the reason. Laramac now explains it in plain words and keeps the full message. The common case: Composer refuses packages with known security problems (PHPMailer 6 right now), and the fix is to allow the newer major version in composer.json.

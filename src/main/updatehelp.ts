@@ -12,6 +12,12 @@ export interface UpdateExplanation {
 
 const PKG = /([a-z0-9][a-z0-9_.-]*\/[a-z0-9][a-z0-9_.-]*)/gi
 
+/** Composer cannot update a source install whose .git folder is missing; the vendor folder has to be rebuilt. */
+export function needsFreshVendor(raw: string): boolean {
+  // The terminal may wrap the path across lines, so ignore line breaks when matching.
+  return /\.git directory is missing from/i.test(String(raw ?? '').replace(/\s+/g, ' '))
+}
+
 export function explainUpdateError(raw: string): UpdateExplanation {
   const text = String(raw ?? '')
   if (/affected by security advisories|PKSA-|block-insecure/i.test(text)) {
@@ -26,6 +32,9 @@ export function explainUpdateError(raw: string): UpdateExplanation {
   if (/requires ext-([a-z0-9_]+)[^\n]*missing from your system/i.test(text) || /ext-([a-z0-9_]+) \* -> it is missing/i.test(text)) {
     const ext = /ext-([a-z0-9_]+)/i.exec(text)?.[1] ?? 'an extension'
     return { hint: `This site's PHP does not have the ${ext} extension that a package needs. Pick a PHP version that has it on the site page, or install the extension.`, packages: [] }
+  }
+  if (needsFreshVendor(text)) {
+    return { hint: 'A package in this site was installed from source and its .git folder is missing, so Composer cannot update it in place. Delete the vendor folder and run composer install, then update again.', packages: [] }
   }
   if (/memory size .* exhausted|Allowed memory size/i.test(text)) {
     return { hint: 'Composer ran out of memory. Close other apps and try again.', packages: [] }
