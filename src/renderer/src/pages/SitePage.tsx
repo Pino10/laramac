@@ -16,6 +16,7 @@ import { BackendRow, DeployDialog, kindLabel, PushDialog, SiteDoctor, SnapshotsD
 import { FindingsList } from './Security'
 import { AzurePushDialog } from './Azure'
 import SiteNotes from '../components/SiteNotes'
+import SiteVersions from '../components/SiteVersions'
 import { HostingPanel, RequestsTab, SiteExtras, TestsTab, WorkersTab } from '../components/SiteTools'
 
 type Tab = 'overview' | 'notes' | 'commands' | 'profiler' | 'logs' | 'requests' | 'database' | 'env' | 'packages' | 'workers' | 'tests' | 'security' | 'deploy'
@@ -161,6 +162,7 @@ export default function SitePage({ site, tab: first, onBack }: { site: SiteInfo;
               <BackendRow site={site} />
             </div>
           )}
+          <SiteVersions site={site} nodeMajor={facts?.nodeInfo.want ?? null} />
           <SiteExtras site={site} />
           <SiteNames only={site.name} />
           <div className="quick-grid">

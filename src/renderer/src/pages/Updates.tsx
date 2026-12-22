@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowDownToLine, CheckCircle2, ExternalLink, RefreshCw, Sparkles } from 'lucide-react'
-import type { ErrorEntry, ReleaseNote, UpdateItem } from '@shared/types'
+import type { ErrorEntry, ReleaseNote, SafetyCopy, UpdateItem } from '@shared/types'
 import { useApp } from '../store'
 import { PageHead, Switch } from '../ui'
 import Notes from '../components/Notes'
@@ -48,6 +48,7 @@ export default function Updates(): React.JSX.Element {
   const [picked, setPicked] = useState<Set<string> | null>(null)
   const [consent, setConsent] = useState(false)
   const [showAll, setShowAll] = useState(false)
+  const [safety, setSafety] = useState<SafetyCopy[]>([])
   const [problems, setProblems] = useState<ErrorEntry[]>([])
   const loadProblems = (): void => void api.invoke('errors:list').then(setProblems).catch(() => undefined)
   const current = appInfo?.version ?? ''
@@ -95,6 +96,7 @@ export default function Updates(): React.JSX.Element {
       setConsent(false)
       if (r.failed.length) notify({ kind: 'error', text: r.failed.map((f) => f.error).join(' ') })
       loadProblems()
+      setSafety(r.safety ?? [])
       // A newer version sits next to the one in use: switch, or keep.
       await offerSwaps(r.swaps, ask, (id) => api.invoke('packages:use', id))
     }
@@ -198,6 +200,28 @@ export default function Updates(): React.JSX.Element {
             Updating a site's packages runs that project's own install scripts (npm and Composer do this). Laramac saves a snapshot of each site first, so you can go back from its page. Only versions the project already allows are installed; bigger jumps wait for you on the site's Packages tab.
           </span>
         </label>
+      )}
+      {safety.length > 0 && (
+        <div className="panel safety-banner">
+          <CheckCircle2 size={18} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <strong>A safety copy was saved first.</strong>
+            <div className="hint">{safety.length} {safety.length === 1 ? 'site' : 'sites'} and their databases. If something looks wrong, go back to how they were.</div>
+          </div>
+          <button
+            className="btn"
+            disabled={busy.has('updates-undo')}
+            onClick={async () => {
+              const done = await act('updates-undo', () => api.invoke('updates:undo', safety))
+              if (done) {
+                setSafety([])
+                notify({ kind: 'info', text: `Put ${done.join(', ')} back as it was before the update.` })
+              }
+            }}
+          >
+            {busy.has('updates-undo') ? 'Going back…' : 'Go back'}
+          </button>
+        </div>
       )}
       <ProblemLog
         entries={problems}

@@ -15,6 +15,8 @@ export interface DbTarget {
   engine: 'mysql' | 'mariadb'
   client: string
   port: number
+  /** Sign in with no password: a brand new server that has not been given Laramac's root password yet. */
+  signInBlank?: boolean
 }
 
 const SYSTEM = new Set(['information_schema', 'performance_schema', 'mysql', 'sys'])
@@ -30,7 +32,7 @@ const base = (t: DbTarget): string[] => ['--host=127.0.0.1', `--port=${t.port}`,
 
 function query(t: DbTarget, sql: string): Promise<string[][]> {
   return new Promise((resolve, reject) => {
-    execFile(t.client, [...base(t), '-N', '-B', '-e', sql], { maxBuffer: 16 * 1024 * 1024, env: dbEnv(t.engine) }, (err, out, stderr) => {
+    execFile(t.client, [...base(t), '-N', '-B', '-e', sql], { maxBuffer: 16 * 1024 * 1024, env: t.signInBlank ? { ...process.env, MYSQL_PWD: '' } : dbEnv(t.engine) }, (err, out, stderr) => {
       if (err) return reject(new Error(String(stderr || err.message).trim().split('\n').pop()))
       resolve(
         String(out)

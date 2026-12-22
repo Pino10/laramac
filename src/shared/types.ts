@@ -937,6 +937,10 @@ export interface AppSettings {
   defaultPhp: string | null
   phpFlavor: 'full' | 'light'
   mysqlVersion: string
+  /** Nightly backups of every site. Off until you turn it on. */
+  backupSchedule?: BackupSchedule
+  /** When the last scheduled backup ran, so a sleeping Mac catches up once. */
+  lastScheduledBackup?: number | null
   postgresMajor: string
   /** The web server on the standard ports. Apache by default. */
   primaryServer: 'apache' | 'nginx'
@@ -1516,6 +1520,12 @@ export interface Channels {
   'updates:check': { args: [boolean]; result: UpdatesReport }
   'updates:last': { args: []; result: UpdatesReport | null }
   'updates:apply': { args: [string[], boolean]; result: UpdatesApplied }
+  'health:board': { args: []; result: HealthBoard }
+  'backups:now': { args: []; result: HealthBoard }
+  'backups:schedule': { args: [BackupSchedule]; result: HealthBoard }
+  'updates:undo': { args: [SafetyCopy[]]; result: string[] }
+  'mysql:move-line': { args: [boolean]; result: HealthBoard }
+  'mysql:back-line': { args: []; result: HealthBoard }
   'errors:list': { args: []; result: ErrorEntry[] }
   'errors:clear': { args: []; result: ErrorEntry[] }
   'site:update-packages': { args: [string, { names?: string[]; latest?: boolean }]; result: OutdatedPackage[] }
@@ -1795,6 +1805,48 @@ export interface SwapChoice {
   sameData: boolean
 }
 
+/** One row on the Health page. */
+export interface BoardRow {
+  id: string
+  area: string
+  status: 'ok' | 'warn' | 'bad'
+  title: string
+  detail: string
+  action?: { kind: 'page' | 'backup-now'; page?: string; label: string }
+}
+
+export interface BackupSchedule {
+  on: boolean
+  /** Hour of the day, 0 to 23, local time. */
+  hour: number
+  /** How many nightly backups to keep for each site. */
+  keep: number
+}
+
+export interface HealthBoard {
+  rows: BoardRow[]
+  headline: { status: BoardRow['status']; text: string }
+  schedule: BackupSchedule
+  lastBackupAt: number | null
+  /** The newest backups across sites, for the restore list. */
+  backups: (SnapshotInfo & { path: string })[]
+  mysql: MysqlLineInfo | null
+}
+
+export interface MysqlLineInfo {
+  current: string
+  /** The next long-term line, when its build exists for this Mac. */
+  next: string | null
+  databases: number
+  /** A backup folder from an earlier move, so the page can offer going back. */
+  previous: string | null
+}
+
+export interface SafetyCopy {
+  site: string
+  id: string
+}
+
 /** One failed update or install, kept in the error log. */
 export interface ErrorEntry {
   id: string
@@ -1811,6 +1863,8 @@ export interface ErrorEntry {
 }
 
 export interface UpdatesApplied {
+  /** Safety copies saved before a database update, so it can be undone. */
+  safety?: SafetyCopy[]
   done: string[]
   failed: { id: string; error: string }[]
   report: UpdatesReport

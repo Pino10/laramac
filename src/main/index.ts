@@ -4,7 +4,7 @@ import { ideInstalled, ideLatest, ideLookChanged, ideNoteUpdate, ideOnStart, ide
 import { IDE_EXTENSIONS } from './idecore'
 import { EDITORS, isAppBundle, isEditorChoice } from './seckit/editors'
 import { latestRelease } from './seckit/ghapi'
-import { chmodSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'fs'
+import { chmodSync, existsSync, mkdirSync, rmSync, statfsSync, statSync, writeFileSync } from 'fs'
 import { cancelImport, importSql, inspect, inspectGit, runImport } from './importer'
 import { runtimesFor } from './importsetup'
 import { expandCommand } from './starterrun'
@@ -75,7 +75,10 @@ import * as cli from './cli'
 import { dbPassword, getSecret, setSecret, setSecretsCrypto } from './secrets'
 import { activePostgres, createPgDatabase, installedPostgres } from './svc/postgres'
 import { checkDatabases, updateDatabase } from './dbupdates'
-import { clearVersionCache, compareVersions } from './versions'
+import { clearVersionCache, compareVersions, findMysqlBuildFor, findNewerMysqlLine, minorOf } from './versions'
+import { buildBoard, headline as boardHeadline } from './healthboard'
+import { backupDue, cleanSchedule, needsSafetyCopy, NIGHTLY, toPrune } from './backupplan'
+import { moveToLine, type LineResult } from './mysqlline'
 import { runQuiet } from './starterrun'
 import { runtimeEnv, runtimesRoot } from './runtimes'
 import { normalize } from 'path'
@@ -88,10 +91,10 @@ import * as ssh from './ssh'
 import { customIniPath, ensureCustomIni, ensureXdebug, importPhp, xdebugPath } from './php'
 import { safeStorage } from 'electron'
 import type { CommandsInfo, ProfilerInfo, SiteInfo as SiteInfoT, OverviewPulse, FreeLlmInfo, PhpQuick, PhpToolInfo, IntegrationsInfo, HostingConfig, WorkerConfig, SkillPackInfo, ApiEnvironment, AzureAccount, AzureRepo, ClaudeSetupStatus, UpdateItem, UpdatesReport, SwapChoice, PackageInfo, RuntimeId, NodeVersionsInfo, SiteNodeInfo, HealthIssue, ReviewFinding, ReviewInfo, ReconRequest, ReviewerKind, ReviewFocus, ApiRequest, ApiRunResult, ApiStore, GitPushOptions, KV, DatabaseInfo, McpStatus, ResetOptions, ServiceId, ServerCommand, SshClaudeRequest, SshServerInput, TransferInfo, UpdateInfo } from '../shared/types'
-import { activeMysql, installedMysqlVersions, mysqlClientPath, createDatabase as createMysqlDb } from './svc/mysql'
+import { activeMysql, installedMysqlVersions, installMysqlBuild, mysqlClientPath, createDatabase as createMysqlDb } from './svc/mysql'
 import { mariadbClient } from './svc/mariadb'
 import { runStreaming } from './creator'
-import type { ImportAnswers } from '../shared/types'
+import type { ImportAnswers, HealthBoard, SafetyCopy } from '../shared/types'
 import { watch, type FSWatcher } from 'fs'
 import { dirname, join, resolve, sep } from 'path'
 import { pathToFileURL } from 'url'
@@ -1580,6 +1583,14 @@ function registerIpc(): void {
     const failed: { id: string; error: string }[] = []
     const list = ids.filter((i) => i !== 'laramac')
     swaps = []
+    // A database update gets a safety copy of every site that uses a database first.
+    let safety: SafetyCopy[] = []
+    if (needsSafetyCopy(list)) {
+      await jobs.run('Saving a safety copy first', async (u) => {
+        u(null, 'Saving your sites and databases')
+        safety = await backupSites('Before updating a database', (s) => !!snapshots.detectSiteDatabase(s.path))
+      })
+    }
     await jobs.run(`Updating ${list.length} ${list.length === 1 ? 'thing' : 'things'}`, async (update) => {
       for (const [n, id] of list.entries()) {
         update(Math.round((n / list.length) * 100), `Updating ${lastReport?.items.find((x) => x.id === id)?.name ?? id}`)
@@ -1608,7 +1619,177 @@ function registerIpc(): void {
         logError({ source: 'update', what: `Updating ${left.name}`, message: why, updateId: id })
       }
     }
-    return { done, failed, report, swaps }
+    return { done, failed, report, swaps, safety: safety.length ? safety : undefined }
+  })
+  // ---- Health page, backups and the MySQL line move
+  const DAY_MS = 86_400_000
+  const backupsRoot = (): string => join(dirs.root(), 'backups')
+  let nextMysqlLine: { at: number; version: string | null } | null = null
+  const mysqlNext = async (): Promise<string | null> => {
+    if (nextMysqlLine && Date.now() - nextMysqlLine.at < 6 * 3600_000) return nextMysqlLine.version
+    const version = await findNewerMysqlLine().catch(() => null)
+    nextMysqlLine = { at: Date.now(), version }
+    return version
+  }
+  /** One backup of every site that has files (and its database, when MySQL or MariaDB is running). */
+  const backupSites = async (note: string, filter: (s: SiteInfo) => boolean = () => true): Promise<SafetyCopy[]> => {
+    const made: SafetyCopy[] = []
+    for (const site of listSites().filter(filter).slice(0, 60)) {
+      try {
+        const snap = await snapshots.createSnapshot(site.path, note, snapDeps)
+        made.push({ site: site.name, id: snap.id })
+      } catch (e) {
+        logError({ source: 'job', what: `Backing up ${site.name}`, message: (e as Error).message })
+      }
+    }
+    return made
+  }
+  const pruneNightly = (): void => {
+    const keep = cleanSchedule(getSettings().backupSchedule).keep
+    for (const site of listSites()) for (const old of toPrune(snapshots.listSnapshots(site.path), keep)) {
+      try {
+        snapshots.deleteSnapshot(site.path, old.id)
+      } catch {
+        /* already gone */
+      }
+    }
+  }
+  const boardNow = async (): Promise<HealthBoard> => {
+    let free: number | null = null
+    let total: number | null = null
+    try {
+      const st = statfsSync(homedir())
+      free = Number(st.bavail) * Number(st.bsize)
+      total = Number(st.blocks) * Number(st.bsize)
+    } catch {
+      /* the disk could not be read */
+    }
+    const sites = listSites()
+    const backups = sites.flatMap((s) => snapshots.listSnapshots(s.path).map((b) => ({ ...b, path: s.path }))).sort((a, b) => b.createdAt - a.createdAt)
+    const schedule = cleanSchedule(getSettings().backupSchedule)
+    const weekAgo = Date.now() - 7 * DAY_MS
+    const rows = buildBoard({
+      diskFreeBytes: free,
+      diskTotalBytes: total,
+      services: services.list().filter((x) => x.status !== 'not-installed').map((x) => ({ id: x.id, name: x.name, status: x.status })),
+      updateCount: (lastReport?.items ?? []).filter((i) => i.group !== 'laramac').length,
+      phpPatchUpdates: (lastReport?.items ?? []).filter((i) => i.group === 'php').map((i) => i.name.replace(/^PHP\s*/i, '')),
+      problemsLastWeek: readErrors(200).filter((e) => e.at > weekAgo).length,
+      lastBackupAt: backups[0]?.createdAt ?? null,
+      scheduleOn: schedule.on,
+      sites: sites.length,
+      composerReady: !!composerCmd(),
+      nodeVersions: nodes.installedNodes().length
+    })
+    const current = activeMysql()
+    let databases = 0
+    if (current && services.list().find((x) => x.id === 'mysql')?.status === 'running') {
+      databases = await dbadmin.listDatabases(dbTarget('mysql')).then((d) => d.length).catch(() => 0)
+    }
+    let previous: string | null = null
+    try {
+      previous = readdirSync(backupsRoot()).filter((n) => n.startsWith('mysql-')).sort().pop() ?? null
+    } catch {
+      previous = null
+    }
+    const next = current && minorOf(current) === '8.4' ? await mysqlNext() : null
+    return {
+      rows,
+      headline: boardHeadline(rows),
+      schedule,
+      lastBackupAt: backups[0]?.createdAt ?? null,
+      backups: backups.slice(0, 12),
+      mysql: current ? { current, next, databases, previous } : null
+    }
+  }
+  handle('health:board', () => boardNow())
+  handle('backups:now', async () => {
+    await jobs.run('Backing up your sites', async (update) => {
+      update(null, 'Saving files and databases')
+      const made = await backupSites('Backup you started')
+      activity.push('success', `Backed up ${made.length} ${made.length === 1 ? 'site' : 'sites'}`, 'Open a site, then Snapshots, to go back to any of them.')
+    })
+    return boardNow()
+  })
+  handle('backups:schedule', async (s) => {
+    const clean = cleanSchedule(s)
+    setSettings({ backupSchedule: clean })
+    if (clean.on) pruneNightly()
+    return boardNow()
+  })
+  handle('updates:undo', async (copies) => {
+    if (!Array.isArray(copies) || copies.length > 80) throw new ValidationError('Choose what to go back to.')
+    const restored: string[] = []
+    for (const c of copies) {
+      if (!c || typeof c.site !== 'string' || typeof c.id !== 'string') throw new ValidationError('That safety copy is not valid.')
+      const site = siteByName(c.site)
+      await snapshots.restoreSnapshot(site.path, c.id, snapDeps)
+      restored.push(site.name)
+    }
+    notifySitesChanged()
+    activity.push('success', 'Went back to the safety copy', restored.join(', '))
+    return restored
+  })
+  handle('mysql:move-line', async (consent) => {
+    if (consent !== true) throw new ValidationError('Tick the box to say you understand what this does.')
+    const from = activeMysql()
+    if (!from) throw new ValidationError('MySQL is not installed.')
+    const toVersion = await mysqlNext()
+    if (!toVersion) throw new ValidationError('No newer MySQL line is available for this Mac.')
+    const build = await findMysqlBuildFor(toVersion)
+    if (!build) throw new ValidationError(`Oracle has no MySQL ${toVersion} build for this Mac.`)
+    if (services.list().find((x) => x.id === 'mysql')?.status !== 'running') throw new ValidationError('Start MySQL first, so its databases can be saved.')
+    let result: LineResult | null = null
+    await jobs.run(`Moving MySQL to ${minorOf(toVersion)}`, async (update) => {
+      result = await moveToLine(from, toVersion, {
+        listDatabases: async () => (await dbadmin.listDatabases(dbTarget('mysql'))).map((d) => d.name),
+        dump: async (db, dest) => {
+          mkdirSync(dirname(dest), { recursive: true, mode: 0o700 })
+          await dbadmin.exportDatabase(dbTarget('mysql'), db, dest)
+        },
+        backupFolder: (name) => {
+          const dir = join(backupsRoot(), `${name}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '')}`)
+          mkdirSync(dir, { recursive: true, mode: 0o700 })
+          return dir
+        },
+        installBuild: async () => {
+          if (!installedMysqlVersions().includes(build.version)) await installMysqlBuild(build, update)
+        },
+        switchTo: async (version) => {
+          await services.stop('mysql')
+          setSettings({ mysqlVersion: version })
+          refreshShims()
+          await services.start('mysql')
+          // A new data folder starts with an empty root password: give it the one Laramac keeps.
+          const pw = dbPassword('mysql')
+          if (pw) {
+            const client = mysqlClientPath(version)
+            const t = { engine: 'mysql' as const, client, port: 3306 }
+            await dbadmin.listDatabases(t).catch(() => dbadmin.setRootPassword({ ...t, signInBlank: true }, pw))
+          }
+        },
+        load: (file, database) => importSql(file, { client: mysqlClientPath(activeMysql() ?? toVersion), engine: 'mysql', port: 3306, database }).then(() => undefined),
+        progress: update
+      })
+    })
+    const r = result as LineResult | null
+    if (r) activity.push(r.failed.length ? 'error' : 'success', `MySQL is now ${r.to}`, r.failed.length ? `${r.failed.map((f) => f.name).join(', ')} did not load. They are still in ${r.backup} and in MySQL ${r.from}, which was not changed.` : `${r.loaded.length} ${r.loaded.length === 1 ? 'database' : 'databases'} moved. MySQL ${r.from} is still installed with its data, so you can go back.`)
+    notifySitesChanged()
+    return boardNow()
+  })
+  handle('mysql:back-line', async () => {
+    const installed = installedMysqlVersions()
+    const target = installed.filter((v) => minorOf(v) === '8.4').sort((a, b) => compareVersions(b, a))[0]
+    if (!target) throw new ValidationError('MySQL 8.4 is no longer installed.')
+    await jobs.run('Going back to MySQL 8.4', async () => {
+      await services.stop('mysql')
+      setSettings({ mysqlVersion: target })
+      refreshShims()
+      await services.start('mysql')
+    })
+    activity.push('success', `MySQL ${target} is in use again`, 'Its data was never changed. Anything you added in the newer line stays there.')
+    notifySitesChanged()
+    return boardNow()
   })
   handle('errors:list', () => readErrors(100))
   handle('errors:clear', () => {
@@ -1724,6 +1905,26 @@ function registerIpc(): void {
   // Once a day, quietly: new versions are announced once, never installed without a click.
   setTimeout(() => void checkUpdates(true).catch(() => undefined), 60_000)
   setInterval(() => void checkUpdates(true).catch(() => undefined), 24 * 60 * 60_000)
+  // Nightly backups: look every 20 minutes, and run once when today's time has passed (a Mac that slept through it catches up).
+  let backingUp = false
+  const maybeBackup = async (): Promise<void> => {
+    const st = getSettings()
+    const sched = cleanSchedule(st.backupSchedule)
+    if (backingUp || !backupDue(new Date(), st.lastScheduledBackup ?? null, sched)) return
+    backingUp = true
+    try {
+      const made = await backupSites(NIGHTLY)
+      setSettings({ lastScheduledBackup: Date.now() })
+      pruneNightly()
+      if (made.length) activity.push('success', `Nightly backup done`, `${made.length} ${made.length === 1 ? 'site' : 'sites'} saved. Keeping the last ${sched.keep} of each.`)
+    } catch (e) {
+      logError({ source: 'job', what: 'Nightly backup', message: (e as Error).message })
+    } finally {
+      backingUp = false
+    }
+  }
+  setTimeout(() => void maybeBackup(), 90_000)
+  setInterval(() => void maybeBackup(), 20 * 60_000)
   handle('packs:install', async (id) => {
     if (!SKILL_PACKS.some((p) => p.id === id)) throw new ValidationError('That skill pack is not on the list.')
     setSettings({ packsDeclined: (getSettings().packsDeclined ?? []).filter((x) => x !== id) })

@@ -7390,3 +7390,11 @@ html:root:root .notice-card .notice-title strong { color: var(--ink); }
 html:root:root .toast-mini .toast-text small,
 html:root:root .toast-mini .event-preview,
 html:root:root .notice-body { color: var(--ink-2); }
+
+/* ---------- Health page ---------- */
+.health-row { align-items: center; }
+.health-ico { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; flex: none; }
+.health-ico[data-level='ok'] { color: #22a06b; background: color-mix(in srgb, #22a06b 14%, transparent); }
+.health-ico[data-level='warn'] { color: #b7791f; background: color-mix(in srgb, #d69e2e 18%, transparent); }
+.health-ico[data-level='bad'] { color: #d92d4b; background: color-mix(in srgb, #ff4d6d 16%, transparent); }
+.safety-banner { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-top: 12px; }

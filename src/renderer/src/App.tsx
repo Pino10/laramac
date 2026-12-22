@@ -26,6 +26,7 @@ import Languages from './pages/Languages'
 import Security from './pages/Security'
 import GitHub from './pages/GitHub'
 import Updates from './pages/Updates'
+import Health from './pages/Health'
 import UpdateBanner from './components/UpdateBanner'
 
 function Shell(): React.JSX.Element {
@@ -109,6 +110,7 @@ function Shell(): React.JSX.Element {
               {page === 'api' && <ApiClient />}
               {page === 'github' && <GitHub />}
               {page === 'updates' && <Updates />}
+              {page === 'health' && <Health />}
               {page === 'assistant' && <Tools initialTab="assistant" />}
               {page === 'settings' && <Settings />}
             </div>
