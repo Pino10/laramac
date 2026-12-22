@@ -240,6 +240,12 @@ export async function findNewerMysqlLine(arch: string = mysqlArch()): Promise<st
   return found.filter((v): v is string => v !== null).sort((a, b) => compareVersions(b, a))[0] ?? null
 }
 
+/** One exact MySQL build, for any line, or null when Oracle does not have it for this Mac. */
+export async function findMysqlBuildFor(version: string, arch: string = mysqlArch()): Promise<MysqlBuild | null> {
+  for (const url of mysqlUrls(version, arch)) if (await urlExists(url)) return { version, url }
+  return null
+}
+
 /** The build to install: the version asked for if it exists, otherwise the newest. */
 export function chooseMysqlBuild(builds: MysqlBuild[], wanted: string): MysqlBuild | null {
   if (builds.length === 0) return null

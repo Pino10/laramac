@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
+  HeartPulse,
   ArrowDownToLine,
   ChevronDown,
   Database,
@@ -74,6 +75,7 @@ export const GROUPS: Group[] = [
 
 const FOOT: Item[] = [
   { id: 'packages', label: 'Packages and disk space', short: 'Packages', icon: <Package size={16} /> },
+  { id: 'health', label: 'Health and backups', short: 'Health', icon: <HeartPulse size={16} /> },
   { id: 'updates', label: 'Updates', icon: <ArrowDownToLine size={16} /> },
   { id: 'settings', label: 'Settings', icon: <SettingsIcon size={16} /> }
 ]

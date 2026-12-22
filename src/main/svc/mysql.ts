@@ -7,6 +7,7 @@ import { dirs } from '../paths'
 import { getSettings } from '../settings'
 import { downloadFile, extract, removeQuarantine } from '../download'
 import { jobs } from '../jobs'
+import { usesNativePasswordSetting } from '../mysqlline'
 import { chooseMysqlBuild, compareVersions, findMysqlBuilds, minorOf } from '../versions'
 import { generateMyCnf } from '../configgen'
 import { ManagedProcess, tailFile } from '../process'
@@ -150,7 +151,7 @@ export const mysql: ServiceImpl = {
         pidFile: join(dirs.run(), 'mysql.pid'),
         errorLog: join(dirs.logs(), 'mysql-error.log'),
         port: 3306,
-        nativePassword: compareVersions(series, '8.4') >= 0
+        nativePassword: usesNativePasswordSetting(series)
       })
     )
 

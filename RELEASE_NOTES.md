@@ -1,3 +1,12 @@
+## New in 1.7.0
+
+- **Health and backups (new page).** One look at your whole setup: disk space, services, updates, problems and backups. Each row that needs care has a button.
+- **Nightly backups.** Turn them on and every site's files and database are saved each night at the hour you pick. A Mac that was asleep catches up when it wakes. Laramac keeps the last 3, 7, 14 or 30 of each site and never removes a backup you made yourself. A list on the same page lets you go back to any of them.
+- **A safety copy before database updates.** Updating MySQL or MariaDB first saves every site that uses a database. A Go back button on Updates puts them back as they were.
+- **Move to the next MySQL line (8.4 to 9.7) with a way back.** Saves every database to a backup folder, installs the new line beside the old one, loads your databases in and switches. The old data is never changed, and if the new line fails Laramac switches back by itself. Go back to 8.4 any time from the Health page.
+- **Fixed: MySQL 9.x would not start.** Laramac wrote a setting that MySQL removed in 9.0. It is now only written for 8.4.
+- **Each site page shows what it runs on** (PHP, Node.js, packages) with one button to update all of it.
+
 ## New in 1.6.0
 
 - **An error log for everything that fails.** Failed updates and failed installs (Node.js, Composer, PHP and the rest) are now kept in a Problems list on the Updates page, with the time, what Laramac was doing and the reason in plain words. Open the arrow for the full message. Passwords and tokens are blanked, and nothing leaves your Mac. The file is `~/.laramac/logs/laramac-errors.log`.
