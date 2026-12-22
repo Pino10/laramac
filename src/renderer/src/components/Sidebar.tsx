@@ -19,6 +19,7 @@ import {
   Rocket,
   ShieldCheck,
   Code2,
+  Boxes
 } from 'lucide-react'
 import { useApp, type Page } from '../store'
 import icon from '../assets/icon-128.png'
@@ -74,6 +75,7 @@ export const GROUPS: Group[] = [
 ]
 
 const FOOT: Item[] = [
+  { id: 'projects', label: 'Project packages', short: 'Projects', icon: <Boxes size={16} /> },
   { id: 'packages', label: 'Packages and disk space', short: 'Packages', icon: <Package size={16} /> },
   { id: 'health', label: 'Health and backups', short: 'Health', icon: <HeartPulse size={16} /> },
   { id: 'updates', label: 'Updates', icon: <ArrowDownToLine size={16} /> },

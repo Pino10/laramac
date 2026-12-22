@@ -16,6 +16,7 @@ export default function ProblemLog({
   retryable,
   busy,
   onRetry,
+  onShow,
   onClear,
   onCopy
 }: {
@@ -24,6 +25,7 @@ export default function ProblemLog({
   retryable: Set<string>
   busy: boolean
   onRetry: (ids: string[]) => void
+  onShow: (site: string) => void
   onClear: () => void
   onCopy: () => void
 }): React.JSX.Element | null {
@@ -67,6 +69,11 @@ export default function ProblemLog({
             {open === e.id && <pre className="problem-raw mono">{e.message}</pre>}
           </div>
           <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            {e.updateId?.startsWith('site:') && (
+              <button className="btn" onClick={() => onShow(e.updateId!.slice(5))}>
+                See packages
+              </button>
+            )}
             {e.updateId && retryable.has(e.updateId) && (
               <button className="btn" disabled={busy} onClick={() => onRetry([e.updateId!])}>
                 <RotateCw size={13} /> Retry

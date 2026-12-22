@@ -1534,6 +1534,8 @@ export interface Channels {
   'site:env-read': { args: [string, string]; result: string }
   'site:env-write': { args: [string, string, string]; result: void }
   'site:outdated': { args: [string]; result: OutdatedPackage[] }
+  'projects:packages': { args: []; result: ProjectPackages[] }
+  'projects:check': { args: [string]; result: ProjectPackages }
   'db:tables': { args: ['mysql' | 'mariadb', string]; result: { name: string; rows: string }[] }
   'db:query': { args: ['mysql' | 'mariadb', string, string]; result: { columns: string[]; rows: string[][]; truncated: boolean } }
   'review:findings': { args: [string]; result: ReviewFinding[] }
@@ -1735,6 +1737,36 @@ export interface HealthIssue {
   /** What Laramac can do about it: start-web, setup-dns, restart:<service>, start-dev:<site>, logs:<site>. */
   fix?: string
   fixLabel?: string
+}
+
+export interface PackageAdvisory {
+  id: string
+  title: string
+  link: string | null
+  severity: 'critical' | 'high' | 'medium' | 'low' | 'unknown'
+}
+
+export interface ProjectPackage {
+  name: string
+  manager: 'npm' | 'composer'
+  /** Null when the project's packages are not installed yet. */
+  installed: string | null
+  latest: string | null
+  /** A newer version the project's own rules already allow. */
+  safe: string | null
+  /** "major" is a bigger jump than the project allows. */
+  status: 'current' | 'update' | 'major' | 'unknown'
+  dev: boolean
+  abandoned: boolean
+  advisories: PackageAdvisory[]
+}
+
+export interface ProjectPackages {
+  site: string
+  packages: ProjectPackage[]
+  /** What could not be checked, in plain words. */
+  notes: string[]
+  checkedAt: number | null
 }
 
 export interface OutdatedPackage {

@@ -66,7 +66,7 @@ export function siteItem(site: string, pkgs: OutdatedPackage[]): UpdateItem | nu
     name: site,
     current: null,
     latest: `${pkgs.length} ${pkgs.length === 1 ? 'package' : 'packages'}`,
-    detail: `${tools}: ${safe} within the versions it allows${majors ? `, ${majors} with a bigger jump (left for you to choose on its page)` : ''}.`,
+    detail: `${tools}: ${safe} within the versions it allows${majors ? `, ${majors} with a bigger jump (choose those under Project packages)` : ''}.`,
     jump: majors ? 'major' : 'minor',
     runsProjectCode: true,
     site

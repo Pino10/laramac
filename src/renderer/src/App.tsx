@@ -27,6 +27,7 @@ import Security from './pages/Security'
 import GitHub from './pages/GitHub'
 import Updates from './pages/Updates'
 import Health from './pages/Health'
+import Projects from './pages/Projects'
 import UpdateBanner from './components/UpdateBanner'
 
 function Shell(): React.JSX.Element {
@@ -111,6 +112,7 @@ function Shell(): React.JSX.Element {
               {page === 'github' && <GitHub />}
               {page === 'updates' && <Updates />}
               {page === 'health' && <Health />}
+              {page === 'projects' && <Projects />}
               {page === 'assistant' && <Tools initialTab="assistant" />}
               {page === 'settings' && <Settings />}
             </div>
