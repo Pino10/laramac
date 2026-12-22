@@ -83,6 +83,7 @@ import { runQuiet } from './starterrun'
 import { runtimeEnv, runtimesRoot } from './runtimes'
 import { normalize } from 'path'
 import { friendlyUpdateError, needsFreshVendor } from './updatehelp'
+import { composerRequireGroups, declaredPackages } from './projectpackages'
 import { buildTrayMenu, type TrayAction, type TrayItem } from './traymenu'
 import { resetLaramac } from './reset'
 import { setupRecommended } from './setup'
@@ -1325,6 +1326,16 @@ function registerIpc(): void {
     const composer = minor && existsSync(composerPhar()) ? [phpBinary(minor), composerPhar()] : findOnPath('composer') ? [findOnPath('composer')!] : null
     return jobs.run(`Checking ${site.name}'s packages`, () => hub.outdated(site, composer))
   })
+  // ---- Every project's packages in one place
+  handle('projects:packages', () =>
+    listSites()
+      .map((s) => ({ site: s.name, packages: declaredPackages(s.path), notes: [], checkedAt: null }))
+      .filter((p) => p.packages.length)
+  )
+  handle('projects:check', async (name) => {
+    const site = siteByName(name)
+    return jobs.run(`Checking ${site.name}'s packages`, () => hub.checkPackages(site, composerCmd()))
+  })
   // ---- Updates for everything
   const composerCmd = (): string[] | null => {
     const minor = defaultMinor()
@@ -1505,8 +1516,11 @@ function registerIpc(): void {
     }
     const comp = composerCmd()
     if (comp && existsSync(join(site.path, 'composer.json')) && (!names.length || compNames.length)) {
-      const args = o.latest && compNames.length ? ['require', ...compNames.map((n) => `${n}:^${(pkgs.find((p) => p.name === n)?.latest ?? '').replace(/^v/, '')}`), '--update-with-dependencies'] : ['update', ...compNames, '--with-dependencies']
-      const run = (): Promise<unknown> => runQuiet([...comp, ...args, '--no-interaction', '--no-progress', '--prefer-dist'], site.path, env, line, 15 * 60_000)
+      const groups = o.latest && compNames.length ? composerRequireGroups(site.path, compNames.map((n) => ({ name: n, latest: pkgs.find((p) => p.name === n)?.latest ?? '' }))) : []
+      const commands = groups.length ? groups.map((g) => ['require', ...(g.dev ? ['--dev'] : []), ...g.specs, '--update-with-dependencies']) : [['update', ...compNames, '--with-dependencies']]
+      const run = async (): Promise<void> => {
+        for (const args of commands) await runQuiet([...comp, ...args, '--no-interaction', '--no-progress', '--prefer-dist'], site.path, env, line, 15 * 60_000)
+      }
       try {
         await run()
       } catch (e) {

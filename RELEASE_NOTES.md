@@ -1,3 +1,11 @@
+## New in 1.8.0
+
+- **Project packages (new page).** Every project's PHP and JavaScript packages in one place: the version installed, the newest one, and any published security warning, with a link to read about it.
+- **Move to a newer major version from Laramac.** Press Move next to a package. Laramac asks first, saves a snapshot, then updates it. Some code may need changes, so try your project afterwards.
+- **From a failed update straight to the fix.** Updates and its problem list now have a "See packages" button for each project.
+- **Safer checks.** Looking for newer Composer versions no longer loads a project's Composer plugins.
+- **Fixed:** moving a development-only package to a new version keeps it development-only.
+
 ## New in 1.7.1
 
 - **Better help when Composer blocks a package for a security problem.** The message now names the real package and the range your composer.json asked for (it used to show an example that did not match), lists the advisory IDs, and gives both ways forward: move to a newer major version, or accept that one advisory with a written reason under `config.policy.advisories.ignore-id` when you have checked it cannot be reached in your code. It tells you not to turn security blocking off for everything.

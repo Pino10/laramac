@@ -29,7 +29,7 @@ export function explainUpdateError(raw: string): UpdateExplanation {
     const who = named.length ? named.slice(0, 3).map((n) => `${n} ${seen.get(n)}`).join(', ') : 'a package'
     const first = named[0] ?? 'the package'
     return {
-      hint: `Composer will not install ${who}: every version your composer.json allows has a known security problem${ids.length ? ` (${ids.slice(0, 3).join(', ')})` : ''}. Two ways forward. 1) Move to a newer major version of ${first} that fixes it: Packagist's advisory page for the ID names the fixed version, and your code may need small changes. 2) If you have checked that the problem cannot be reached in your code, tell Composer to accept that one advisory: add it under config.policy.advisories.ignore-id in composer.json with a reason (Composer 2.10 and newer), then update again. Do not turn security blocking off for everything.`,
+      hint: `Composer will not install ${who}: every version your composer.json allows has a known security problem${ids.length ? ` (${ids.slice(0, 3).join(', ')})` : ''}. Two ways forward. 1) Move to a newer major version of ${first} that fixes it: open Project packages, pick this project and press Move. Your code may need small changes. 2) If you have checked that the problem cannot be reached in your code, tell Composer to accept that one advisory: add it under config.policy.advisories.ignore-id in composer.json with a reason (Composer 2.10 and newer), then update again. Do not turn security blocking off for everything.`,
       packages: named
     }
   }

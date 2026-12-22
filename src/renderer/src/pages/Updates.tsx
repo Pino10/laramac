@@ -7,6 +7,7 @@ import Notes from '../components/Notes'
 import ProblemLog from '../components/ProblemLog'
 import { useAsk } from '../components/Ask'
 import { offerSwaps } from '../components/swap'
+import { showProject } from './Projects'
 
 const GROUPS: { id: UpdateItem['group']; title: string }[] = [
   { id: 'php', title: 'PHP' },
@@ -40,7 +41,7 @@ function interests(o: { kinds: string[]; services: string[]; php: string[]; hasN
 }
 
 export default function Updates(): React.JSX.Element {
-  const { appInfo, update, setUpdate, updates, setUpdates, settings, updateSettings, act, busy, jobs, notify, sites, services, php, tools } = useApp()
+  const { setPage, appInfo, update, setUpdate, updates, setUpdates, settings, updateSettings, act, busy, jobs, notify, sites, services, php, tools } = useApp()
   const [ask, askDialog] = useAsk()
   const api = window.laramac
   const [notes, setNotes] = useState<ReleaseNote[] | null>(null)
@@ -183,6 +184,18 @@ export default function Updates(): React.JSX.Element {
                     {i.detail}
                   </div>
                 </div>
+                {i.site && (
+                  <button
+                    className="btn btn-sm"
+                    onClick={(e) => {
+                      e.preventDefault()
+                      showProject(i.site!)
+                      setPage('projects')
+                    }}
+                  >
+                    See packages
+                  </button>
+                )}
                 <div className="upd-ver mono">
                   {i.current && <span>{i.current}</span>}
                   {i.current && <span className="hint">→</span>}
@@ -197,7 +210,7 @@ export default function Updates(): React.JSX.Element {
         <label className="panel pad upd-consent">
           <input type="checkbox" checked={consent} onChange={() => setConsent(!consent)} />
           <span>
-            Updating a site's packages runs that project's own install scripts (npm and Composer do this). Laramac saves a snapshot of each site first, so you can go back from its page. Only versions the project already allows are installed; bigger jumps wait for you on the site's Packages tab.
+            Updating a site's packages runs that project's own install scripts (npm and Composer do this). Laramac saves a snapshot of each site first, so you can go back from its page. Only versions the project already allows are installed; bigger jumps wait for you on the Project packages page.
           </span>
         </label>
       )}
@@ -228,6 +241,10 @@ export default function Updates(): React.JSX.Element {
         retryable={new Set(items.map((i) => i.id))}
         busy={busy.has('updates-apply')}
         onRetry={(ids) => apply(ids)}
+        onShow={(site) => {
+          showProject(site)
+          setPage('projects')
+        }}
         onClear={() => void api.invoke('errors:clear').then(setProblems)}
         onCopy={() => {
           void navigator.clipboard.writeText(problems.map((e) => `[${new Date(e.at).toISOString()}] ${e.what}\n${e.message}`).join('\n\n'))

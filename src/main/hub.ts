@@ -9,11 +9,12 @@
  *   reviews   the findings of a code review report, with what you decided about each
  *   recon     what changed since the last recon of the same domain, and exports
  */
+import { declaredPackages, mergePackages, parseComposerAudit, parseNpmAudit } from './projectpackages'
 import { execFile } from 'child_process'
 import { request } from 'http'
 import { existsSync, readFileSync, writeFileSync } from 'fs'
 import { join, resolve, sep } from 'path'
-import type { HealthIssue, OutdatedPackage, ReconDiff, ReviewFinding, ServiceInfo, SiteInfo } from '../shared/types'
+import type { HealthIssue, OutdatedPackage, ReconDiff, ReviewFinding, ServiceInfo, SiteInfo, ProjectPackages } from '../shared/types'
 import { runtimeEnv } from './runtimes'
 import { siteRuntimeEnv } from './nodeversions'
 
@@ -157,11 +158,40 @@ export function parseComposerOutdated(json: string): OutdatedPackage[] {
   }
 }
 
+/** The newer versions and security warnings for one project. Plugins and scripts stay off: nothing in the project runs. */
+export async function checkPackages(site: SiteInfo, composer: string[] | null): Promise<ProjectPackages> {
+  const declared = declaredPackages(site.path)
+  const has = (m: 'npm' | 'composer'): boolean => declared.some((p) => p.manager === m && p.installed)
+  const notes: string[] = []
+  const npm = has('npm')
+  const php = has('composer') && composer ? composer : null
+  const run = (args: string[]): Promise<string> => sh(php![0], [...php!.slice(1), ...args, '--no-plugins', '--no-scripts', '--no-interaction'], site.path)
+  const [npmOld, npmAudit, phpOld, phpAudit] = await Promise.all([
+    npm ? sh('npm', ['outdated', '--json'], site.path) : null,
+    npm ? sh('npm', ['audit', '--json', '--ignore-scripts'], site.path) : null,
+    php ? run(['outdated', '--direct', '--format=json']) : null,
+    php ? run(['audit', '--locked', '--format=json']) : null
+  ])
+  // Empty output means nothing is outdated for npm; Composer always prints JSON when it works.
+  const outdated = {
+    npm: npmOld === null || /"error"\s*:\s*\{/.test(npmOld) ? null : parseNpmOutdated(npmOld),
+    composer: phpOld !== null && phpOld.includes('"installed"') ? parseComposerOutdated(phpOld) : null
+  }
+  const audits = { npm: npmAudit === null ? null : parseNpmAudit(npmAudit), composer: phpAudit === null ? null : parseComposerAudit(phpAudit) }
+  if (npm && !outdated.npm) notes.push('Newer npm versions could not be checked. Check your internet and try again.')
+  if (npm && !audits.npm) notes.push('npm security warnings could not be checked (a package-lock.json is needed).')
+  if (php && !outdated.composer) notes.push('Newer Composer versions could not be checked. Check your internet and try again.')
+  if (php && !audits.composer) notes.push('Composer security warnings could not be checked.')
+  if (declared.some((p) => p.manager === 'composer') && !composer) notes.push('Install Composer to check PHP packages.')
+  if (declared.some((p) => !p.installed)) notes.push('Some packages are not installed yet, so their versions are not known.')
+  return { site: site.name, packages: mergePackages(declared, outdated, audits), notes, checkedAt: Date.now() }
+}
+
 /** Outdated packages of one site, from npm and Composer's own reports. */
 export async function outdated(site: SiteInfo, composer: string[] | null): Promise<OutdatedPackage[]> {
   const out: OutdatedPackage[] = []
   if (existsSync(join(site.path, 'package.json')) && existsSync(join(site.path, 'node_modules'))) out.push(...parseNpmOutdated(await sh('npm', ['outdated', '--json'], site.path)))
-  if (composer && existsSync(join(site.path, 'composer.json')) && existsSync(join(site.path, 'vendor'))) out.push(...parseComposerOutdated(await sh(composer[0], [...composer.slice(1), 'outdated', '--direct', '--format=json', '--no-interaction'], site.path)))
+  if (composer && existsSync(join(site.path, 'composer.json')) && existsSync(join(site.path, 'vendor'))) out.push(...parseComposerOutdated(await sh(composer[0], [...composer.slice(1), 'outdated', '--direct', '--format=json', '--no-plugins', '--no-scripts', '--no-interaction'], site.path)))
   return out.sort((a, b) => Number(b.major) - Number(a.major) || a.name.localeCompare(b.name))
 }
 
