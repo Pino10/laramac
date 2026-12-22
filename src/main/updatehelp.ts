@@ -21,11 +21,15 @@ export function needsFreshVendor(raw: string): boolean {
 export function explainUpdateError(raw: string): UpdateExplanation {
   const text = String(raw ?? '')
   if (/affected by security advisories|PKSA-|block-insecure/i.test(text)) {
-    const requires = [...text.matchAll(/requires ([a-z0-9][a-z0-9_.-]*\/[a-z0-9][a-z0-9_.-]*) /gi)].map((m) => m[1].toLowerCase())
-    const named = [...new Set(requires)].filter((p) => !p.startsWith('ext-'))
-    const who = named.length ? named.slice(0, 3).join(', ') : 'a package'
+    const requires = [...text.matchAll(/requires ([a-z0-9][a-z0-9_.-]*\/[a-z0-9][a-z0-9_.-]*) (\S+)/gi)].map((m) => ({ name: m[1].toLowerCase(), range: m[2].replace(/[,;.]$/, '') }))
+    const seen = new Map<string, string>()
+    for (const r of requires) if (!r.name.startsWith('ext-') && !seen.has(r.name)) seen.set(r.name, r.range)
+    const named = [...seen.keys()]
+    const ids = [...new Set([...text.matchAll(/\b(PKSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}|GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}|CVE-\d{4}-\d{4,})\b/gi)].map((m) => m[1]))]
+    const who = named.length ? named.slice(0, 3).map((n) => `${n} ${seen.get(n)}`).join(', ') : 'a package'
+    const first = named[0] ?? 'the package'
     return {
-      hint: `Composer will not install ${who}: every version your composer.json allows has a known security problem. Allow a newer major version in composer.json (for example change "^6.9" to the newest release), then update again. Packagist lists the fixed version.`,
+      hint: `Composer will not install ${who}: every version your composer.json allows has a known security problem${ids.length ? ` (${ids.slice(0, 3).join(', ')})` : ''}. Two ways forward. 1) Move to a newer major version of ${first} that fixes it: Packagist's advisory page for the ID names the fixed version, and your code may need small changes. 2) If you have checked that the problem cannot be reached in your code, tell Composer to accept that one advisory: add it under config.policy.advisories.ignore-id in composer.json with a reason (Composer 2.10 and newer), then update again. Do not turn security blocking off for everything.`,
       packages: named
     }
   }
