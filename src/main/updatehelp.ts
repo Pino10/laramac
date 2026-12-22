@@ -36,6 +36,21 @@ export function explainUpdateError(raw: string): UpdateExplanation {
   if (needsFreshVendor(text)) {
     return { hint: 'A package in this site was installed from source and its .git folder is missing, so Composer cannot update it in place. Delete the vendor folder and run composer install, then update again.', packages: [] }
   }
+  if (/ENOTFOUND|EAI_AGAIN|getaddrinfo|Could not resolve host|curl error 6\b|ECONNREFUSED|ETIMEDOUT|ECONNRESET|timed out|curl error 28\b|network is unreachable/i.test(text)) {
+    return { hint: 'Laramac could not reach the download site. Check your internet or VPN and try again.', packages: [] }
+  }
+  if (/ENOSPC|no space left on device|disk quota/i.test(text)) {
+    return { hint: 'Your Mac is out of disk space. Free some room (Storage in Laramac can clean old downloads), then try again.', packages: [] }
+  }
+  if (/EACCES|EPERM|permission denied|operation not permitted/i.test(text)) {
+    return { hint: 'macOS did not let Laramac change a file. Check that the folder is yours and not locked, then try again.', packages: [] }
+  }
+  if (/checksum|sha-?256|sha-?512|integrity|signature/i.test(text) && /mismatch|does not match|did not match|failed|invalid|verify/i.test(text)) {
+    return { hint: 'The download did not match its published checksum, so Laramac threw it away. This is usually a broken download: try again.', packages: [] }
+  }
+  if (/\b404\b|not found/i.test(text) && /download|http|node-v|\.tar|\.zip|\.phar/i.test(text)) {
+    return { hint: 'The download address no longer has this version. Check for updates again to get the current one.', packages: [] }
+  }
   if (/memory size .* exhausted|Allowed memory size/i.test(text)) {
     return { hint: 'Composer ran out of memory. Close other apps and try again.', packages: [] }
   }

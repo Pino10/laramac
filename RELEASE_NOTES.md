@@ -1,3 +1,11 @@
+## New in 1.6.0
+
+- **An error log for everything that fails.** Failed updates and failed installs (Node.js, Composer, PHP and the rest) are now kept in a Problems list on the Updates page, with the time, what Laramac was doing and the reason in plain words. Open the arrow for the full message. Passwords and tokens are blanked, and nothing leaves your Mac. The file is `~/.laramac/logs/laramac-errors.log`.
+- **Retry.** Every failed update has a Retry button, and a Retry all button when more than one failed. It runs the same update again.
+- **More plain reasons.** No internet or VPN trouble, a full disk, a locked file, a download that did not match its checksum, and a download address that no longer has the version are now explained in a sentence.
+- **Fixed: black, unreadable notifications.** On a light look the pop-up notices had a dark surface with dark words. The surface and the words now always match the look you chose.
+- **MySQL 9.7 notice.** When the next long-term MySQL line is out, Updates tells you. Laramac still keeps you on your line and never moves your data by itself.
+
 ## New in 1.5.1
 
 - **Fixed: a site update failing with "The .git directory is missing".** Composer had installed a package from source and the .git folder was gone, so it could not update in place. Laramac now rebuilds the vendor folder from composer.lock and tries once more, and it asks Composer for normal downloads from now on.

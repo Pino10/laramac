@@ -18,6 +18,7 @@ import { transfers } from './remote/transfers'
 import * as serverLog from './remote/audit'
 import { generateKey } from './remote/keys'
 import { redact } from './remote/redact'
+import { clearErrors, logError, readErrors } from './errorlog'
 import { parseSshConfig } from './remote/sshconfig'
 import { buildPrompt, buildReport, DIAG_COMMAND } from './remote/claudehelp'
 import { posix } from 'path'
@@ -1587,6 +1588,7 @@ function registerIpc(): void {
           done.push(id)
         } catch (e) {
           failed.push({ id, error: friendlyUpdateError((e as Error).message) })
+          logError({ source: 'update', what: `Updating ${lastReport?.items.find((x) => x.id === id)?.name ?? id}`, message: (e as Error).message, updateId: id })
         }
       }
     })
@@ -1601,10 +1603,17 @@ function registerIpc(): void {
       const left = report.items.find((x) => x.id === id)
       if (left && left.current) {
         done.splice(done.indexOf(id), 1)
-        failed.push({ id, error: `${left.name} is still ${left.current} after the update: the download source offers ${left.latest} but served the same build. Try again later.` })
+        const why = `${left.name} is still ${left.current} after the update: the download source offers ${left.latest} but served the same build. Try again later.`
+        failed.push({ id, error: why })
+        logError({ source: 'update', what: `Updating ${left.name}`, message: why, updateId: id })
       }
     }
     return { done, failed, report, swaps }
+  })
+  handle('errors:list', () => readErrors(100))
+  handle('errors:clear', () => {
+    clearErrors()
+    return []
   })
   handle('site:update-packages', async (name, o) => {
     const site = siteByName(name)
