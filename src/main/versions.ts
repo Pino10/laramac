@@ -228,6 +228,18 @@ export async function findMysqlBuilds(arch: string = mysqlArch()): Promise<Mysql
   return found.filter((b): b is MysqlBuild => b !== null).sort((a, b) => compareVersions(b.version, a.version))
 }
 
+/** MySQL 9.7 LTS is the next long-term line after 8.4. Finding it only reads the download site. */
+export async function findNewerMysqlLine(arch: string = mysqlArch()): Promise<string | null> {
+  const versions = Array.from({ length: 12 }, (_v, i) => `9.7.${i + 1}`)
+  const found = await Promise.all(
+    versions.map(async (version) => {
+      for (const url of mysqlUrls(version, arch)) if (await urlExists(url)) return version
+      return null
+    })
+  )
+  return found.filter((v): v is string => v !== null).sort((a, b) => compareVersions(b, a))[0] ?? null
+}
+
 /** The build to install: the version asked for if it exists, otherwise the newest. */
 export function chooseMysqlBuild(builds: MysqlBuild[], wanted: string): MysqlBuild | null {
   if (builds.length === 0) return null

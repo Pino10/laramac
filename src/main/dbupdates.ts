@@ -8,7 +8,7 @@
  */
 import type { SwapChoice, UpdateItem } from '../shared/types'
 import { getSettings, setSettings } from './settings'
-import { compareVersions, fetchPostgresVersions, findMysqlBuilds, latestMongodb, minorOf } from './versions'
+import { compareVersions, fetchPostgresVersions, findMysqlBuilds, findNewerMysqlLine, latestMongodb, minorOf } from './versions'
 import { activeMysql, installedMysqlVersions, installMysqlBuild } from './svc/mysql'
 import { activePostgres, installedPostgres, installPostgresVersion } from './svc/postgres'
 import { mongodb } from './svc/mongodb'
@@ -32,6 +32,11 @@ export async function checkDatabases(): Promise<{ items: UpdateItem[]; notes: st
       const have = newestInLine(my, installedMysqlVersions(), 2) ?? my
       const next = newestInLine(have, (await findMysqlBuilds()).map((b) => b.version), 2)
       if (next) items.push({ id: 'db:mysql', group: 'database', name: 'MySQL', current: my, latest: next, detail: `Newest ${minorOf(my)} release from Oracle. Your databases are not touched. MySQL restarts if it was running.`, jump: 'patch' })
+      // A bigger jump is never done for you, but you should know it exists.
+      if (minorOf(my) === '8.4') {
+        const line = await findNewerMysqlLine().catch(() => null)
+        if (line) notes.push(`MySQL ${line} (the next long-term line) is out. Laramac keeps you on ${minorOf(my)} and never moves your data to a new line by itself.`)
+      }
     } catch {
       notes.push('MySQL could not be checked.')
     }

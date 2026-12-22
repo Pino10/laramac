@@ -1,5 +1,6 @@
 import { EventEmitter } from 'events'
 import type { JobInfo } from '../shared/types'
+import { logError } from './errorlog'
 
 type Updater = (percent: number | null, label?: string) => void
 
@@ -39,6 +40,7 @@ class JobManager extends EventEmitter {
     } catch (err) {
       job.status = 'error'
       job.error = err instanceof Error ? err.message : String(err)
+      logError({ source: 'job', what: job.label, message: job.error })
       this.publish()
       this.emit('finished', job)
       setTimeout(() => this.remove(id), 15000)

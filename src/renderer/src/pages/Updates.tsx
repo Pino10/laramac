@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowDownToLine, CheckCircle2, ExternalLink, RefreshCw, Sparkles } from 'lucide-react'
-import type { ReleaseNote, UpdateItem } from '@shared/types'
+import type { ErrorEntry, ReleaseNote, UpdateItem } from '@shared/types'
 import { useApp } from '../store'
 import { PageHead, Switch } from '../ui'
 import Notes from '../components/Notes'
+import ProblemLog from '../components/ProblemLog'
 import { useAsk } from '../components/Ask'
 import { offerSwaps } from '../components/swap'
 
@@ -47,11 +48,14 @@ export default function Updates(): React.JSX.Element {
   const [picked, setPicked] = useState<Set<string> | null>(null)
   const [consent, setConsent] = useState(false)
   const [showAll, setShowAll] = useState(false)
+  const [problems, setProblems] = useState<ErrorEntry[]>([])
+  const loadProblems = (): void => void api.invoke('errors:list').then(setProblems).catch(() => undefined)
   const current = appInfo?.version ?? ''
   const job = jobs.find((j) => j.label === 'Updating Laramac')
   const checking = busy.has('updates-check')
 
   useEffect(() => {
+    loadProblems()
     api
       .invoke('app:changelog')
       .then(setNotes)
@@ -90,6 +94,7 @@ export default function Updates(): React.JSX.Element {
       setPicked(null)
       setConsent(false)
       if (r.failed.length) notify({ kind: 'error', text: r.failed.map((f) => f.error).join(' ') })
+      loadProblems()
       // A newer version sits next to the one in use: switch, or keep.
       await offerSwaps(r.swaps, ask, (id) => api.invoke('packages:use', id))
     }
@@ -194,6 +199,17 @@ export default function Updates(): React.JSX.Element {
           </span>
         </label>
       )}
+      <ProblemLog
+        entries={problems}
+        retryable={new Set(items.map((i) => i.id))}
+        busy={busy.has('updates-apply')}
+        onRetry={(ids) => apply(ids)}
+        onClear={() => void api.invoke('errors:clear').then(setProblems)}
+        onCopy={() => {
+          void navigator.clipboard.writeText(problems.map((e) => `[${new Date(e.at).toISOString()}] ${e.what}\n${e.message}`).join('\n\n'))
+          notify({ kind: 'info', text: 'Copied the problems. Paste them wherever you ask for help.' })
+        }}
+      />
       {(updates?.notes.length ?? 0) > 0 && <div className="hint" style={{ marginTop: 8 }}>{updates!.notes.join(' ')}</div>}
 
       <div className="panel" style={{ marginTop: 12 }}>

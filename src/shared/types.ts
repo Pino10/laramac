@@ -1516,6 +1516,8 @@ export interface Channels {
   'updates:check': { args: [boolean]; result: UpdatesReport }
   'updates:last': { args: []; result: UpdatesReport | null }
   'updates:apply': { args: [string[], boolean]; result: UpdatesApplied }
+  'errors:list': { args: []; result: ErrorEntry[] }
+  'errors:clear': { args: []; result: ErrorEntry[] }
   'site:update-packages': { args: [string, { names?: string[]; latest?: boolean }]; result: OutdatedPackage[] }
   'node:install': { args: [string]; result: NodeVersionsInfo }
   'node:remove': { args: [string]; result: NodeVersionsInfo }
@@ -1791,6 +1793,21 @@ export interface SwapChoice {
   to: string
   /** Both versions keep their databases in the same data folder, so switching back and forth is safe. */
   sameData: boolean
+}
+
+/** One failed update or install, kept in the error log. */
+export interface ErrorEntry {
+  id: string
+  at: number
+  source: 'update' | 'job'
+  /** What was being done, like "Updating Composer". */
+  what: string
+  /** A sentence you can act on. */
+  plain: string
+  /** The raw words of the failure, secrets blanked. */
+  message: string
+  /** Set for failed updates, so Retry knows what to run again. */
+  updateId?: string
 }
 
 export interface UpdatesApplied {
