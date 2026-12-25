@@ -122,14 +122,14 @@ export default function Pulse(): React.JSX.Element {
         </div>
         <div className="ov-chips">
           <span className="ov-chip">
-            <Timer size={13} /> {p?.medianMs ? `${p.medianMs} ms` : '·'}
-            <small>median</small>
+            <Timer size={13} /> {p?.medianMs ? `${p.medianMs} ms` : 'No visits'}
+            <small>{p?.medianMs ? 'median' : 'to time yet'}</small>
           </span>
-          <button className="ov-chip" onClick={() => void window.laramac.invoke('sites:open-url', 'http://127.0.0.1:8025')}>
-            <Mail size={13} /> {p?.mail ?? '·'}
-            <small>{p?.mail === null ? 'Mailpit off' : 'mails caught'}</small>
+          <button className="ov-chip" onClick={() => (p?.mail === null ? setPage('services') : void window.laramac.invoke('sites:open-url', 'http://127.0.0.1:8025'))}>
+            <Mail size={13} /> {p?.mail ?? 'Off'}
+            <small>{p?.mail === null ? 'Mailpit: turn it on' : 'mails caught'}</small>
           </button>
-          <button className="ov-chip" onClick={() => setPage('databases')}>
+          <button className="ov-chip" onClick={() => setPage('health')}>
             <Archive size={13} /> {p?.lastBackup ? ago(p.lastBackup) : 'No backup'}
             <small>last backup</small>
           </button>

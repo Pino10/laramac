@@ -7,11 +7,10 @@ const same = (a: AiChoice, b: AiChoice): boolean => a.kind === b.kind && (a.kind
 
 /** Which AI does this job. Every AI you have is here, and DeepSeek can be added on the spot. */
 export default function AiPicker({ value, onChange, label = 'Which AI', off, note, agents, prefer }: { value: AiChoice | null; onChange: (c: AiChoice | null) => void; label?: string; off?: string; note?: string; /** Only an AI that Claude Code can work on. */ agents?: boolean; /** Start with your usual AI, even when None is a choice. */ prefer?: boolean }): React.JSX.Element {
-  const { act, busy, setPage } = useApp()
+  const { setPage } = useApp()
   const api = window.laramac
   const [list, setList] = useState<AiThinker[] | null>(null)
   const [adding, setAdding] = useState(false)
-  const [key, setKey] = useState('')
   const usable = (t: AiThinker): boolean => t.ready && (!agents || t.choice.kind === 'claude' || !!t.agent)
   const load = useCallback(async (): Promise<void> => {
     const r = await api.invoke('ai:thinkers').catch(() => null)
@@ -58,24 +57,14 @@ export default function AiPicker({ value, onChange, label = 'Which AI', off, not
         )}
       </div>
       {adding && !hasDeepSeek && (
-        <div style={{ display: 'flex', gap: 8, marginTop: 8, maxWidth: 560 }}>
-          <input className="input mono" type="password" autoComplete="off" placeholder="sk-…" aria-label="DeepSeek key" value={key} onChange={(e) => setKey(e.target.value)} />
-          <button
-            className="btn btn-primary"
-            disabled={!key.trim() || busy.has('add-ds')}
-            onClick={async () => {
-              const r = await act('add-ds', () => api.invoke('ai:add-deepseek', key))
-              if (!r) return
-              setList(r.list)
-              setKey('')
-              setAdding(false)
-              const ds = r.list.find((t) => t.name === 'DeepSeek')
-              if (ds) onChange(ds.choice)
-            }}
-          >
-            Save in the Keychain
-          </button>
-        </div>
+        <DeepSeekKey
+          onAdded={(l) => {
+            setList(l)
+            setAdding(false)
+            const ds = l.find((t) => t.name === 'DeepSeek')
+            if (ds) onChange(ds.choice)
+          }}
+        />
       )}
       {now && now.choice.kind === 'model' && value?.kind === 'model' && now.models.length > 1 && (
         <select className="input mono" style={{ maxWidth: 420, marginTop: 8 }} aria-label="Model" value={value.model} onChange={(e) => onChange({ ...value, model: e.target.value })}>
@@ -91,5 +80,28 @@ export default function AiPicker({ value, onChange, label = 'Which AI', off, not
         </button>
       </span>
     </div>
+  )
+}
+
+/** One key, saved in the Keychain, and DeepSeek works in every place that uses an AI. */
+export function DeepSeekKey({ onAdded }: { onAdded: (list: AiThinker[]) => void }): React.JSX.Element {
+  const { act, busy } = useApp()
+  const [key, setKey] = useState('')
+  return (
+    <form
+      style={{ display: 'flex', gap: 8, marginTop: 8, maxWidth: 560 }}
+      onSubmit={async (e) => {
+        e.preventDefault()
+        const r = await act('add-ds', () => window.laramac.invoke('ai:add-deepseek', key))
+        if (!r) return
+        setKey('')
+        onAdded(r.list)
+      }}
+    >
+      <input className="input mono" type="password" autoComplete="off" placeholder="sk-…" aria-label="DeepSeek key" value={key} onChange={(e) => setKey(e.target.value)} />
+      <button className="btn btn-primary" disabled={!key.trim() || busy.has('add-ds')}>
+        Save in the Keychain
+      </button>
+    </form>
   )
 }

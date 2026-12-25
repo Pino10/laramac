@@ -8,7 +8,7 @@ import { execFile, execFileSync, spawn, type ChildProcess } from 'child_process'
 import { chmodSync, constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'fs'
 import { homedir } from 'os'
 import { dirname, join, resolve, sep } from 'path'
-import type { OmegaProgress, ReviewInfo, ReviewResult } from '../shared/types'
+import type { OmegaPaused, OmegaProgress, ReviewInfo, SecretHit, ReviewResult } from '../shared/types'
 import { findCli } from './aitools'
 import { dirs } from './paths'
 import { countFindings, listSourceFiles, mySkillsDir, readReview, reviewsDir, scanSecrets, slugOf } from './review'
@@ -19,7 +19,7 @@ import { explainFailure, localModelEnv, type LocalModel } from './seckit/reviewe
 import { detectStack } from './seckit/skillplan'
 import { skillText } from './seckit/skills'
 import { compareVersions } from './versions'
-import { scanCode } from './scanners'
+import { scanCode, type ScanOutcome } from './scanners'
 import { guideFor, HUNT_PASSES, joinPasses, repairPrompt } from './omegaguide'
 import { carryForward, changesLine, copyMissing, fingerprint, placeMemory, readMemory, type Decision, type Memory } from './omegamemory'
 import { copyRule, huntPrompt, liveLine, maskable, maskText, mergeOmega, CARRY_ON, limitEnds, omegaArgs, omegaEnv, omegaSettings, provePrompt, readJson, recheckPrompt } from './omegacore'
@@ -48,7 +48,74 @@ export interface OmegaRun {
   claudeRechecks?: boolean
 }
 
+/**
+ * Everything a review needs to go on later: after a usage limit, a closed app, an update or a crash.
+ * It sits next to the private copy, which stays until the review is finished or thrown away.
+ */
+interface Saved {
+  run: Omit<OmegaRun, 'local'> & { local?: { baseUrl: string; model: string } }
+  id: string
+  when: string
+  spent: number
+  before: [string, string][]
+  files: number
+  files0: Record<string, string>
+  secrets: SecretHit[]
+  copy: CopyNotes
+  scan: ScanOutcome | null
+  /** Steps that are finished, and the one that was going on with its conversation. */
+  done: string[]
+  now: { key: string; phase: 'hunt' | 'prove' | 'recheck'; session: string } | null
+  problems: string[]
+  models: OmegaProgress['models']
+  lines: OmegaProgress['lines']
+  why?: string
+  pausedAt?: number
+}
+/** The review stopped, but nothing is lost. */
+export class OmegaPause extends Error {}
+const KEEP_DAYS = 14
+const savedFile = (id: string): string => join(omegaDir(id), 'carry-on.json')
+const readSaved = (id: string): Saved | null => {
+  if (!/^[a-z0-9-]{8,140}$/.test(id) || !existsSync(savedFile(id)) || !existsSync(join(omegaDir(id), 'work'))) return null
+  const s = readJson(savedFile(id)) as Saved | null
+  return s && s.id === id && Array.isArray(s.done) ? s : null
+}
+const wipe = (id: string): void => rmSync(omegaDir(id), { recursive: true, force: true })
+
+/** Reviews waiting to go on, newest first. Ones nobody came back to are deleted after two weeks. */
+export function pausedOmegas(): OmegaPaused[] {
+  if (!existsSync(reviewsDir())) return []
+  return readdirSync(reviewsDir())
+    .filter((n) => n.endsWith('.omega') && existsSync(join(reviewsDir(), n, 'carry-on.json')))
+    .flatMap((n) => {
+      const id = n.replace(/\.omega$/, '')
+      if (state?.status === 'running' && state.id === id) return []
+      const s = readSaved(id)
+      const at = s ? (s.pausedAt ?? lstatSync(savedFile(id)).mtimeMs) : 0
+      if (!s || Date.now() - at > KEEP_DAYS * 86_400_000) {
+        wipe(id)
+        return []
+      }
+      return [{ id, name: s.run.name, phase: s.now?.phase ?? 'hunt', at, why: s.why ?? 'Laramac was closed while it worked.', ai: s.run.local?.model, canReport: existsSync(join(omegaDir(id), 'work', 'findings.json')) }]
+    })
+    .sort((a, b) => b.at - a.at)
+}
+export function dropOmega(id: string): void {
+  if (readSaved(id)) wipe(id)
+}
+/** The model of a paused review, so its key can be looked up again: keys are never saved with it. */
+export const pausedModel = (id: string): { baseUrl: string; model: string } | undefined => readSaved(id)?.run.local
+
 let state: OmegaProgress | null = null
+let leaving = false
+/** Laramac is closing: stop the work in a way that can go on later. */
+export async function leaveOmega(): Promise<void> {
+  if (state?.status !== 'running') return
+  leaving = true
+  killTree(child)
+  for (let i = 0; i < 60 && state?.status === 'running'; i++) await new Promise((r) => setTimeout(r, 100))
+}
 let child: ChildProcess | null = null
 let cancelled = false
 let tell: (p: OmegaProgress | null) => void = () => undefined
@@ -250,52 +317,74 @@ function cleanFolder(dir: string): void {
   }
 }
 
-export async function runOmega(o: OmegaRun, update: (p: number | null, l?: string) => void): Promise<ReviewResult> {
+/** Goes on with a paused review, or (`report`) writes up what there is without doing more. */
+export function continueOmega(id: string, how: 'go' | 'report', local: LocalModel | undefined, update: (p: number | null, l?: string) => void): Promise<ReviewResult> {
+  const s = readSaved(id)
+  if (!s) return Promise.reject(new Error('That review can no longer go on. Start a new one.'))
+  return runOmega({ ...s.run, local }, update, s, how === 'report')
+}
+
+export async function runOmega(o: OmegaRun, update: (p: number | null, l?: string) => void, again?: Saved, reportOnly = false): Promise<ReviewResult> {
   if (state?.status === 'running') throw new Error('An Omega review is already running. Wait for it, or stop it first.')
   const bin = findCli(['claude'])
   if (!bin) throw new Error('Omega runs on Claude Code. Install it on the AI tools page first.')
   const version = claudeVersion(bin)
   if (version && compareVersions(version, OMEGA_MIN_CLAUDE) < 0) throw new Error(`Omega needs Claude Code ${OMEGA_MIN_CLAUDE} or newer, for its sandbox. You have ${version}: update it on the Updates page.`)
-  const started = Date.now()
-  const when = new Date()
-  const id = `${slugOf(o.name)}-${when.toISOString().toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
+  const started = Date.now() - (again?.spent ?? 0)
+  const when = again ? new Date(again.when) : new Date()
+  const id = again?.id ?? `${slugOf(o.name)}-${when.toISOString().toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
   const out = omegaDir(id)
   const work = join(out, 'work')
   const fresh = join(out, 'fresh')
   cancelled = false
+  leaving = false
+  let saved: Saved | null = again ?? null
   const who = o.reviewer === 'claude' ? 'Claude' : (o.local?.model ?? o.modelName)
-  state = { id, name: o.name, reviewer: who, status: 'running', phase: 'copy', startedAt: started, lines: [], retest: !!o.retest, models: {} }
+  state = { id, name: o.name, reviewer: who, status: 'running', phase: 'copy', startedAt: started, lines: again?.lines ?? [], retest: !!o.retest, models: again?.models ?? {} }
   tell(state)
   const step = (phase: OmegaPhase, pct: number, label: string): void => {
     push({ phase }, label)
     update(pct, `Omega: ${label}`)
   }
+  const save = (): void => {
+    if (!saved) return
+    Object.assign(saved, { lines: state?.lines ?? [], models: state?.models ?? {}, spent: Date.now() - started })
+    writeFileSync(savedFile(id), JSON.stringify(saved), { mode: 0o600 })
+  }
   try {
-    step('copy', 3, 'Making a private copy without your real passwords')
+    if (again) push({}, reportOnly ? 'Writing up what there is' : 'Carrying on where it stopped')
+    else step('copy', 3, 'Making a private copy without your real passwords')
     mkdirSync(work, { recursive: true, mode: 0o700 })
     chmodSync(out, 0o700)
-    const before = treeSignature(o.root)
-    const files = listSourceFiles(o.root)
-    const secrets = scanSecrets(o.root, files)
-    const copy = copyForOmega(o.root, fresh)
-    push({}, `${copy.files} files copied, ${copy.swapped} passwords and keys swapped for made-up ones`)
     const place = (): void => {
       rmSync(join(work, 'app'), { recursive: true, force: true })
       cpSync(fresh, join(work, 'app'), { recursive: true, mode: constants.COPYFILE_FICLONE, verbatimSymlinks: true })
     }
-    place()
-    for (const d of ['tests', 'evidence', 'evidence/recheck']) mkdirSync(join(work, d), { recursive: true })
-    const files0 = fingerprint(o.root, files)
     let memory: Memory | undefined
-    let retestOf: string | undefined
-    if (o.retest) {
-      const old = omegaDir(o.retest)
-      memory = readMemory(old, files0, o.decided)
-      placeMemory(memory, old, work)
-      retestOf = memory.when.toLocaleDateString('en-GB', { dateStyle: 'long' })
-      push({}, `Remembering last time: ${memory.findings.length} findings and their tests. ${changesLine(memory.changes)}`)
-    }
-    const scan = o.scanners === false ? null : await scanCode(o.root, (l) => push({}, l))
+    if (!saved) {
+      const before = treeSignature(o.root)
+      const list = listSourceFiles(o.root)
+      const secrets = scanSecrets(o.root, list)
+      const copy = copyForOmega(o.root, fresh)
+      push({}, `${copy.files} files copied, ${copy.swapped} passwords and keys swapped for made-up ones`)
+      place()
+      for (const d of ['tests', 'evidence', 'evidence/recheck']) mkdirSync(join(work, d), { recursive: true })
+      const files0 = fingerprint(o.root, list)
+      if (o.retest) {
+        const old = omegaDir(o.retest)
+        memory = readMemory(old, files0, o.decided)
+        placeMemory(memory, old, work)
+        push({}, `Remembering last time: ${memory.findings.length} findings and their tests. ${changesLine(memory.changes)}`)
+      }
+      const scan = o.scanners === false ? null : await scanCode(o.root, (l) => push({}, l))
+      saved = { run: { ...o, local: o.local && { baseUrl: o.local.baseUrl, model: o.local.model } }, id, when: when.toISOString(), spent: 0, before: [...before], files: list.length, files0, secrets, copy, scan, done: [], now: null, problems: [], models: {}, lines: [] }
+      save()
+    } else if (o.retest) memory = readMemory(omegaDir(o.retest), saved.files0, o.decided)
+    const keep = saved
+    const { files0, secrets, copy, scan } = keep
+    const retestOf = memory?.when.toLocaleDateString('en-GB', { dateStyle: 'long' })
+    // Code from a zip or the internet is gone after a pause. The untouched copy stands in for it.
+    const project = existsSync(o.root) ? o.root : fresh
 
     const rt = runtimeEnv()
     const extra = databasePath()
@@ -306,38 +395,60 @@ export async function runOmega(o: OmegaRun, update: (p: number | null, l?: strin
     const claudeEnv = other && o.claudeRechecks ? omegaEnv(process.env, base, {}).env : env
     const settingsFile = join(out, 'claude-settings.json')
     writeFileSync(settingsFile, JSON.stringify(omegaSettings({ work, home: homedir(), programs: programFolders(), downloads: !!o.downloads, secretVars }), null, 2))
-    const problems: string[] = []
+    const problems = keep.problems
     let last = ''
     const phase = async (p: 'hunt' | 'prove' | 'recheck', pct: number, label: string, prompt: string, minutes: number = MINUTES[p]): Promise<boolean> => {
       if (cancelled) throw new Error('Stopped.')
+      const key = `${p}: ${label}`
+      if (keep.done.includes(key)) return true
+      if (reportOnly) return false
       step(p, pct, label)
-      last = randomUUID()
+      // The step that was cut off goes on in its own conversation. Any other starts a new one.
+      let resume = keep.now?.key === key
+      last = resume ? keep.now!.session : randomUUID()
+      keep.now = { key, phase: p, session: last }
+      save()
       const local = other && !(p === 'recheck' && o.claudeRechecks)
       const model = local ? ['--model', o.local!.model] : modelArgs('deep', o.models)
       try {
         for (let waits = 0; ; waits++) {
           try {
-            await runPhase(bin, omegaArgs({ prompt: waits ? CARRY_ON : prompt, resume: waits > 0, settingsFile, session: last, name: `Laramac Omega ${p}: ${o.name}`, model, effort: local ? undefined : 'high' }), local ? env : claudeEnv, work, minutes, (l) => {
+            await runPhase(bin, omegaArgs({ prompt: resume ? CARRY_ON : prompt, resume, settingsFile, session: last, name: `Laramac Omega ${p}: ${o.name}`, model, effort: local ? undefined : 'high' }), local ? env : claudeEnv, work, minutes, (l) => {
               push({}, l)
               update(null, `Omega: ${l.slice(0, 80)}`)
             }, (m) => push({ models: { ...(state?.models ?? {}), [p]: m } }))
+            keep.done.push(key)
+            keep.now = null
+            save()
             return true
           } catch (e) {
+            if (resume && /no conversation found|session.{0,60}(not found|does not exist)/i.test((e as Error).message)) {
+              resume = false
+              last = randomUUID()
+              keep.now = { key, phase: p, session: last }
+              save()
+              continue
+            }
             // A usage limit is a pause, not the end: wait for it, then go on in the same conversation.
-            const until = local || cancelled || waits > 2 ? null : limitEnds((e as Error).message)
+            const until = local || cancelled || leaving || waits > 2 ? null : limitEnds((e as Error).message)
             if (!until) throw e
             await sweep(work)
             const say = `Your Claude limit is used up. Omega carries on by itself at ${until.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Leave Laramac open.`
             push({}, say)
             update(null, say)
-            while (!cancelled && Date.now() < until.getTime() + 90_000) await new Promise((r) => setTimeout(r, 3000))
-            if (cancelled) throw new Error('Stopped.')
+            save()
+            while (!cancelled && !leaving && Date.now() < until.getTime() + 90_000) await new Promise((r) => setTimeout(r, 3000))
+            if (cancelled || leaving) throw new Error('Stopped.')
+            resume = true
             push({}, 'Carrying on')
           }
         }
       } catch (e) {
         if (cancelled) throw e
+        if (leaving) throw new OmegaPause('Laramac was closed while it worked.')
         const why = explainFailure(local ? 'claude-local' : 'claude', (e as Error).message)
+        // Out of time means it had its turn. Anything else (a limit, no internet, signed out) can pass.
+        if (!/ran out of time/i.test((e as Error).message) && !(p === 'hunt' && other)) throw new OmegaPause(why)
         if (p === 'hunt') throw new Error(why)
         problems.push(`The ${p === 'prove' ? 'testing' : 'second review'} step did not finish: ${why}`)
         push({}, why)
@@ -351,8 +462,8 @@ export async function runOmega(o: OmegaRun, update: (p: number | null, l?: strin
       if (!existsSync(join(work, file)) || readJson(join(work, file)) !== null) return
       push({}, `Repairing the form of ${file}`)
       const p = file.startsWith('candidates') ? 'hunt' : file.startsWith('findings') ? 'prove' : 'recheck'
-      await phase(p, p === 'hunt' ? 33 : p === 'prove' ? 68 : 92, 'Tidying up the list', repairPrompt(file), 10).catch((e) => {
-        if (cancelled) throw e
+      await phase(p, p === 'hunt' ? 33 : p === 'prove' ? 68 : 92, `Tidying up ${file}`, repairPrompt(file), 10).catch((e) => {
+        if (cancelled || e instanceof OmegaPause) throw e
       })
     }
     const method = `Method notes to follow:\n${skillText(['untrusted-content-guard', 'review-vectors', 'security-code-review', 'false-positive-check'], [join(mySkillsDir(), 'skills')])}`
@@ -361,7 +472,7 @@ export async function runOmega(o: OmegaRun, update: (p: number | null, l?: strin
       for (const [i, pass] of HUNT_PASSES.entries())
         await phase('hunt', 12 + i * 7, pass.label, asked + guideFor('hunt', pass), 45).catch((e) => {
           // One pass that fails costs its part, not the whole review.
-          if (cancelled) throw e
+          if (cancelled || e instanceof OmegaPause) throw e
           problems.push(`One reading pass (${pass.label.toLowerCase()}) did not finish: ${(e as Error).message}`)
         })
       for (const pass of HUNT_PASSES) await repair(`candidates-${pass.id}.json`)
@@ -373,26 +484,30 @@ export async function runOmega(o: OmegaRun, update: (p: number | null, l?: strin
     await repair('findings.json')
     if (!Array.isArray(readJson(join(work, 'findings.json')))) copyFileSync(join(work, 'candidates.json'), join(work, 'findings.json'))
     // A fresh, untouched copy, so nothing the first tester changed can fool the second.
-    push({}, 'Putting a fresh copy in place for the second reviewer')
-    place()
-    rmSync(join(work, 'tests', 'db'), { recursive: true, force: true })
+    if (!keep.done.includes('fresh copy') && !reportOnly) {
+      push({}, 'Putting a fresh copy in place for the second reviewer')
+      place()
+      rmSync(join(work, 'tests', 'db'), { recursive: true, force: true })
+      keep.done.push('fresh copy')
+    }
+    if (reportOnly && keep.now) problems.push(`The ${keep.now.phase === 'prove' ? 'testing' : 'second review'} step was cut off, and you asked for the report without the rest. ${keep.why ?? ''}`.trim())
     if (proved || !cancelled) await phase('recheck', 70, 'A second reviewer repeats every test and tries to prove it wrong', recheckPrompt(names) + (other && !o.claudeRechecks ? guideFor('recheck') : ''))
     await repair('recheck.json')
 
     step('report', 94, 'Checking the evidence and writing the report')
-    const r = mergeOmega(work, o.root, !!o.retest, scan ?? undefined)
+    const r = mergeOmega(work, project, !!o.retest, scan ?? undefined)
     if (memory) {
       carryForward(r, memory)
       // The tests travel on, so the next retest can run them all again.
       copyMissing(join(work, 'previous', 'tests'), join(work, 'tests'))
     }
     r.problems.unshift(...problems)
-    const changed = changedFiles(before, treeSignature(o.root))
+    const changed = project === o.root ? changedFiles(new Map(keep.before), treeSignature(o.root)) : []
     if (changed.length) r.problems.unshift(`These files in your project changed while the review ran: ${changed.slice(0, 8).join(', ')}${changed.length > 8 ? ` and ${changed.length - 8} more` : ''}. Omega cannot write there, so this is usually you or another program at work; the review covers how they were at the start.`)
     if (copy.left.length) r.limits.push(`Left out of the test copy: ${copy.left.slice(0, 10).join(', ')}${copy.left.length > 10 ? ` and ${copy.left.length - 10} more` : ''}.`)
     const usedModels = [...new Set(Object.values(state?.models ?? {}))].filter(Boolean)
     const reviewer = o.reviewer === 'claude' ? `Claude Code${usedModels.length ? ` (${usedModels.join(', ')})` : ''}` : `Claude Code on ${o.local?.model ?? o.modelName}${o.claudeRechecks ? ', checked by Claude' : ''}`
-    const meta = { name: o.name, when, reviewer, files: files.length, retestOf, changes: memory ? changesLine(memory.changes) : undefined, secrets, swapped: copy.swapped }
+    const meta = { name: o.name, when, reviewer, files: keep.files, retestOf, changes: memory ? changesLine(memory.changes) : undefined, secrets, swapped: copy.swapped }
     const markdown = omegaMarkdown(r, meta)
     // What stays: the reports, the tests and their output. The copies of your code are deleted.
     for (const d of ['tests', 'evidence']) {
@@ -412,16 +527,25 @@ export async function runOmega(o: OmegaRun, update: (p: number | null, l?: strin
     const info: ReviewInfo = { id, title, folder: o.remote ? '' : o.root, reviewer: o.reviewer, focus: 'security', at: when.toISOString(), counts: omegaCounts(r.findings), secrets: secrets.length, remote: !!o.remote, omega: { proven: n('proven'), read: n('read'), possible: n('possible'), ruledOut: r.disproved.length, fixed: r.fixed.length, tests: r.tests.length, retestOf: o.retest } }
     writeFileSync(join(reviewsDir(), `${id}.json`), JSON.stringify(info))
     push({ status: 'done', phase: 'report' }, 'Done')
-    return { ...info, markdown, secrets, files: files.length, ms: Date.now() - started, reportPath, counts: countFindings(markdown) }
+    return { ...info, markdown, secrets, files: keep.files, ms: Date.now() - started, reportPath, counts: countFindings(markdown) }
   } catch (e) {
+    if (e instanceof OmegaPause && saved && !cancelled) {
+      Object.assign(saved, { why: e.message, pausedAt: Date.now() })
+      save()
+      push({ status: 'paused', error: e.message }, `Paused: ${e.message}`)
+      throw new OmegaPause(`Omega is paused, and nothing is lost. ${e.message} Press Carry on when it can go on.`)
+    }
     push({ status: cancelled ? 'stopped' : 'failed', error: (e as Error).message }, (e as Error).message)
     throw e
   } finally {
     child = null
     await sweep(work).catch(() => undefined)
-    for (const d of [work, fresh]) rmSync(d, { recursive: true, force: true })
     rmSync(join(out, 'claude-settings.json'), { force: true })
-    if (state?.status !== 'done') rmSync(out, { recursive: true, force: true })
+    if (state?.status !== 'paused') {
+      for (const d of [work, fresh]) rmSync(d, { recursive: true, force: true })
+      rmSync(savedFile(id), { force: true })
+    }
+    if (state?.status !== 'done' && state?.status !== 'paused') rmSync(out, { recursive: true, force: true })
   }
 }
 

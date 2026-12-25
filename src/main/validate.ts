@@ -72,6 +72,7 @@ export function sanitizeSettingsPatch(patch: unknown): Partial<AppSettings> {
       case 'hostDotLocalhost':
       case 'tourDone':
       case 'serversClaude':
+      case 'resumeServices':
         out[key] = bool(value, key)
         break
       case 'remoteLockMinutes': {
