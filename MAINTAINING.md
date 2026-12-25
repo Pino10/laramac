@@ -41,6 +41,16 @@ From a terminal with the GitHub CLI, step 4 is:
 gh api -X POST repos/Pino10/laramac/actions/workflows/release.yml/dispatches -f ref=main -f 'inputs[tag]=v0.18.0'
 ```
 
+### When GitHub has no free Mac
+
+GitHub cancels the build when no Mac becomes free. `build-here.sh` builds the newest Laramac and MacSec from `main` on your own Mac and installs them there. It publishes nothing, so other people still get the update from the normal release.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Pino10/laramac/main/build-here.sh | bash
+```
+
+`MAC_RUNNER=self-hosted` also exists, but both repositories are public: a stranger's pull request could then try to run code on your Mac. Do not use it unless the repository is private.
+
 ## PHP builds
 
 - Made with [static-php-cli](https://static-php.dev): one self-contained `php` and `php-fpm` per version, about 50 extensions built in (the list is `EXTENSIONS` at the top of `php-builds.yml`).
