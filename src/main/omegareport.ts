@@ -3,6 +3,7 @@
  * One Markdown version for the app, and two printable pages (the report and the fix guide) that
  * become PDF and Word files.
  */
+import type { PackageProblem } from './scanners'
 import type { OmegaFinding, OmegaResult, OmegaSeverity, OmegaStatus } from './omegacore'
 
 export interface OmegaMeta {
@@ -36,11 +37,15 @@ export function omegaCounts(list: OmegaFinding[]): Record<'critical' | 'high' | 
   return c
 }
 
+const pkgWords = (r: OmegaResult): string => (r.packages?.length ? ` ${r.packages.length} ${r.packages.length === 1 ? 'package has' : 'packages have'} published problems.` : '')
+const leadWords = (f: OmegaFinding): string => (f.lead ? `${f.lead} pointed at it, and the reviewers checked it` : 'By the reviewers themselves, not by a scanner')
+const pkgFix = (p: PackageProblem): string => (p.fixedIn ? `Update to ${p.fixedIn} or newer` : 'No version fixes all of them yet')
+
 export function summaryLine(r: OmegaResult): string {
   const n = (s: OmegaStatus): number => r.findings.filter((f) => f.status === s).length
   const total = r.findings.length
-  if (!total && !r.fixed.length) return `Nothing was found that both reviewers could stand behind. ${r.disproved.length} ${r.disproved.length === 1 ? 'suspicion was' : 'suspicions were'} checked and ruled out.`
-  return `${total} open ${total === 1 ? 'finding' : 'findings'}: ${n('proven')} proven, ${n('read')} clear in the code, ${n('possible')} possible. ${r.disproved.length} ruled out${r.fixed.length ? `, and ${r.fixed.length} from last time ${r.fixed.length === 1 ? 'is' : 'are'} fixed or gone` : ''}.`
+  if (!total && !r.fixed.length) return `Nothing was found that both reviewers could stand behind. ${r.disproved.length} ${r.disproved.length === 1 ? 'suspicion was' : 'suspicions were'} checked and ruled out.${pkgWords(r)}`
+  return `${total} open ${total === 1 ? 'finding' : 'findings'}: ${n('proven')} proven, ${n('read')} clear in the code, ${n('possible')} possible. ${r.disproved.length} ruled out${r.fixed.length ? `, and ${r.fixed.length} from last time ${r.fixed.length === 1 ? 'is' : 'are'} fixed or gone` : ''}.${pkgWords(r)}`
 }
 
 /** The app's own format: "### [HIGH] Title" with File:, What: and Fix: lines, so every Laramac page can read it. */
@@ -54,6 +59,7 @@ export function omegaMarkdown(r: OmegaResult, m: OmegaMeta): string {
       `Fix: ${one(f.recommendation.map((x, i) => `${i + 1}. ${x}`).join(' ')) || 'See the fix guide.'}`,
       f.owasp || f.cwe ? `OWASP: ${[f.owasp, f.cwe].filter(Boolean).join(', ')}` : '',
       `**Status:** ${STATUS_WORDS[f.status]}${f.fixState ? `, ${FIX_WORDS[f.fixState]}` : ''}${f.severity === 'info' ? ', for information' : ''}`,
+      `**How it was found:** ${leadWords(f)}.`,
       f.impact ? `**Impact:** ${one(f.impact)}` : '',
       f.code ? `**The code**\n${fence(f.code)}` : '',
       f.output ? `**What the test showed**\n${fence(f.output)}` : '',
@@ -68,6 +74,7 @@ export function omegaMarkdown(r: OmegaResult, m: OmegaMeta): string {
     `Reviewer: ${m.reviewer}. ${m.files} files. Tested on a private copy with made-up data; your project was not changed.${m.retestOf ? ` Retest of the review from ${m.retestOf}.` : ''}`,
     `## Summary\n${plain(r.summary) || summaryLine(r)}\n\n${r.summary ? summaryLine(r) : ''}`.trim(),
     r.findings.length ? `## Findings\n${r.findings.map(f1).join('\n\n')}` : '## Findings\nNo open findings.',
+    r.packages?.length ? `## Packages with published problems\n${r.packages.slice(0, 60).map((p) => `- ${p.name} ${p.version} (${p.file}): ${one(p.summary || p.ids.join(', '))}${p.score ? `, worst score ${p.score}` : ''}. ${pkgFix(p)}. ${p.ids.slice(0, 6).join(', ')}`).join('\n')}` : '',
     r.fixed.length ? `## Fixed since last time\n${r.fixed.map((f) => `- ${f.id} ${one(f.title)}: ${FIX_WORDS[f.fixState ?? 'fixed']}. ${one(f.reason ?? '')}`).join('\n')}` : '',
     r.disproved.length ? `## Checked and ruled out\n${r.disproved.map((f) => `- ${one(f.title)}: ${one(f.reason ?? 'the test did not reproduce it')}`).join('\n')}` : '',
     r.tests.length ? `## Tests run\n${r.tests.map((t) => `- ${one(t.name)}: ${one(t.what)} Result: ${one(t.result)}`).join('\n')}` : '',
@@ -80,9 +87,9 @@ export function omegaMarkdown(r: OmegaResult, m: OmegaMeta): string {
     .concat('\n')
 }
 
-const esc = (s: string): string => plain(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+export const esc = (s: string): string => plain(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const SEV_BG: Record<OmegaSeverity, string> = { critical: '#B00020', high: '#E5484D', medium: '#FDE6C8', low: '#CFE3FA', info: '#E3E5E8' }
-const sevCell = (s: OmegaSeverity): string => `<span class="sev" style="background-color:${SEV_BG[s]};color:${s === 'critical' || s === 'high' ? '#ffffff' : '#000000'}">&nbsp;${SEV_WORD[s]}&nbsp;</span>`
+export const sevCell = (s: OmegaSeverity): string => `<span class="sev" style="background-color:${SEV_BG[s]};color:${s === 'critical' || s === 'high' ? '#ffffff' : '#000000'}">&nbsp;${SEV_WORD[s]}&nbsp;</span>`
 
 const CSS = `body{font-family:Candara,Calibri,'Helvetica Neue',Arial,sans-serif;font-size:11pt;color:#000;line-height:1.45;margin:0}
 h1{font-size:20pt;margin:0 0 4pt}h2{font-size:14pt;margin:20pt 0 6pt}h3{font-size:12pt;margin:16pt 0 4pt}h4{font-size:11pt;margin:9pt 0 2pt}
@@ -90,7 +97,7 @@ p{margin:0 0 6pt}table{border-collapse:collapse;width:100%;margin:6pt 0}th,td{bo
 th{background-color:#eef0f4}pre{font-family:Menlo,Consolas,monospace;font-size:8.5pt;background-color:#f4f5f7;border:1px solid #d9dce2;padding:6pt;white-space:pre-wrap;word-break:break-word;margin:2pt 0 6pt}
 .sev{font-weight:bold;font-size:10pt}.meta{color:#333}ol,ul{margin:0 0 6pt;padding-left:18pt}li{margin:0 0 2pt}h3,h4{break-after:avoid}tr{break-inside:avoid}`
 
-const page = (title: string, body: string): string => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${CSS}</style></head><body>${body}</body></html>`
+export const page = (title: string, body: string): string => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${CSS}</style></head><body>${body}</body></html>`
 const paras = (s: string): string => plain(s).split(/\n{2,}/).filter((x) => x.trim()).map((x) => `<p>${esc(x)}</p>`).join('')
 const day = (d: Date): string => d.toLocaleDateString('en-GB', { dateStyle: 'long' })
 
@@ -100,6 +107,7 @@ export function omegaReportHtml(r: OmegaResult, m: OmegaMeta): string {
     `<table><tr><th>Severity</th><th>Status</th><th>OWASP Top 10 2025</th><th>Affected code</th></tr><tr><td>${sevCell(f.severity)}</td><td>${STATUS_WORDS[f.status]}${f.fixState ? `<br>${FIX_WORDS[f.fixState]}` : ''}</td><td>${esc([f.owasp, f.cwe].filter(Boolean).join(', ') || 'Not mapped')}</td><td>${esc(where(f))}</td></tr></table>` +
     `<h4>Description</h4>${paras(f.description)}` +
     `<h4>Evidence</h4>${f.code ? `<p>Code in ${esc(where(f))}</p><pre>${esc(f.code)}</pre>` : ''}${f.output ? `<p>Test output</p><pre>${esc(f.output)}</pre>` : '<p>This finding was read in the code. It was not run.</p>'}${f.recheckOutput ? `<p>Second reviewer’s own run</p><pre>${esc(f.recheckOutput)}</pre>` : ''}${f.reason ? `<p>Second reviewer: ${esc(f.reason)}</p>` : ''}${f.note ? `<p>Note: ${esc(f.note)}.</p>` : ''}` +
+    `<p><b>How it was found:</b> ${esc(leadWords(f))}.</p>` +
     `<h4>Impact</h4>${paras(f.impact || 'Not described.')}` +
     `<h4>Recommendation</h4><ol>${f.recommendation.map((x) => `<li>${esc(x)}</li>`).join('') || '<li>Agree the fix with the developer who owns this code.</li>'}</ol>`
   const c = omegaCounts(r.findings)
@@ -111,6 +119,7 @@ export function omegaReportHtml(r: OmegaResult, m: OmegaMeta): string {
       `<h2>Results</h2>${r.findings.length + r.fixed.length ? `<table><tr><th>ID</th><th>Finding</th><th>Severity</th><th>Status</th></tr>${[...r.findings, ...r.fixed].map((f) => `<tr><td>${esc(f.id)}</td><td>${esc(f.title)}</td><td>${sevCell(f.severity)}</td><td>${f.fixState ? FIX_WORDS[f.fixState] : STATUS_WORDS[f.status]}</td></tr>`).join('')}</table>` : '<p>No open findings.</p>'}` +
       `<p>${(['proven', 'read', 'possible'] as const).map((s) => `<b>${STATUS_WORDS[s]}</b>: ${STATUS_MEANS[s]}.`).join(' ')}</p>` +
       (r.findings.length ? `<h2>Findings</h2>${r.findings.map(finding).join('')}` : '') +
+      (r.packages?.length ? `<h2>Packages with published problems</h2><p>From Google’s open list of published problems. Whether this project uses the affected part is said in the findings, when a reviewer could tell.</p><table><tr><th>Package</th><th>Worst score</th><th>Problem</th><th>What to do</th></tr>${r.packages.slice(0, 60).map((p) => `<tr><td>${esc(p.name)} ${esc(p.version)}<br>${esc(p.file)}</td><td>${p.score ?? 'Not rated'}</td><td>${esc(p.summary)}<br>${esc(p.ids.slice(0, 6).join(', '))}</td><td>${esc(pkgFix(p))}</td></tr>`).join('')}</table>` : '') +
       (r.fixed.length ? `<h2>Fixed since last time</h2>${r.fixed.map(finding).join('')}` : '') +
       (r.disproved.length ? `<h2>Checked and ruled out</h2><table><tr><th>Suspicion</th><th>Why it is safe</th></tr>${r.disproved.map((f) => `<tr><td>${esc(f.title)}</td><td>${esc(f.reason ?? 'The test did not reproduce it.')}</td></tr>`).join('')}</table>` : '') +
       (r.tests.length ? `<h2>Tests run</h2><table><tr><th>Test</th><th>What it does</th><th>Result</th></tr>${r.tests.map((t) => `<tr><td>${esc(t.name)}</td><td>${esc(t.what)}</td><td>${esc(t.result)}</td></tr>`).join('')}</table>` : '') +

@@ -1,0 +1,198 @@
+{
+ "results": [
+  {
+   "source": {
+    "path": "/proj/composer.lock",
+    "type": "lockfile"
+   },
+   "packages": [
+    {
+     "package": {
+      "name": "tecnickcom/tcpdf",
+      "version": "6.2.0",
+      "ecosystem": "Packagist",
+      "purl": "pkg:composer/tecnickcom/tcpdf@6.2.0"
+     },
+     "groups": [
+      {
+       "ids": [
+        "GHSA-4p8j-vhjm-6pvw"
+       ],
+       "aliases": [
+        "CVE-2024-56519",
+        "GHSA-4p8j-vhjm-6pvw"
+       ],
+       "max_severity": "5.3"
+      },
+      {
+       "ids": [
+        "GHSA-5hw4-m7f3-hhx8"
+       ],
+       "aliases": [
+        "CVE-2018-17057",
+        "GHSA-5hw4-m7f3-hhx8"
+       ],
+       "max_severity": "9.8"
+      },
+      {
+       "ids": [
+        "GHSA-9mgx-552f-59p6"
+       ],
+       "aliases": [
+        "CVE-2024-56521",
+        "GHSA-9mgx-552f-59p6"
+       ],
+       "max_severity": "8.2"
+      }
+     ],
+     "vulnerabilities": [
+      {
+       "affected": [
+        {
+         "package": {
+          "ecosystem": "Packagist",
+          "name": "tecnickcom/tcpdf",
+          "purl": "pkg:composer/tecnickcom/tcpdf"
+         },
+         "ranges": [
+          {
+           "events": [
+            {
+             "introduced": "0"
+            },
+            {
+             "fixed": "6.8.0"
+            }
+           ],
+           "type": "ECOSYSTEM"
+          }
+         ]
+        }
+       ],
+       "id": "GHSA-4p8j-vhjm-6pvw",
+       "summary": "TCPDF lacks SVG sanitization"
+      },
+      {
+       "affected": [
+        {
+         "package": {
+          "ecosystem": "Packagist",
+          "name": "tecnickcom/tcpdf",
+          "purl": "pkg:composer/tecnickcom/tcpdf"
+         },
+         "ranges": [
+          {
+           "events": [
+            {
+             "introduced": "0"
+            },
+            {
+             "fixed": "6.2.22"
+            }
+           ],
+           "type": "ECOSYSTEM"
+          }
+         ]
+        },
+        {
+         "package": {
+          "ecosystem": "Packagist",
+          "name": "fooman/tcpdf",
+          "purl": "pkg:composer/fooman/tcpdf"
+         },
+         "ranges": [
+          {
+           "events": [
+            {
+             "introduced": "0"
+            },
+            {
+             "fixed": "6.2.22"
+            }
+           ],
+           "type": "ECOSYSTEM"
+          }
+         ]
+        },
+        {
+         "package": {
+          "ecosystem": "Packagist",
+          "name": "la-haute-societe/tcpdf",
+          "purl": "pkg:composer/la-haute-societe/tcpdf"
+         },
+         "ranges": [
+          {
+           "events": [
+            {
+             "introduced": "0"
+            },
+            {
+             "fixed": "6.2.22"
+            }
+           ],
+           "type": "ECOSYSTEM"
+          }
+         ]
+        },
+        {
+         "package": {
+          "ecosystem": "Packagist",
+          "name": "spoonity/tcpdf",
+          "purl": "pkg:composer/spoonity/tcpdf"
+         },
+         "ranges": [
+          {
+           "events": [
+            {
+             "introduced": "0"
+            },
+            {
+             "fixed": "6.2.22"
+            }
+           ],
+           "type": "ECOSYSTEM"
+          }
+         ]
+        }
+       ],
+       "id": "GHSA-5hw4-m7f3-hhx8",
+       "summary": "TCPDF vulnerable to attackers triggering deserialization of arbitrary data"
+      },
+      {
+       "affected": [
+        {
+         "package": {
+          "ecosystem": "Packagist",
+          "name": "tecnickcom/tcpdf",
+          "purl": "pkg:composer/tecnickcom/tcpdf"
+         },
+         "ranges": [
+          {
+           "events": [
+            {
+             "introduced": "0"
+            },
+            {
+             "fixed": "6.8.0"
+            }
+           ],
+           "type": "ECOSYSTEM"
+          }
+         ]
+        }
+       ],
+       "id": "GHSA-9mgx-552f-59p6",
+       "summary": "TCPDF missing certificate validation"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "experimental_config": {
+  "licenses": {
+   "summary": false,
+   "allowlist": null
+  }
+ }
+}

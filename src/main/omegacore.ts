@@ -11,6 +11,7 @@
  */
 import { existsSync, readFileSync, statSync } from 'fs'
 import { isAbsolute, join, normalize, sep } from 'path'
+import type { PackageProblem } from './scanners'
 
 export type OmegaSeverity = 'critical' | 'high' | 'medium' | 'low' | 'info'
 /** proven: attacked twice, by two reviewers. read: clear from the code, agreed twice, not run. possible: not settled. */
@@ -44,6 +45,8 @@ export interface OmegaFinding {
   reason?: string
   /** A retest: what became of a finding from last time. */
   fixState?: OmegaFixState
+  /** The scanner whose hint led to it. Empty when a reviewer found it alone. */
+  lead?: string
   /** Anything Laramac changed or could not check. */
   note?: string
 }
@@ -54,7 +57,15 @@ export interface OmegaTestRow {
   result: string
 }
 
+export interface OmegaPackages {
+  ran: { name: string; what: string; result: string }[]
+  packages: PackageProblem[]
+  problems: string[]
+}
+
 export interface OmegaResult {
+  /** Packages with published problems, straight from OSV-Scanner. */
+  packages?: PackageProblem[]
   summary: string
   findings: OmegaFinding[]
   disproved: OmegaFinding[]
@@ -200,7 +211,7 @@ const RULES = `Ground rules, no exceptions:
 
 const SETUP = `Running the project: programs are on the PATH (php, node, python3, composer, mysqld, mariadbd, sqlite3 when installed; check with "command -v"). For MySQL or MariaDB, start your own server with --datadir=./tests/db --socket=./tests/db.sock --port=41306 --bind-address=127.0.0.1 and no network elsewhere, load the project's schema files, and add made-up rows (at least two ordinary users, one admin and records owned by each). For PHP, "php -S 127.0.0.1:41080 -t <public folder>" is enough. If packages are missing and cannot be downloaded, test the parts that run without them.`
 
-const FINDING_SHAPE = `{"id":"F1","title":"short and plain","severity":"critical|high|medium|low|info","owasp":"A01:2025 Broken Access Control","cwe":"CWE-639","file":"path inside app/, without the app/ prefix","line":12,"endLine":18,"description":"what is wrong, for a busy developer","impact":"what someone could do with it, in plain words, no exaggeration","recommendation":["short step","short step"],"fixCode":"optional example","test":"tests/F1.sh or null","evidence":"evidence/F1.txt or null"}`
+const FINDING_SHAPE = `{"id":"F1","title":"short and plain","severity":"critical|high|medium|low|info","owasp":"A01:2025 Broken Access Control","cwe":"CWE-639","file":"path inside app/, without the app/ prefix","line":12,"endLine":18,"description":"what is wrong, for a busy developer","impact":"what someone could do with it, in plain words, no exaggeration","recommendation":["short step","short step"],"fixCode":"optional example","test":"tests/F1.sh or null","evidence":"evidence/F1.txt or null","lead":"the scanner whose hint led you here (Opengrep, Betterleaks or OSV-Scanner), or null when you found it by reading or testing"}`
 
 export function huntPrompt(o: { name: string; stack: string[]; scanners: string[]; previous: boolean; skills: string }): string {
   return `You are the first reviewer of an Omega security review of "${o.name}" (${o.stack.join(', ') || 'stack unknown'}). Read this project the way a senior tester does before touching it.
@@ -212,7 +223,7 @@ Your job now is to read, not to attack yet:
 2. Follow data from where it enters to where it is used. Cover sign-in and one-time codes (length, limits, lockout, reuse), sessions and tokens, who may see or change whose records, roles, payments and approvals, uploads and downloads, injection of every kind, templates and output, redirects and outbound requests, secrets, cryptography, logging, error pages, settings, packages.
 3. Check that the front end and the API agree (field names, code lengths, addresses). A mismatch that blocks people is a release fault: report it with severity info and say so.
 4. Write every candidate you can point to in the code to candidates.json, a JSON array of: ${FINDING_SHAPE}. Leave test and evidence null for now. Prefer few strong candidates to many weak ones, and keep severities realistic.
-${o.scanners.length ? `\nScanners already ran. Check each one in the code and keep only the real ones:\n${o.scanners.slice(0, 120).map((s) => `- ${s}`).join('\n')}\n` : ''}${o.previous ? '\nThis is a retest. previous/findings.json lists what was found last time and previous/tests/ holds those tests. Keep every earlier finding in candidates.json with its old id, add "previous": true, and look for new problems too, especially in how the fixes were made.\n' : ''}
+${o.scanners.length ? `\nThese scanners already ran on the whole project. They are only hints: check each one in the code and keep only the real ones. They miss missing checks and broken rules, so do your own reading first and never stop at this list. The packages were already checked against the published problems, so that does not need repeating: say whether the vulnerable part is really used here.\n\n${o.scanners.slice(0, 120).map((s) => `- ${s}`).join('\n')}\n` : ''}${o.previous ? '\nThis is a retest. previous/findings.json lists what was found last time and previous/tests/ holds those tests. Keep every earlier finding in candidates.json with its old id, add "previous": true, and look for new problems too, especially in how the fixes were made.\n' : ''}
 ${o.skills}
 
 Finish with one short paragraph. candidates.json must exist and be valid JSON.`
@@ -297,8 +308,10 @@ const idOf = (v: unknown): string | null => (/^[A-Za-z]{1,3}\d{1,4}$/.test(str(v
  * script, its output, and the second reviewer's own output, all on disk. A finding whose file or
  * line is not in your project can never be more than "possible".
  */
-export function mergeOmega(work: string, project: string, retest: boolean): OmegaResult {
-  const problems: string[] = []
+export function mergeOmega(work: string, project: string, retest: boolean, scan?: OmegaPackages): OmegaResult {
+  const problems: string[] = [...(scan?.problems ?? [])]
+  // A scanner gets the credit only when it really ran.
+  const leadOf = (v: unknown): string | undefined => scan?.ran.map((x) => x.name).find((n) => str(v, 80).toLowerCase().includes(n.toLowerCase()))
   const first = readJson(join(work, 'findings.json')) ?? readJson(join(work, 'candidates.json'))
   const re = (readJson(join(work, 'recheck.json')) ?? {}) as Raw
   if (!Array.isArray(first)) problems.push('The tester left no readable list of findings.')
@@ -369,6 +382,7 @@ export function mergeOmega(work: string, project: string, retest: boolean): Omeg
       recheckOutput: has(again) ? excerpt(join(work, again!), 1600) : undefined,
       reason: str(v?.reason, 1200) || undefined,
       fixState,
+      lead: leadOf(r.lead),
       note: notes.length ? notes.join('; ') : undefined
     })
   }
@@ -381,7 +395,8 @@ export function mergeOmega(work: string, project: string, retest: boolean): Omeg
     findings: sorted.filter((f) => f.status !== 'disproved' && !gone(f)),
     disproved: sorted.filter((f) => f.status === 'disproved' && !gone(f)),
     fixed: sorted.filter(gone),
-    tests: [...rows(readJson(join(work, 'tests.json'))), ...rows(re.tests).map((t) => ({ ...t, name: `Recheck: ${t.name}` }))],
+    packages: scan?.packages ?? [],
+    tests: [...(scan?.ran ?? []), ...rows(readJson(join(work, 'tests.json'))), ...rows(re.tests).map((t) => ({ ...t, name: `Recheck: ${t.name}` }))],
     limits: Array.isArray(re.limits) ? (re.limits as unknown[]).map((l) => str(l, 400)).filter(Boolean).slice(0, 40) : [],
     problems
   }

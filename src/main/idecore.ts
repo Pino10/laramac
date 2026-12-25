@@ -253,7 +253,7 @@ export function checksPackage(version: string): Record<string, unknown> {
   return {
     name: 'laramac-checks',
     displayName: 'Laramac Checks',
-    description: 'Free checkers on save (PHP, PHPStan, Psalm), Semgrep from MacSec, and AI reviews with Laramac’s skills.',
+    description: 'Free checkers on save (PHP, PHPStan, Psalm), Opengrep, and AI reviews with Laramac’s skills.',
     publisher: 'laramac',
     version,
     engines: { vscode: '^1.70.0' },

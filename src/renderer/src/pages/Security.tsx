@@ -9,6 +9,7 @@ import SkillPacks, { PacksAsk } from '../components/SkillPacks'
 import { useApp } from '../store'
 import { PageHead } from '../ui'
 import { Answer } from '../components/Answer'
+import Recon from './Recon'
 
 type SourceKind = 'site' | 'github' | 'git'
 type Picked = { name: string; url: string; private: boolean }
@@ -53,7 +54,7 @@ const REVIEWER_ABOUT: Record<string, string> = {
 export default function Security(): React.JSX.Element {
   const { sites, settings, act, busy, llms, setPage, notify, reviewSite, setReviewSite, updateSettings } = useApp()
   const api = window.laramac
-  const [tab, setTab] = useState<'review' | 'scan' | 'deps'>('review')
+  const [tab, setTab] = useState<'review' | 'scan' | 'domain' | 'deps'>('review')
   const [kind, setKind] = useState<SourceKind>('site')
   const [site, setSite] = useState('')
   const [repos, setRepos] = useState<GitHubRepo[] | null>(null)
@@ -173,8 +174,8 @@ export default function Security(): React.JSX.Element {
   return (
     <>
       <PageHead
-        title={tab === 'review' ? 'Code review' : tab === 'scan' ? 'Web scan' : 'Dependencies'}
-        desc={tab === 'review' ? 'An AI reviewer reads your project with Laramac’s security skills and every scanner result, and tells you what to fix first. Nothing here changes your code.' : tab === 'scan' ? 'Look at a running site the way a visitor can: headers, exposed files and known problems. Only reads.' : 'Every package your project uses, checked against public lists of known flaws.'}
+        title={tab === 'review' ? 'Code review' : tab === 'scan' ? 'Web scan' : tab === 'domain' ? 'Domain check' : 'Dependencies'}
+        desc={tab === 'review' ? 'An AI reviewer reads your project with Laramac’s security skills and every scanner result, and tells you what to fix first. Nothing here changes your code.' : tab === 'scan' ? 'Look at a running site the way a visitor can: headers, exposed files and known problems. Only reads.' : tab === 'domain' ? 'Everything a stranger can learn about a domain: forgotten subdomains and test sites, what each one runs, old pages, and what the JavaScript and public files give away. Only reads.' : 'Every package your project uses, checked against public lists of known flaws.'}
       >
         <div className="seg-tabs" role="tablist">
           <button role="tab" aria-selected={tab === 'review'} onClick={() => setTab('review')}>
@@ -182,6 +183,9 @@ export default function Security(): React.JSX.Element {
           </button>
           <button role="tab" aria-selected={tab === 'scan'} onClick={() => setTab('scan')}>
             <Radar size={14} /> Web scan
+          </button>
+          <button role="tab" aria-selected={tab === 'domain'} onClick={() => setTab('domain')}>
+            <Globe2 size={14} /> Domain check
           </button>
           <button role="tab" aria-selected={tab === 'deps'} onClick={() => setTab('deps')}>
             <Package size={14} /> Dependencies
@@ -364,7 +368,7 @@ export default function Security(): React.JSX.Element {
               <h2 className="step-title">Start</h2>
             <label className="check-row">
               <input type="checkbox" checked={scanners} onChange={(e) => setScanners(e.target.checked)} />
-              Run MacSec’s scanners first (Semgrep, Gitleaks, OSV-Scanner), when MacSec is installed, and have the reviewer check each result
+              Run Laramac’s scanners first (Opengrep, Betterleaks and OSV-Scanner), and have the reviewer check each result. They are free, and Laramac downloads them the first time.
             </label>
             <div className="hint">
               {reviewer === 'claude-local'
@@ -511,6 +515,8 @@ export default function Security(): React.JSX.Element {
             </>
           )}
         </>
+      ) : tab === 'domain' ? (
+        <Recon embedded />
       ) : tab === 'scan' ? (
         <WebScan />
       ) : (

@@ -6,6 +6,7 @@ import { dirs } from './paths'
 import { brewPrefix } from './platform'
 import { brew } from './brew'
 import { runtimesRoot } from './runtimes'
+import { scannerPath, scannerStatus } from './scanners'
 
 /**
  * Everything Laramac has downloaded or installed, with its size, and a way to
@@ -98,6 +99,7 @@ function entries(): Entry[] {
     const p = join(dirs.bin(), b.file)
     if (existsSync(p)) out.push({ id: `bin:${b.file}`, group: 'tool', name: b.name, detail: b.desc, bytes: 0, path: p, stops: b.service })
   }
+  for (const s of scannerStatus()) if (s.installed) out.push({ id: `scanner:${s.id}`, group: 'tool', name: s.name, detail: `${s.does}, for code reviews${s.version ? ` (${s.version})` : ''}`, bytes: 0, path: scannerPath(s.id) })
   const prefix = brewPrefix()
   if (prefix) {
     for (const f of BREW) {

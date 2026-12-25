@@ -1,0 +1,86 @@
+{
+ "schema_version": "1",
+ "findings": [
+  {
+   "rule_id": "aws-access-token",
+   "rule_hash": "4f4c3eb08d87411a022f3d856faf2df62583f3a6ce9be803e592fa5e62a9c250",
+   "description": "Identified an AWS access key ID paired with a secret access key, which together can provide full access to AWS services.",
+   "confidence": "high",
+   "match": {
+    "full": "REDACTED",
+    "value": "REDACTED",
+    "entropy": 3.78,
+    "fingerprint": "f8e02e252e9ae6ff3ee0fa757cf2e17707f6f2da5747ac84262287e3899ce2b5"
+   },
+   "attributes": {
+    "resource": "fs.content"
+   },
+   "location": {
+    "path": "./a.php",
+    "start_line": 6,
+    "end_line": 6,
+    "start_column": 7,
+    "end_column": 26
+   }
+  },
+  {
+   "rule_id": "github-pat",
+   "rule_hash": "f7391ef451e3d3fc18843cdc3b2d12c1a87e70fd3c49caa5f8e9c26fd9c54652",
+   "description": "Uncovered a GitHub Personal Access Token, potentially leading to unauthorized repository access and sensitive content exposure.",
+   "confidence": "high",
+   "match": {
+    "full": "REDACTED",
+    "value": "REDACTED",
+    "entropy": 5.07,
+    "fingerprint": "554ff9d922206f16e493a456ba433c94fdbe179d243303d5333d74108d65f5e5"
+   },
+   "attributes": {
+    "resource": "fs.content"
+   },
+   "location": {
+    "path": "./a.php",
+    "start_line": 7,
+    "end_line": 7,
+    "start_column": 8,
+    "end_column": 47
+   }
+  }
+ ],
+ "scan": {
+  "state": "complete",
+  "source": {
+   "type": "filesystem",
+   "targets": [
+    "."
+   ]
+  },
+  "started": "2026-12-25T13:50:01.42562896Z",
+  "finished": "2026-12-25T13:50:01.493868124Z",
+  "betterleaks_version": "dev",
+  "config_hash": "ffcfc54b042bbad8dd2e9022697c6432825590d72229a76c4c337235cd3c7b9e",
+  "bytes_scanned": 298,
+  "num_findings": 2,
+  "confidence_counts": {
+   "high": 2,
+   "medium": 0,
+   "low": 0,
+   "none": 0,
+   "other": 0
+  },
+  "severity_counts": {
+   "high": 0,
+   "medium": 0,
+   "unknown": 0,
+   "none": 2
+  },
+  "status_counts": {
+   "valid": 0,
+   "invalid": 0,
+   "revoked": 0,
+   "needs_validation": 0,
+   "unknown": 0,
+   "error": 0,
+   "none": 2
+  }
+ }
+}

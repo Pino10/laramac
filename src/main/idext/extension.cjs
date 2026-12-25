@@ -2,8 +2,8 @@
  * Laramac Checks: the extension Laramac installs into Laramac Code.
  *
  * Free checkers run when you save (PHP's own syntax check, PHPStan, Psalm when the project has a
- * psalm.xml) and show their problems in the editor. "Check the project" adds Semgrep when MacSec is
- * installed. "Review with AI" asks Claude Code (your account, or your local model
+ * psalm.xml) and show their problems in the editor. "Check the project" adds Opengrep, which Laramac
+ * installs for its code reviews. "Review with AI" asks Claude Code (your account, or your local model
  * through claudelm) to read the file or project with the skills Laramac has
  * (its own, Laravel's, Trail of Bits, Sentry, Cloudflare and Anthropic), read-only, and shows
  * what it finds the same way. Nothing here changes your code.
@@ -70,7 +70,7 @@ function parseSemgrep(text, root) {
     column: r.start && r.start.col,
     severity: /ERROR/i.test(r.extra && r.extra.severity) ? 'error' : /WARNING/i.test(r.extra && r.extra.severity) ? 'warning' : 'info',
     message: String((r.extra && r.extra.message) || r.check_id).split('\n')[0],
-    source: 'Semgrep',
+    source: 'Opengrep',
     code: String(r.check_id || '').split('.').pop()
   }))
 }
@@ -191,7 +191,7 @@ function activate(context) {
 
   const home = os.homedir()
   const globalDirs = [path.join(home, '.laramac', 'composer', 'vendor', 'bin'), process.env.LARAMAC_COMPOSER_BIN || ''].filter(Boolean)
-  const semgrep = path.join(home, 'MacSec', 'tools', 'bin', 'semgrep')
+  const opengrep = process.env.LARAMAC_OPENGREP || path.join(home, '.laramac', 'runtimes', 'security', 'opengrep')
   const cfg = () => vscode.workspace.getConfiguration('laramac')
   const rootOf = (uri) => {
     const f = uri ? vscode.workspace.getWorkspaceFolder(uri) : (vscode.workspace.workspaceFolders || [])[0]
@@ -267,9 +267,9 @@ function activate(context) {
         const dirs = hasConfig ? [] : ['app', 'src', 'lib'].filter((d) => fs.existsSync(path.join(root, d)))
         if (hasConfig || dirs.length) items.push(...parsePhpstan(await run(phpstan, ['analyse', '--error-format=json', '--no-progress', '--memory-limit=2G', ...(hasConfig ? [] : ['--level', String(cfg().get('phpstanLevel', 5)), ...dirs])], root, 600000)))
       }
-      if (fs.existsSync(semgrep)) {
-        p.report({ message: 'Semgrep (from MacSec)' })
-        items.push(...parseSemgrep(await run(semgrep, ['scan', '--config', 'p/default', '--json', '--quiet', '--metrics', 'off', '.'], root, 900000), root))
+      if (fs.existsSync(opengrep)) {
+        p.report({ message: 'Opengrep' })
+        items.push(...parseSemgrep(await run(opengrep, ['scan', '--config', 'p/default', '--json', '--quiet', '--timeout', '20', '--exclude', 'vendor', '--exclude', 'node_modules', '.'], root, 900000), root))
       }
       show(diags, items.map((i) => ({ ...i, file: path.isAbsolute(i.file) ? i.file : path.join(root, i.file) })))
       vscode.window.showInformationMessage(items.length ? `Laramac found ${items.length} problems. They are in the Problems panel.` : 'Laramac found nothing to fix.')
@@ -352,7 +352,7 @@ function activate(context) {
       const pick = await vscode.window.showQuickPick(
         [
           { label: '$(check) Check this file', id: 'laramac.checkFile' },
-          { label: '$(checklist) Check the project', description: 'PHPStan, and Semgrep when MacSec is installed', id: 'laramac.checkProject' },
+          { label: '$(checklist) Check the project', description: 'PHPStan and Opengrep', id: 'laramac.checkProject' },
           { label: '$(sparkle) Review this file with AI', id: 'laramac.reviewFile' },
           { label: '$(sparkle) Review the project with AI', id: 'laramac.reviewProject' },
           { label: '$(clear-all) Clear Laramac’s problems', id: 'laramac.clear' }

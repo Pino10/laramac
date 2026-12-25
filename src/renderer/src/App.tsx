@@ -93,8 +93,9 @@ function Shell(): React.JSX.Element {
             <Dumps />
             <Activity />
           </header>
-          <div className="scroll">
-            <div className="main-inner" data-page={page} key={page}>
+          {/* A new page starts at its top, not where the last one was scrolled to. */}
+          <div className="scroll" key={page}>
+            <div className="main-inner" data-page={page}>
               {page !== 'updates' && page !== 'code' && <UpdateBanner />}
               {page === 'dashboard' && <Dashboard />}
               {page === 'sites' && <Sites />}

@@ -1,3 +1,12 @@
+## New in 1.10.0: Laramac stands on its own
+
+- **Its own code scanners.** Code reviews and Omega no longer borrow anything from MacSec. The first time, Laramac downloads three free scanners and checks each file's fingerprint: Opengrep (risky patterns, following data from one file to another), Betterleaks (passwords and keys, from the author of Gitleaks) and OSV-Scanner (packages with published problems). They only read, and Betterleaks never tries a key it finds.
+- **Omega checks your packages.** Its safe area has no internet, so this check could not run there. Laramac now does it before the review, and the report has a table with the version to update to.
+- **Omega says how each problem was found.** By the reviewers themselves, or because a scanner pointed at it.
+- **Domain check is back (Code review, Domain check).** It maps what a stranger can learn about a domain: forgotten subdomains and test sites, what each one runs, old pages, and what the JavaScript and public files give away. Its button had disappeared in 0.25. New in it: whether strangers can send e-mail in your name (SPF, DMARC, MTA-STS), how the pages and cookies protect visitors, and whether plain http still answers.
+- **A report you can hand over.** The domain check saves a PDF or Word report with the evidence, the attacker’s view, the risk, how to repeat it and how to fix it for every finding. It says plainly that nothing was exploited.
+- **Every page opens at its top.** It used to stay where the page before was scrolled to.
+
 ## New in 1.9.0: the Christmas edition
 
 - **Omega review (Code review, Omega review).** The most careful review Laramac has. It copies your project, swaps your real passwords and keys for made-up ones, reads everything, runs the copy with made-up data and attacks it. Then a second, separate reviewer gets a fresh copy, repeats every test and tries to prove the first one wrong. Laramac itself checks the evidence: a finding is only called Proven when both runs left output. You get a report and a fix guide (PDF or Word) and a test pack you can run again.

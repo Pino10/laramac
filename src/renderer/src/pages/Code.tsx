@@ -10,7 +10,7 @@ import codeIcon from '../assets/code-icon.png'
 const FEATURES: { icon: React.ReactNode; title: string; text: string }[] = [
   { icon: <Sparkles size={16} />, title: 'AI in the side panel', text: 'Claude Code with your Claude account, and Cline with your local model or a key. Show or hide the panel from the title bar.' },
   { icon: <Wand2 size={16} />, title: 'PHP that understands your code', text: 'Intelephense for completion and errors as you type, Phpactor for rename, extract and generate. Both free.' },
-  { icon: <ShieldCheck size={16} />, title: 'Checks when you save', text: 'PHP’s own check, PHPStan and Psalm, with Laravel’s skills for AI reviews. Semgrep too when MacSec is installed.' },
+  { icon: <ShieldCheck size={16} />, title: 'Checks when you save', text: 'PHP’s own check, PHPStan and Psalm, with Laravel’s skills for AI reviews. “Check the project” adds Opengrep, for risky patterns across files.' },
   { icon: <Bug size={16} />, title: 'Breakpoints', text: 'Xdebug, Blade, .env, Tailwind, Vue, ESLint and Prettier are set up for you.' },
   { icon: <Terminal size={16} />, title: 'A terminal that knows Laramac', text: 'php, composer, node, artisan and claude just work, with each site’s own versions.' }
 ]

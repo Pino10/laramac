@@ -416,7 +416,7 @@ function SiteSecurity({ site, facts }: { site: SiteInfo; facts: SiteFacts | null
         <ShieldCheck size={18} />
         <div className="row-main">
           <div className="row-title">{last ? `Reviewed ${new Date(last.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` : 'Not reviewed yet'}</div>
-          <div className="row-sub">Read-only review with Laramac’s security skills, and MacSec’s scanners when installed.</div>
+          <div className="row-sub">Read-only review with Laramac’s security skills and its own scanners.</div>
         </div>
         <button className="btn" onClick={() => setPage('security')}>
           <Bot size={13} /> Choose a reviewer
