@@ -171,3 +171,19 @@ export async function lookUp(i: Installed, onLine: (t: string) => void, get: Pos
   }
   return { packages: packages.sort((a, b) => RANK.indexOf(a.worst) - RANK.indexOf(b.worst) || b.ids.length - a.ids.length), waiting, skipped: all.length - todo.length }
 }
+
+/** Published problems of JavaScript libraries, by name and version. */
+export async function lookUpNpm(list: { name: string; version: string }[], get: Post = post): Promise<{ name: string; version: string; ids: string[]; severity: ReconSeverity; fixedIn: string | null; summary: string }[]> {
+  const r = (await get('https://api.osv.dev/v1/querybatch', { queries: list.map((p) => ({ package: { name: p.name, ecosystem: 'npm' }, version: p.version })) })) as { results?: { vulns?: { id: string }[] }[] }
+  const out: Awaited<ReturnType<typeof lookUpNpm>> = []
+  for (const [k, p] of list.entries()) {
+    const ids = (r.results?.[k]?.vulns ?? []).slice(0, 25).map((v) => v.id)
+    const all = (await Promise.all(ids.map((id) => get(`https://api.osv.dev/v1/vulns/${encodeURIComponent(id)}`).catch(() => null)))).filter((v): v is OsvVuln => !!v)
+    if (!all.length) continue
+    const top = [...all].sort((a, b) => RANK.indexOf(severityOf(a)) - RANK.indexOf(severityOf(b)))[0]
+    // The lowest version that is past every range it is in: a fix of another line does not help here.
+    const fixes = all.flatMap((v) => (v.affected ?? []).filter((a) => a.package?.name === p.name).flatMap((a) => (a.ranges ?? []).flatMap((x) => (x.events ?? []).flatMap((e) => (e.fixed && compareLoose(e.fixed, p.version) > 0 ? [e.fixed] : []))).sort(compareLoose).slice(0, 1)))
+    out.push({ ...p, ids: [...new Set(all.map((v) => (v.aliases ?? []).find((x) => /^CVE-/.test(x)) ?? v.id))], severity: severityOf(top), fixedIn: fixes.sort(compareLoose).pop() ?? null, summary: (top.summary ?? top.details ?? '').replace(/\s+/g, ' ').slice(0, 220) })
+  }
+  return out
+}

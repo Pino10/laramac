@@ -11,6 +11,7 @@ import { promises as dns } from 'dns'
 import { connect as tlsConnect } from 'tls'
 import type { ReconFindingInfo, ReconSeverity, SiteDetail, SitePath } from '../shared/types'
 import { PARAMS, wordsFor } from './fuzzwords'
+import { smartTests } from './smarttests'
 import { alike, cleanUrl, refused, runWebCheck, safeToAsk, showing, Stopped, WebClient, type Answer } from './webcheck'
 
 export interface DeepHost {
@@ -27,6 +28,7 @@ export interface DeepContext {
   cancelled: () => boolean
   line: (t: string) => void
   progress: (t: string) => void
+  look?: Parameters<typeof smartTests>[2]
   /** Milliseconds between requests of one worker. Tests use 0. */
   pause?: number
 }
@@ -335,8 +337,12 @@ export async function lookDeep(all: DeepHost[], depth: 'standard' | 'deep', ctx:
       const seeds = [...hidden, ...h.known.filter((k) => /^https?:/.test(k)), ...site.paths.filter((p) => p.kind === 'opens').map((p) => origin + p.path)].filter((u) => safeToAsk(u, origin)).slice(0, 120)
       ctx.progress(`${done} of ${hosts.length} sites done. ${h.host}: testing it as a stranger`)
       const w = await runWebCheck({ url: h.url }, { people: {}, depth: full ? 'full' : 'quick', seeds }, { step: () => undefined, line: (t) => ctx.line(`${h.host} ${t}`), cancelled: ctx.cancelled, pause: ctx.pause ?? 120 })
+      ctx.progress(`${done} of ${hosts.length} sites done. ${h.host}: smarter tests`)
+      const t = await smartTests(w, { line: (x) => ctx.line(`${h.host} ${x}`), cancelled: ctx.cancelled, most: full ? 100 : 40 }, ctx.look)
+      w.findings.push(...t.findings.filter((f) => !w.findings.some((x) => x.id === f.id)))
+      for (const u of t.opened) if (site.paths.length < 250 && !site.paths.some((p) => p.path === new URL(u).pathname)) site.paths.push({ path: new URL(u).pathname, status: 200, kind: 'opens', bytes: 0, title: 'Named in a script' })
       site.pages = w.pages.filter((p) => p.out === '200').length
-      site.requests = c.sent + w.requests
+      site.requests = c.sent + w.client.sent
       site.forms = [...new Map(w.infos.flatMap((p) => p.forms).map((f) => [`${f.method} ${new URL(f.action).pathname}`, { to: `${f.method.toUpperCase()} ${new URL(f.action).pathname}`, fields: f.inputs.map((i) => i.name).slice(0, 12), signIn: f.password }])).values()].slice(0, 20)
       site.notes.push(...w.notes)
       mine.push(...w.findings.map((f) => ({ ...f, id: `${f.id}-${fid(h.host).slice(0, 4)}`, title: f.title.includes(h.host) ? f.title : `${f.title} (${h.host})` })))

@@ -57,6 +57,7 @@ import * as lab from './apilab'
 import { CHECKUP_COMMAND, parseCheckup } from './remote/checkup'
 import * as serverscans from './serverscans'
 import * as dbcheck from './dbcheck'
+import { lookUpNpm } from './remote/vulns'
 import { serviceDetail } from './svcdetail'
 import { isWindows, parseWindows, WHICH_COMMAND, WINDOWS_COMMAND, WINDOWS_SCRIPT } from './remote/windows'
 import { compareCommand, compareSums, localSums, parseSums } from './remote/compare'
@@ -2418,6 +2419,7 @@ function registerIpc(): void {
         marker: typeof req.marker === 'string' ? req.marker.slice(0, 200) : undefined,
         models: cleanModelChoice(getSettings().claudeModels),
         ai: !!req.ai,
+        look: (l) => lookUpNpm(l),
         ask: ((c) => (prompt: string, m: ModelChoice, onChild?: (x: ChildProcess) => void) => think(prompt, c, m, onChild, c.kind === 'claude' ? 6 : 15))(req.ai ? pickThinker(req.ai) : { kind: 'claude' as const }),
         known: req.known
           ? async (line) => {
