@@ -157,7 +157,13 @@ Each site runs on the Node.js version it asks for (.nvmrc, .node-version, .tool-
 
 **Tools, Set up Claude everywhere** connects Claude Code and the Claude desktop app to Laramac, installs the security skills, and adds Terminal commands: `claude` (your normal Claude Code) and `claudelm` (Claude Code on your model in LM Studio, with its context made big enough first). `claudelm --resume` and every other option work as with claude.
 
-**Tools, Free LLM API** connects [Free LLM API](https://github.com/tashfeenahmed/freellmapi), which keeps your free keys (Google AI Studio, Groq, NVIDIA, OpenRouter and more) behind one address. Paste its unified key once (it goes to the Keychain) and you get a third command, `claudefree`: Claude Code through Free LLM API. Code reviews and the Assistant can use it too.
+### Omega review
+
+**Code review, Omega review** tests a private copy of your project the way a careful tester would: read, attack, then a second reviewer repeats everything. Real passwords are swapped for made-up ones first, commands run in macOS's sandbox, and only findings with output from both runs are called Proven. You get a report, a fix guide and a test pack, and you can retest later.
+
+### Patches and updates without surprises
+
+**Project packages** lets you drop a patch zip and see what it would undo before anything changes, and try any package update on a copy first.
 
 ### Starters
 

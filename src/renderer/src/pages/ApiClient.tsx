@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
+import { FileText,
   Check,
   ChevronDown,
   ChevronRight,
@@ -32,6 +32,7 @@ import type {
   KV, ApiCodeLang } from '@shared/types'
 import { useApp } from '../store'
 import { formatBytes } from '../ui'
+import { ChangesPane, LabPane } from '../components/ApiLab'
 import { useAsk } from '../components/Ask'
 
 const METHODS: HttpMethod[] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']
@@ -231,9 +232,10 @@ export default function ApiClient(): React.JSX.Element {
   }, [api, sites])
   const [activeId, setActiveId] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('params')
-  const [respTab, setRespTab] = useState<'body' | 'headers' | 'tests'>('body')
+  const [respTab, setRespTab] = useState<'body' | 'headers' | 'tests' | 'changes' | 'lab'>('body')
   const [pretty, setPretty] = useState(true)
   const [responses, setResponses] = useState<Record<string, ApiResponse | { error: string }>>({})
+  const [earlier, setEarlier] = useState<Record<string, ApiResponse>>({})
   const [closed, setClosed] = useState<Set<string>>(new Set())
   const [dialog, setDialog] = useState<null | { kind: 'env' } | { kind: 'paste' } | { kind: 'code' } | { kind: 'run'; col: ApiCollection; folder: string | null } | { kind: 'colvars'; col: ApiCollection }>(null)
   const [ask, askDialog] = useAsk()
@@ -321,6 +323,8 @@ export default function ApiClient(): React.JSX.Element {
     try {
       await flush()
       const r = await api.invoke('api:send', active, store.activeEnv, activeCol?.id ?? null)
+      const was = responses[active.id]
+      if (was && !('error' in was)) setEarlier((m) => ({ ...m, [active.id]: was }))
       setResponses((m) => ({ ...m, [active.id]: r }))
       if (r.tests.length && r.tests.some((t) => !t.pass)) setRespTab('tests')
       if (r.saved.length) notify({ kind: 'info', text: `Saved ${r.saved.map((x) => `{{${x.key}}}`).join(', ')} to ${env?.name ?? 'the environment'}.` })
@@ -458,6 +462,11 @@ export default function ApiClient(): React.JSX.Element {
                       if (name?.trim()) add(c.id, name.trim())
                     }}
                     onVars={() => setDialog({ kind: 'colvars', col: c })}
+                    onDocs={async () => {
+                      await flush()
+                      const f = await act('api-docs', () => api.invoke('api:docs', c.id))
+                      if (f) notify({ kind: 'info', text: `Documentation saved: ${f}` })
+                    }}
                     onExport={async () => {
                       await flush()
                       const p = await act('api-export', () => api.invoke('api:export', c.id))
@@ -799,6 +808,12 @@ export default function ApiClient(): React.JSX.Element {
                           </span>
                         )}
                       </button>
+                      <button role="tab" aria-selected={respTab === 'changes'} onClick={() => setRespTab('changes')}>
+                        Changes
+                      </button>
+                      <button role="tab" aria-selected={respTab === 'lab'} onClick={() => setRespTab('lab')}>
+                        Speed and safety
+                      </button>
                     </div>
                     {respTab === 'body' && /json/.test(res.contentType) && (
                       <button className="btn btn-quiet btn-sm" onClick={() => setPretty(!pretty)}>
@@ -816,6 +831,8 @@ export default function ApiClient(): React.JSX.Element {
                   </div>
                   {respTab === 'body' &&
                     (/json/.test(res.contentType) && pretty ? <PrettyJson text={formatted(res)} /> : <pre className="resp-body">{res.body || '(empty body)'}</pre>)}
+                  {respTab === 'changes' && <ChangesPane before={earlier[active.id] ?? null} after={res} />}
+                  {respTab === 'lab' && <LabPane req={active} envId={store.activeEnv} colId={activeCol?.id ?? null} />}
                   {respTab === 'headers' && (
                     <div className="resp-headers">
                       {res.headers.map(([k, v], i) => (
@@ -828,7 +845,20 @@ export default function ApiClient(): React.JSX.Element {
                   )}
                   {respTab === 'tests' && (
                     <div className="resp-tests">
-                      {res.tests.length === 0 && <div className="hint">No tests on this request yet. Add some on the Tests tab above.</div>}
+                      {res.tests.length === 0 && <div className="hint">No tests on this request yet. Add some on the Tests tab above, or let Laramac write them from this answer.</div>}
+                      <button
+                        className="btn btn-sm"
+                        style={{ justifySelf: 'start' }}
+                        onClick={async () => {
+                          const t = await api.invoke('api:suggest', { ...res, body: res.body.slice(0, 1_000_000) })
+                          const have = active.tests ?? []
+                          const fresh = t.filter((x) => !have.some((y) => y.source === x.source && y.path === x.path))
+                          patch({ tests: [...have, ...fresh] })
+                          notify({ kind: 'info', text: fresh.length ? `Added ${fresh.length} ${fresh.length === 1 ? 'test' : 'tests'} from this answer. Send again to run them.` : 'This request already checks everything in the answer.' })
+                        }}
+                      >
+                        Write tests from this answer
+                      </button>
                       {res.tests.map((t, i) => (
                         <div key={i} className="test-result" data-pass={t.pass}>
                           <span className="test-icon">{t.pass ? <Check size={13} /> : <X size={13} />}</span>
@@ -905,7 +935,7 @@ export default function ApiClient(): React.JSX.Element {
   )
 }
 
-function CollectionMenu({ onRename, onFolder, onVars, onExport, onDelete }: Record<'onRename' | 'onFolder' | 'onVars' | 'onExport' | 'onDelete', () => void>): React.JSX.Element {
+function CollectionMenu({ onRename, onFolder, onVars, onExport, onDocs, onDelete }: Record<'onRename' | 'onFolder' | 'onVars' | 'onExport' | 'onDocs' | 'onDelete', () => void>): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const item = (label: string, icon: React.ReactNode, fn: () => void, danger = false): React.JSX.Element => (
     <button
@@ -931,6 +961,7 @@ function CollectionMenu({ onRename, onFolder, onVars, onExport, onDelete }: Reco
             {item('New folder', <FolderPlus size={14} />, onFolder)}
             {item('Collection variables', <Variable size={14} />, onVars)}
             {item('Export for Postman', <Download size={14} />, onExport)}
+            {item('Write documentation', <FileText size={14} />, onDocs)}
             {item('Delete collection', <Trash2 size={14} />, onDelete, true)}
           </span>
         </>

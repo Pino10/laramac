@@ -6,7 +6,8 @@ import { Client, type ClientChannel, type ConnectConfig } from 'ssh2'
 import { Client as FtpClient } from 'basic-ftp'
 import { ftpFs, sftpFs, type ExecResult, type RemoteFs } from './remotefs'
 import { StringDecoder } from 'string_decoder'
-import type { HealthOpenResult, ServerCommand, ServerHealth, ServerTag, SftpConnectResult, SftpEntry, SftpListing, SshServer, SshServerInput, SshShellResult } from '../shared/types'
+import { createServer, type AddressInfo, type Server } from 'net'
+import type { HealthOpenResult, ServerCommand, ServerHealth, ServerTag, SftpConnectResult, SftpEntry, SftpListing, SshServer, SshServerInput, SshShellResult, TunnelInfo } from '../shared/types'
 import { dirs } from './paths'
 import { HEALTH_COMMAND, parseHealth } from './serverhealth'
 import { openTerminal, shellQuote } from './integrations'
@@ -335,16 +336,81 @@ export function closeHealth(sid: string): void {
 }
 
 /** Runs one fixed read only script on a server and closes the connection again. */
-export async function runScript(id: string, passphrase: string | null, crypto: Crypto, script: string): Promise<{ status: 'ok'; out: string } | { status: 'unknown-host'; fingerprint: string }> {
+export async function runScript(id: string, passphrase: string | null, crypto: Crypto, script: string, timeoutMs = 45_000): Promise<{ status: 'ok'; out: string } | { status: 'unknown-host'; fingerprint: string }> {
   if ((server(id).protocol ?? 'sftp') !== 'sftp') throw new Error('This needs a server you connect to with SSH.')
   const opened = await openClient(id, passphrase, crypto)
   if (!('client' in opened)) return opened
   try {
-    const r = await clientExec(opened.client)(script, 45_000)
+    const r = await clientExec(opened.client)(script, timeoutMs)
     return { status: 'ok', out: r.out + (r.err ? `\n#stderr\n${r.err}` : '') }
   } finally {
     opened.client.end()
   }
+}
+
+// ------------------------------------------------------------ tunnels
+
+interface Tunnel {
+  info: TunnelInfo
+  client: Client
+  listener: Server
+}
+const tunnels = new Map<string, Tunnel>()
+export const listTunnels = (): TunnelInfo[] => [...tunnels.values()].map((t) => t.info)
+
+/**
+ * Brings one port of a server to this Mac, through SSH: a database that only listens inside the
+ * server answers here on 127.0.0.1. Only this Mac can use it, and it ends when you close it.
+ */
+export async function openTunnel(id: string, passphrase: string | null, crypto: Crypto, remotePort: number, onChange: () => void): Promise<{ status: 'open'; tunnel: TunnelInfo } | { status: 'unknown-host'; fingerprint: string }> {
+  const s = server(id)
+  if ((s.protocol ?? 'sftp') !== 'sftp') throw new Error('A tunnel needs a server you connect to with SSH.')
+  if (s.readOnly) throw new Error(`${s.name} is set to read only, so it has no tunnels. Turn that off in the server's settings to open one.`)
+  if (!Number.isInteger(remotePort) || remotePort < 1 || remotePort > 65535) throw new Error('Choose a port between 1 and 65535.')
+  if ([...tunnels.values()].some((t) => t.info.serverId === id && t.info.remotePort === remotePort)) throw new Error('That tunnel is already open.')
+  const opened = await openClient(id, passphrase, crypto)
+  if (!('client' in opened)) return opened
+  const { client } = opened
+  const tid = randomBytes(8).toString('hex')
+  const listener = createServer((socket) => {
+    client.forwardOut('127.0.0.1', socket.remotePort ?? 0, '127.0.0.1', remotePort, (err, stream) => {
+      if (err) return socket.destroy()
+      socket.on('error', () => stream.destroy())
+      stream.on('error', () => socket.destroy())
+      socket.pipe(stream).pipe(socket)
+    })
+  })
+  // The usual port plus 10000 (13306 for MySQL) when it is free, so a saved connection keeps working.
+  const listen = (port: number): Promise<number> =>
+    new Promise((ok, no) => {
+      listener.once('error', no)
+      listener.listen(port, '127.0.0.1', () => {
+        listener.removeAllListeners('error')
+        ok((listener.address() as AddressInfo).port)
+      })
+    })
+  let localPort: number
+  try {
+    localPort = await listen(remotePort + 10000 <= 65535 ? remotePort + 10000 : 0).catch(() => listen(0))
+  } catch (e) {
+    client.end()
+    throw e
+  }
+  const info: TunnelInfo = { id: tid, serverId: id, server: s.name, remotePort, localPort, since: Date.now() }
+  tunnels.set(tid, { info, client, listener })
+  client.once('close', () => {
+    listener.close()
+    if (tunnels.delete(tid)) onChange()
+  })
+  client.on('error', () => client.end())
+  return { status: 'open', tunnel: info }
+}
+
+export function closeTunnel(tid: string): void {
+  const t = tunnels.get(tid)
+  tunnels.delete(tid)
+  t?.listener.close()
+  t?.client.end()
 }
 
 // ------------------------------------------------------------ terminal
@@ -512,6 +578,7 @@ export function disconnect(sid: string): void {
 }
 
 export function disconnectAll(): void {
+  for (const tid of [...tunnels.keys()]) closeTunnel(tid)
   for (const sid of [...healthClients.keys()]) closeHealth(sid)
   for (const sid of [...sessions.keys()]) disconnect(sid)
   for (const sid of [...shells.keys()]) closeShell(sid)

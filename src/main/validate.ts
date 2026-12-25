@@ -1,3 +1,4 @@
+import { MODEL_CHOICES } from './seckit/modelplan'
 import { isAbsolute, normalize, sep } from 'path'
 import { isEditorChoice } from './seckit/editors'
 import type { AppSettings } from '../shared/types'
@@ -91,6 +92,9 @@ export function sanitizeSettingsPatch(patch: unknown): Partial<AppSettings> {
         out.transferLimitMb = n
         break
       }
+      case 'claudeModels':
+        out.claudeModels = oneOf(value, MODEL_CHOICES, 'The Claude model')
+        break
       case 'accent':
         out.accent = oneOf(value, ['blue', 'violet', 'teal', 'amber', 'rose'] as const, 'The accent colour')
         break

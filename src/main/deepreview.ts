@@ -18,7 +18,7 @@ export interface DeepRun {
   root: string
   name: string
   engine: DeepEngine
-  reviewer: 'claude' | 'claude-local' | 'claude-free'
+  reviewer: 'claude' | 'claude-local'
   modelName: string
   local?: LocalModel
   remote?: boolean
@@ -36,7 +36,7 @@ export function deepPlanFor(o: { engine: DeepEngine; reviewer: DeepReviewer; mod
   return deepPlan({ engine: o.engine, reviewer: o.reviewer, model: o.local?.model || o.modelName, packs, app: 'Laramac', outFolder: join(reviewsDir(), '<review>.deep') })
 }
 
-const timeoutMinutes = (engine: 'cloudflare' | 'anthropic', reviewer: string): number => (engine === 'cloudflare' ? 360 : 60) * (reviewer === 'claude-local' || reviewer === 'claude-free' ? 1.5 : 1)
+const timeoutMinutes = (engine: 'cloudflare' | 'anthropic', reviewer: string): number => (engine === 'cloudflare' ? 360 : 60) * (reviewer === 'claude-local' ? 1.5 : 1)
 
 export async function runDeepAudit(o: DeepRun, update: (p: number | null, l?: string) => void): Promise<ReviewResult> {
   const started = Date.now()
@@ -115,7 +115,7 @@ export async function runDeepAudit(o: DeepRun, update: (p: number | null, l?: st
   merged.counts.confirmed = merged.findings.filter((f) => f.state === 'confirmed').length
   merged.counts.needsChecking = merged.findings.length - merged.counts.confirmed
   update(95, 'Writing the report')
-  const who = o.reviewer === 'claude-local' ? `Claude Code on ${o.local?.model ?? o.modelName}` : o.reviewer === 'claude-free' ? `Claude Code on Free LLM API (${o.local?.model ?? 'auto'})` : 'Claude Code'
+  const who = o.reviewer === 'claude-local' ? `Claude Code on ${o.local?.model ?? o.modelName}` : 'Claude Code'
   const version = engines.map((e) => `${ENGINE_NAME[e]} ${packState(packsRoot(), ENGINE_PACK[e]).commit?.slice(0, 7) ?? ''}`.trim()).join(', ')
   const body = deepMarkdown(merged, o.name, names)
   const markdown = `# Deep audit: ${o.name}\n\nMethod: ${version}. AI: ${who}. ${files} files. Read-only on your code.\n\n${body}${merged.report ? `\n\n## The audit’s own report\n${merged.report}` : ''}\n`

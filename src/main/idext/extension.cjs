@@ -3,8 +3,8 @@
  *
  * Free checkers run when you save (PHP's own syntax check, PHPStan, Psalm when the project has a
  * psalm.xml) and show their problems in the editor. "Check the project" adds Semgrep when MacSec is
- * installed. "Review with AI" asks Claude Code (your account, your local model through claudelm,
- * or Free LLM API through claudefree) to read the file or project with the skills Laramac has
+ * installed. "Review with AI" asks Claude Code (your account, or your local model
+ * through claudelm) to read the file or project with the skills Laramac has
  * (its own, Laravel's, Trail of Bits, Sentry, Cloudflare and Anthropic), read-only, and shows
  * what it finds the same way. Nothing here changes your code.
  *
@@ -276,7 +276,7 @@ function activate(context) {
     })
   }
 
-  const AI = { claude: 'Claude Code', claudelm: 'Claude Code on your local model', claudefree: 'Claude Code on Free LLM API' }
+  const AI = { claude: 'Claude Code', claudelm: 'Claude Code on your local model' }
   async function aiReview(scope) {
     let provider = cfg().get('ai', 'ask')
     if (!AI[provider]) {
@@ -472,7 +472,7 @@ function activate(context) {
     const name = root ? path.basename(root) : 'Laramac Code'
     const ai = [
       vscode.extensions.getExtension('anthropic.claude-code') && ['claude', 'Claude Code', 'Ask, plan and edit with your Claude account'],
-      vscode.extensions.getExtension('continue.continue') && ['continue', 'Continue', 'Chat and agent on LM Studio, Ollama or the Free LLM API'],
+      vscode.extensions.getExtension('continue.continue') && ['continue', 'Continue', 'Chat and agent on LM Studio or Ollama'],
       vscode.extensions.getExtension('saoudrizwan.claude-dev') && ['cline', 'Cline', 'An agent for any model']
     ].filter(Boolean)
     const actions = [

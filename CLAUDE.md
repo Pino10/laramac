@@ -8,6 +8,10 @@ Electron 45, electron-vite, React 18 and TypeScript. Read MAINTAINING.md for rel
 - Security first. The renderer is untrusted: every IPC handler in `src/main/index.ts` validates its input (`ValidationError`, `siteByName`, `sitePath`). Never pass user text to a shell; use `execFile` with argument arrays.
 - Secrets (tokens, passwords, API keys) go in the Keychain through `safeStorage` (`secrets.ts`, `models.ts`), never in plain files, logs or commits. Tokens used for one action (cloning, listing repos) are used once and not stored.
 - Anything that runs a project's own code (composer install, npm install, migrations) needs the person's consent in the UI first.
+- Omega (`omega.ts`, `omegacore.ts`): commands run only inside Claude Code's sandbox with the settings from `omegaSettings` (no unsandboxed retry, fail when the sandbox is missing, home folder unreadable, no internet unless package downloads are ticked). Never give it Grep or Glob (they run outside the sandbox and can search the home folder), never load the person's or the project's Claude settings, hooks or MCP servers, and never put real secrets in the copy. Laramac decides the status from files on disk: Proven needs the test and both outputs. A test checks all of this.
+- Patches (`patchdrop.ts`): show first, write second, snapshot before. Settings, keys and uploads are left alone unless the person ticks them.
+- Server check-up, compare and the API speed and safety checks only read. Fixes are shown as commands for the person to run.
+- `src/main/seckit` is shared with MacSec: keep both copies the same.
 - Writing style in the UI and docs: plain, friendly English for non-experts. Never use em dashes; use a colon and a space instead.
 - Keep changes isolated: a PHP or service change must not affect other versions or services.
 

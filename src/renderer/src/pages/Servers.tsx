@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Activity, Bot, ClipboardList, ExternalLink, FileText, Folder, KeyRound, Lock, Pencil, Plus, ShieldAlert, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react'
+import { Activity, Bot, Cable, ClipboardList, GitCompareArrows, Stethoscope, ExternalLink, FileText, Folder, KeyRound, Lock, Pencil, Plus, ShieldAlert, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react'
 import type { SshServer, SshServerInput } from '@shared/types'
 import { useApp } from '../store'
 import { PageHead } from '../ui'
@@ -7,6 +7,7 @@ import { useAsk } from '../components/Ask'
 import ServerHealth from '../components/ServerHealth'
 import FileBrowser from '../components/remote/FileBrowser'
 import TerminalTabs from '../components/remote/Terminal'
+import { Checkup, Compare, Tunnels } from '../components/remote/ServerCare'
 import { AuditDialog, ClaudeDialog, ImportConfigDialog } from '../components/remote/ServerTools'
 
 const api = (): Window['laramac'] => window.laramac
@@ -27,6 +28,8 @@ const toInput = (s: SshServer): SshServerInput => ({
   startDir: s.startDir
 })
 
+type ServerTab = 'terminal' | 'files' | 'health' | 'checkup' | 'tunnels' | 'compare'
+
 /** Left the Remote page at this time, so coming back after a while asks for Touch ID again. */
 let leftAt = 0
 
@@ -43,7 +46,7 @@ export default function Servers(): React.JSX.Element {
   const [editing, setEditing] = useState<SshServerInput | null>(null)
   const [workspace, setWorkspace] = useState<{
     server: SshServer
-    tab: 'terminal' | 'files' | 'health'
+    tab: ServerTab
     passphrase: string | null
     key: number
   } | null>(null)
@@ -101,7 +104,7 @@ export default function Servers(): React.JSX.Element {
     </div>
   )
 
-  const openWorkspace = async (srv: SshServer, tab: 'terminal' | 'files' | 'health'): Promise<void> => {
+  const openWorkspace = async (srv: SshServer, tab: ServerTab): Promise<void> => {
     let passphrase: string | null = null
     if (srv.auth === 'key') {
       const pass = await ask({
@@ -333,9 +336,9 @@ function Workspace({
   onClose
 }: {
   server: SshServer
-  tab: 'terminal' | 'files' | 'health'
+  tab: ServerTab
   passphrase: string | null
-  onTab: (t: 'terminal' | 'files' | 'health') => void
+  onTab: (t: ServerTab) => void
   onUnknownHost: Unknown
   onClose: () => void
 }): React.JSX.Element {
@@ -372,6 +375,21 @@ function Workspace({
               <Activity size={14} /> Health
             </button>
           )}
+          {server.protocol === 'sftp' && (
+            <button role="tab" aria-selected={tab === 'checkup'} onClick={() => onTab('checkup')}>
+              <Stethoscope size={14} /> Check-up
+            </button>
+          )}
+          {server.protocol === 'sftp' && !server.readOnly && (
+            <button role="tab" aria-selected={tab === 'tunnels'} onClick={() => onTab('tunnels')}>
+              <Cable size={14} /> Tunnels
+            </button>
+          )}
+          {server.protocol === 'sftp' && (
+            <button role="tab" aria-selected={tab === 'compare'} onClick={() => onTab('compare')}>
+              <GitCompareArrows size={14} /> Compare
+            </button>
+          )}
         </div>
         {settings?.serversClaude && server.protocol === 'sftp' && (
           <>
@@ -405,6 +423,9 @@ function Workspace({
       <div style={{ display: tab === 'files' ? 'block' : 'none' }}>
         {seen.has('files') && <FilesPane server={server} passphrase={passphrase} onUnknownHost={onUnknownHost} onTerminalHere={server.protocol === 'sftp' && !server.readOnly ? (path) => (setCd({ path, n: Date.now() }), onTab('terminal')) : undefined} />}
       </div>
+      {tab === 'checkup' && <Checkup server={server} passphrase={passphrase} onUnknownHost={onUnknownHost} />}
+      {tab === 'tunnels' && <Tunnels server={server} passphrase={passphrase} onUnknownHost={onUnknownHost} />}
+      {tab === 'compare' && <Compare server={server} passphrase={passphrase} onUnknownHost={onUnknownHost} />}
       {tab === 'health' && <ServerHealth server={server} passphrase={passphrase} onUnknownHost={onUnknownHost} />}
       {tool === 'audit' && <AuditDialog server={server} onClose={() => setTool(null)} />}
       {(tool === 'ask' || tool === 'troubleshoot') && <ClaudeDialog server={server} passphrase={passphrase} kind={tool} onUnknownHost={onUnknownHost} onClose={() => setTool(null)} />}
