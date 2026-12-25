@@ -1,3 +1,4 @@
+import History from '../History'
 import { useCallback, useEffect, useState } from 'react'
 import { AlertTriangle, Check, ExternalLink, FileText, Loader2, Network, Plus, Radar, ShieldCheck, Square, Trash2 } from 'lucide-react'
 import type { AiChoice, NetFinding, NetHost, NetScan, NetScanInfo, SshServerInput } from '@shared/types'
@@ -98,37 +99,35 @@ export default function NetworkScan({ onAdd }: { onAdd: (s: SshServerInput) => v
         )}
       </div>
       {open && !now && <Result s={open} onAdd={onAdd} />}
-      {list.some((x) => x.status !== 'running') && (
-        <section className="ss-past">
-          <h3>Scans</h3>
-          {list
-            .filter((x) => x.status !== 'running')
-            .map((x) => (
-              <div key={x.id} className="ss-row" data-on={open?.id === x.id}>
-                <button className="ss-open" onClick={() => show(x.id)}>
-                  <strong>{x.target}</strong>
-                  <span className="hint">
-                    {when(x.createdAt)}. {x.status === 'failed' ? `Did not finish. ${x.error ?? ''}` : `${x.machines} ${x.machines === 1 ? 'machine' : 'machines'}${x.status === 'cancelled' ? ', stopped early' : ''}`}
-                  </span>
-                </button>
-                <Sevs c={x.counts} />
-                <button
-                  className="icon-btn"
-                  aria-label={`Delete the scan of ${when(x.createdAt)}`}
-                  onClick={async () => {
-                    if (!(await ask({ title: 'Delete this scan?', yesNo: true, confirm: 'Delete', danger: true }))) return
-                    const l = await act('net-del', () => api().invoke('net:delete', x.id))
-                    if (!l) return
-                    setList(l)
-                    if (open?.id === x.id) setOpen(null)
-                  }}
-                >
-                  <Trash2 />
-                </button>
-              </div>
-            ))}
-        </section>
-      )}
+      <History
+        title="Scans"
+        acts={34}
+        runs={list
+          .filter((x) => x.status !== 'running')
+          .map((x) => ({
+            id: x.id,
+            group: x.target,
+            at: x.createdAt,
+            note: x.status === 'failed' ? `Did not finish. ${x.error ?? ''}` : `${x.machines} ${x.machines === 1 ? 'machine' : 'machines'}${x.status === 'cancelled' ? ', stopped early' : ''}`,
+            counts: x.status === 'failed' ? undefined : x.counts,
+            onOpen: () => show(x.id),
+            actions: (
+              <button
+                className="icon-btn"
+                aria-label={`Delete the scan of ${when(x.createdAt)}`}
+                onClick={async () => {
+              if (!(await ask({ title: 'Delete this scan?', yesNo: true, confirm: 'Delete', danger: true }))) return
+              const l = await act('net-del', () => api().invoke('net:delete', x.id))
+              if (!l) return
+              setList(l)
+              if (open?.id === x.id) setOpen(null)
+                }}
+              >
+                <Trash2 />
+              </button>
+            )
+          }))}
+      />
       {dialog}
     </div>
   )

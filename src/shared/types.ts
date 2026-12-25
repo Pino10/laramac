@@ -1908,6 +1908,8 @@ export interface Channels {
   'web:list': { args: []; result: WebCheckInfo[] }
   'web:get': { args: [string]; result: WebCheckDetail }
   'web:cancel': { args: [string]; result: void }
+  'web:pause': { args: [string, boolean]; result: void }
+  'web:import': { args: [WebCheckRequest['target']]; result: { count: number; total: number; file: string } | null }
   'web:delete': { args: [string]; result: WebCheckInfo[] }
   'web:export': { args: [string, 'pdf' | 'docx']; result: string | null }
   'audit:run': { args: [string]; result: AuditResult }
@@ -2418,6 +2420,8 @@ export interface WebPageRow {
 }
 
 export interface WebCheckRequest {
+  /** Also look at the addresses imported for this site. */
+  imported?: boolean
   target: { kind: 'site'; site: string } | { kind: 'url'; url: string }
   depth: 'quick' | 'full'
   /** Text only person A should see. Used during the check, never saved. */
@@ -2430,6 +2434,8 @@ export interface WebCheckRequest {
 }
 
 export interface WebCheckInfo {
+  /** Held where it is until you continue. */
+  paused?: boolean
   id: string
   target: string
   depth: 'quick' | 'full'

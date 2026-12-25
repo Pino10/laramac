@@ -1,5 +1,6 @@
+import History from './History'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Check, ChevronRight, Download, ExternalLink, Globe2, Laptop, Radar, Square, Trash2, UserRound } from 'lucide-react'
+import { ArrowLeft, Check, ChevronRight, Download, ExternalLink, FileUp, Globe2, Laptop, Pause, Play, Radar, Square, Trash2, UserRound } from 'lucide-react'
 import type { AiChoice, ReconSeverity, WebCheckDetail, WebCheckInfo, WebSignIns } from '@shared/types'
 import { useApp } from '../store'
 import { SevCounts, StepIcon } from '../pages/Recon'
@@ -9,6 +10,12 @@ import ProofBlock, { ConfidenceTag } from './ProofBlock'
 
 const SEV: ReconSeverity[] = ['critical', 'high', 'medium', 'low', 'info']
 const clock = (ms: number): string => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`
+
+/** What each level really does: the numbers are the limits in main/webcheck.ts. */
+const LEVELS = [
+  { id: 'quick' as const, name: 'Quick look', time: 'Usually a few minutes', does: ['Up to 25 pages as a stranger, 50 signed in', 'Headers, cookies, exposed files such as .env and .git', 'Whether one person can open another’s pages', 'Harmless test values in up to 15 places', 'At most 1,800 requests'] },
+  { id: 'full' as const, name: 'Thorough', time: 'Can take 20 minutes or more', does: ['Up to 80 pages as a stranger, 160 signed in', 'A longer list of files and folders left lying around', 'Many more records and pages compared between people', 'Harmless test values in up to 60 places', 'At most 7,000 requests'] }
+]
 
 /** Web scan: a running site, as a stranger and as the people who signed in. */
 export default function WebCheck(): React.JSX.Element {
@@ -44,11 +51,13 @@ export default function WebCheck(): React.JSX.Element {
   const key = mode === 'site' ? `s:${site}` : `u:${url.trim()}`
   useEffect(() => {
     setOk(false)
+    setImported(null)
     if (!valid) return setPeople({ a: null, b: null })
     void api.invoke('web:people', target).then(setPeople).catch(() => setPeople({ a: null, b: null }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, key, valid])
 
+  const [imported, setImported] = useState<{ count: number; file: string } | null>(null)
   if (open) return <Result id={open} info={list.find((x) => x.id === open)} onBack={() => setOpen(null)} onList={setList} />
   const signIn = async (who: 'a' | 'b'): Promise<void> => {
     const r = await act('web-signin', () => api.invoke('web:signin', target, who, ok))
@@ -131,13 +140,35 @@ export default function WebCheck(): React.JSX.Element {
         )}
         <div className="field">
           <label>How far</label>
-          <div className="seg" role="radiogroup" aria-label="How far">
-            <button role="radio" aria-checked={depth === 'quick'} onClick={() => setDepth('quick')}>
-              Quick look
+          <div className="wc-levels" role="radiogroup" aria-label="How far">
+            {LEVELS.map((l) => (
+              <button key={l.id} role="radio" aria-checked={depth === l.id} onClick={() => setDepth(l.id)}>
+                <strong>{l.name}</strong>
+                <em>{l.time}</em>
+                <ul>
+                  {l.does.map((x) => (
+                    <li key={x}>{x}</li>
+                  ))}
+                </ul>
+              </button>
+            ))}
+          </div>
+          <div className="hint">
+            {useAi ? `The AI adds up to ${depth === 'full' ? 'three' : 'two'} rounds of its own ideas, a few minutes each. ` : ''}Claude Code never opens the site itself in either level: it suggests addresses, Laramac checks and opens them.
+          </div>
+        </div>
+        <div className="field">
+          <label>Start from what you already browsed (optional)</label>
+          <div className="wc-import">
+            <button className="btn btn-sm" disabled={!!why || busy.has('web-import')} onClick={async () => { const r = await act('web-import', () => api.invoke('web:import', target)); if (r) setImported(r) }}>
+              <FileUp size={13} /> Import from Burp Suite
             </button>
-            <button role="radio" aria-checked={depth === 'full'} onClick={() => setDepth('full')}>
-              Thorough
-            </button>
+            <span className="hint">{imported ? `${imported.count} ${imported.count === 1 ? 'address' : 'addresses'} from ${imported.file} will be looked at too.` : 'Burp “Save items” (XML), a HAR file, or a list. Only page addresses are read, never cookies or forms.'}</span>
+            {imported && (
+              <button className="link" onClick={() => setImported(null)}>
+                Leave them out
+              </button>
+            )}
           </div>
         </div>
         <label className="check-row">
@@ -153,7 +184,7 @@ export default function WebCheck(): React.JSX.Element {
             className="btn btn-primary"
             disabled={!!why || busy.has('web-start') || list.some((x) => x.status === 'running')}
             onClick={async () => {
-              const r = await act('web-start', () => api.invoke('web:start', { target, depth, marker: marker.trim() || undefined, known, ai: useAi ? ai : null, authorized: ok }))
+              const r = await act('web-start', () => api.invoke('web:start', { target, depth, marker: marker.trim() || undefined, known, ai: useAi ? ai : null, authorized: ok, imported: !!imported }))
               if (r) {
                 setList((l) => [r, ...l.filter((x) => x.id !== r.id)])
                 setOpen(r.id)
@@ -164,27 +195,18 @@ export default function WebCheck(): React.JSX.Element {
           </button>
         </div>
       </div>
-      {list.length > 0 && (
-        <>
-          <h2 className="section-title">Past scans</h2>
-          <div className="panel">
-            {list.map((r) => (
-              <button key={r.id} className="ms-row link-row" style={{ width: '100%' }} onClick={() => setOpen(r.id)}>
-                <Radar size={16} style={{ color: 'var(--ink-3)' }} />
-                <div className="row-main">
-                  <div className="row-title">{r.target.replace(/^https?:\/\//, '').replace(/\/$/, '')}</div>
-                  <div className="row-sub">
-                    {new Date(r.createdAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })} · {['stranger', ...r.people.map((p) => `person ${p.toUpperCase()}`)].join(', ')}
-                    {r.status === 'failed' ? ' · did not finish' : r.status === 'cancelled' ? ' · stopped' : ''}
-                  </div>
-                </div>
-                {r.status === 'running' ? <span className="tag">Running</span> : <SevCounts c={r.counts} />}
-                <ChevronRight size={15} style={{ color: 'var(--ink-3)' }} />
-              </button>
-            ))}
-          </div>
-        </>
-      )}
+      <History
+        title="Past scans"
+        runs={list.map((r) => ({
+          id: r.id,
+          group: r.target.replace(/^https?:\/\//, '').replace(/\/$/, ''),
+          at: r.createdAt,
+          note: `${['Stranger', ...r.people.map((p) => `person ${p.toUpperCase()}`)].join(', ')}${r.status === 'failed' ? ', did not finish' : r.status === 'cancelled' ? ', stopped' : ''}`,
+          counts: r.status === 'running' ? undefined : r.counts,
+          running: r.status === 'running',
+          onOpen: () => setOpen(r.id)
+        }))}
+      />
     </>
   )
 }
@@ -221,9 +243,14 @@ function Result({ id, info, onBack, onList }: { id: string; info?: WebCheckInfo;
         </div>
         <span style={{ display: 'flex', gap: 8 }}>
           {running ? (
-            <button className="btn btn-sm" onClick={() => void act('web-stop', () => api.invoke('web:cancel', id))}>
-              <Square size={12} /> Stop
-            </button>
+            <>
+              <button className="btn btn-sm" onClick={() => void act('web-pause', () => api.invoke('web:pause', id, !s.paused))}>
+                {s.paused ? <Play size={12} /> : <Pause size={12} />} {s.paused ? 'Continue' : 'Pause'}
+              </button>
+              <button className="btn btn-sm" onClick={() => void act('web-stop', () => api.invoke('web:cancel', id))}>
+                <Square size={12} /> Stop
+              </button>
+            </>
           ) : (
             <>
               <button className="btn btn-sm btn-primary" disabled={busy.has('web-export')} onClick={() => void act('web-export', () => api.invoke('web:export', id, 'pdf'))}>

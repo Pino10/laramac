@@ -7,6 +7,7 @@ import '@fontsource/poppins/latin-600.css'
 import './styles.css'
 import './theme.css'
 import './design.css'
+import './extras.css'
 import App from './App'
 
 createRoot(document.getElementById('root')!).render(

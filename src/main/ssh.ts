@@ -11,6 +11,7 @@ import type { HealthOpenResult, ServerCommand, ServerHealth, ServerTag, SftpConn
 import { dirs } from './paths'
 import { HEALTH_COMMAND, parseHealth } from './serverhealth'
 import { openTerminal, shellQuote } from './integrations'
+import { createPool, needsNewConnection, type Lease } from './remote/pool'
 
 /**
  * Saved SSH servers and an SFTP file browser.
@@ -129,6 +130,7 @@ export function saveServer(input: SshServerInput, crypto: Crypto): SshServer[] {
 }
 
 export function deleteServer(id: string): SshServer[] {
+  pool.drop(`${id}|`)
   save(load().filter((s) => s.id !== id))
   return listServers()
 }
@@ -200,7 +202,7 @@ async function openClient(id: string, passphrase: string | null, crypto: Crypto)
     host: s.host,
     port: s.port,
     username: s.user,
-    readyTimeout: 20000,
+    readyTimeout: 30000,
     keepaliveInterval: 30000,
     hostVerifier: (key: Buffer) => {
       seen = fingerprintOf(key)
@@ -219,6 +221,9 @@ async function openClient(id: string, passphrase: string | null, crypto: Crypto)
   }
 
   const client = new Client()
+  client.setMaxListeners(50)
+  // Kept for the life of the connection: an error with nobody listening would stop the app.
+  client.on('error', () => undefined)
   const outcome = await new Promise<Opened | Error>((resolve) => {
     client.once('ready', () => resolve({ client }))
     client.once('error', (err) => {
@@ -234,22 +239,56 @@ async function openClient(id: string, passphrase: string | null, crypto: Crypto)
   })
   if (outcome instanceof Error) {
     client.end()
-    throw new Error(outcome.message.replace(/^All configured authentication methods failed$/, 'The server refused the sign-in.'))
+    throw new Error(
+      outcome.message
+        .replace(/^All configured authentication methods failed$/, 'The server refused the sign-in.')
+        .replace(/^Timed out while waiting for handshake$/, `${s.name} did not answer the sign-in in time. It may be busy, or holding back new connections for a while (fail2ban and similar tools do that). Wait a few minutes, then try again.`)
+    )
   }
   if (!('client' in outcome)) client.end()
   return outcome
+}
+
+const pool = createPool<Client>()
+type Shared = Lease<Client> | Extract<Opened, { status: 'unknown-host' }>
+
+/** A sign-in shared with everything else on this server. Changing the server's details starts a new one. */
+function lease(id: string, passphrase: string | null, crypto: Crypto): Promise<Shared> {
+  const s = server(id)
+  const key = `${id}|${JSON.stringify([s.host, s.port, s.user, s.auth, s.keyPath ?? '', s.hostKey ?? '', s.passwordEnc ?? ''])}`
+  return pool.lease(key, () => openClient(id, passphrase, crypto) as Promise<{ client: Client } | Extract<Opened, { status: 'unknown-host' }>>)
+}
+
+/** Does something on the shared sign-in, and once more on a new one if the server would not take it there. */
+async function onServer<T>(id: string, passphrase: string | null, crypto: Crypto, use: (l: Lease<Client>) => Promise<T>): Promise<T | Extract<Opened, { status: 'unknown-host' }>> {
+  for (let attempt = 1; ; attempt++) {
+    const l = await lease(id, passphrase, crypto)
+    if (!('client' in l)) return l
+    try {
+      return await use(l)
+    } catch (e) {
+      l.full()
+      l.release()
+      if (attempt > 1 || !needsNewConnection(e)) throw e
+    }
+  }
 }
 
 /** Runs one command on a server over an open SSH connection and collects what it prints. */
 function clientExec(client: Client): (command: string, timeoutMs?: number, input?: string) => Promise<ExecResult> {
   return (command, timeoutMs = 60_000, input) =>
     new Promise<ExecResult>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('The server took too long to answer.')), timeoutMs)
+      let channel: ClientChannel | undefined
+      const timer = setTimeout(() => {
+        channel?.close()
+        reject(new Error('The server took too long to answer.'))
+      }, timeoutMs)
       client.exec(command, (err, stream) => {
         if (err) {
           clearTimeout(timer)
           return reject(err)
         }
+        channel = stream
         let out = ''
         let errOut = ''
         stream.on('data', (d: Buffer) => {
@@ -274,40 +313,50 @@ export async function connectSftp(id: string, passphrase: string | null, crypto:
     sessions.set(sid, { fs, serverId: id })
     return { status: 'connected', session: sid, home: await fs.realpath('.') }
   }
-  const opened = await openClient(id, passphrase, crypto)
-  if (!('client' in opened)) return opened
-  const { client } = opened
-  return new Promise((resolve, reject) => {
-    client.sftp((err, sftp) => {
-      if (err) {
-        client.end()
-        return reject(err)
-      }
-      const sid = randomBytes(8).toString('hex')
-      sessions.set(sid, { fs: sftpFs(sftp, () => client.end(), clientExec(client)), serverId: id })
-      sftp.realpath('.', (e, home) => resolve({ status: 'connected', session: sid, home: e ? '/' : home }))
-    })
+  return onServer(id, passphrase, crypto, async (l) => {
+    const fs = await openSftp(l)
+    const sid = randomBytes(8).toString('hex')
+    sessions.set(sid, { fs, serverId: id })
+    const home = await fs.realpath('.').catch(() => '/')
+    return { status: 'connected' as const, session: sid, home }
   })
+}
+
+/** A file channel on the shared sign-in. Closing it leaves the sign-in for the others. */
+function openSftp(l: Lease<Client>): Promise<RemoteFs> {
+  return new Promise((resolve, reject) =>
+    l.client.sftp((err, sftp) => {
+      if (err) return reject(err)
+      const gone = (): void => l.release()
+      l.client.once('close', gone)
+      const close = (): void => {
+        l.client.removeListener('close', gone)
+        sftp.end()
+        l.release()
+      }
+      resolve(sftpFs(sftp, close, clientExec(l.client)))
+    })
+  )
 }
 
 // ------------------------------------------------------------ health
 
-const healthClients = new Map<string, Client>()
+const healthClients = new Map<string, Lease<Client>>()
 
-/** One quiet connection kept open for a Health tab, so it does not log in again every few seconds. */
+/** A Health tab holds on to the shared sign-in, so it does not log in again every few seconds. */
 export async function openHealth(id: string, passphrase: string | null, crypto: Crypto): Promise<HealthOpenResult> {
   // Servers saved by older versions have no protocol: they are SSH (SFTP) servers.
   if ((server(id).protocol ?? 'sftp') !== 'sftp') throw new Error('Health needs a server you connect to with SSH.')
-  const opened = await openClient(id, passphrase, crypto)
-  if (!('client' in opened)) return opened
+  const l = await lease(id, passphrase, crypto)
+  if (!('client' in l)) return l
   const sid = randomBytes(8).toString('hex')
-  healthClients.set(sid, opened.client)
-  opened.client.once('close', () => healthClients.delete(sid))
+  healthClients.set(sid, l)
+  l.client.once('close', () => healthClients.delete(sid))
   return { status: 'connected', session: sid }
 }
 
 export function sampleHealth(sid: string): Promise<ServerHealth> {
-  const client = healthClients.get(sid)
+  const client = healthClients.get(sid)?.client
   if (!client) return Promise.reject(new Error('The connection was closed. Open the server again.'))
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('The server took too long to answer.')), 15000)
@@ -331,22 +380,19 @@ export function sampleHealth(sid: string): Promise<ServerHealth> {
 }
 
 export function closeHealth(sid: string): void {
-  const c = healthClients.get(sid)
+  const l = healthClients.get(sid)
   healthClients.delete(sid)
-  c?.end()
+  l?.release()
 }
 
 /** Runs one fixed read only script on a server and closes the connection again. */
 export async function runScript(id: string, passphrase: string | null, crypto: Crypto, script: string, timeoutMs = 45_000, input?: string): Promise<{ status: 'ok'; out: string } | { status: 'unknown-host'; fingerprint: string }> {
   if ((server(id).protocol ?? 'sftp') !== 'sftp') throw new Error('This needs a server you connect to with SSH.')
-  const opened = await openClient(id, passphrase, crypto)
-  if (!('client' in opened)) return opened
-  try {
-    const r = await clientExec(opened.client)(script, timeoutMs, input)
-    return { status: 'ok', out: r.out + (r.err ? `\n#stderr\n${r.err}` : '') }
-  } finally {
-    opened.client.end()
-  }
+  return onServer(id, passphrase, crypto, async (l) => {
+    const r = await clientExec(l.client)(script, timeoutMs, input)
+    l.release()
+    return { status: 'ok' as const, out: r.out + (r.err ? `\n#stderr\n${r.err}` : '') }
+  })
 }
 
 // ------------------------------------------------------------ tunnels
@@ -417,7 +463,7 @@ export function closeTunnel(tid: string): void {
 // ------------------------------------------------------------ terminal
 
 interface Shell {
-  client: Client
+  release: () => void
   stream: ClientChannel
 }
 const shells = new Map<string, Shell>()
@@ -432,34 +478,31 @@ export async function openShell(
   onExit: (sid: string) => void
 ): Promise<SshShellResult> {
   if (server(id).readOnly) throw new Error(`${server(id).name} is set to read only, so it has no terminal. Turn that off in the server's settings to open one.`)
-  const opened = await openClient(id, passphrase, crypto)
-  if (!('client' in opened)) return opened
-  const { client } = opened
   const cols = clampSize(size.cols, 20, 500, 80)
   const rows = clampSize(size.rows, 5, 200, 24)
-  return new Promise((resolve, reject) => {
-    client.shell({ term: 'xterm-256color', cols, rows }, (err, stream) => {
-      if (err) {
-        client.end()
-        return reject(new Error(`The server would not open a shell: ${err.message}`))
-      }
-      const sid = randomBytes(8).toString('hex')
-      shells.set(sid, { client, stream })
-      const decoder = new StringDecoder('utf8')
-      const errDecoder = new StringDecoder('utf8')
-      stream.on('data', (d: Buffer) => onData(sid, decoder.write(d)))
-      stream.stderr.on('data', (d: Buffer) => onData(sid, errDecoder.write(d)))
-      const finish = (): void => {
-        if (!shells.has(sid)) return
-        shells.delete(sid)
-        client.end()
-        onExit(sid)
-      }
-      stream.on('close', finish)
-      client.on('close', finish)
-      resolve({ status: 'connected', session: sid })
+  return onServer(id, passphrase, crypto, (l) =>
+    new Promise<SshShellResult>((resolve, reject) => {
+      l.client.shell({ term: 'xterm-256color', cols, rows }, (err, stream) => {
+        if (err) return reject(new Error(`The server would not open a shell: ${err.message}`))
+        const sid = randomBytes(8).toString('hex')
+        const decoder = new StringDecoder('utf8')
+        const errDecoder = new StringDecoder('utf8')
+        stream.on('data', (d: Buffer) => onData(sid, decoder.write(d)))
+        stream.stderr.on('data', (d: Buffer) => onData(sid, errDecoder.write(d)))
+        const finish = (): void => {
+          if (!shells.has(sid)) return
+          shells.delete(sid)
+          l.client.removeListener('close', finish)
+          l.release()
+          onExit(sid)
+        }
+        shells.set(sid, { release: finish, stream })
+        stream.on('close', finish)
+        l.client.once('close', finish)
+        resolve({ status: 'connected', session: sid })
+      })
     })
-  })
+  )
 }
 
 function clampSize(n: unknown, min: number, max: number, fallback: number): number {
@@ -477,9 +520,9 @@ export function resizeShell(sid: string, cols: number, rows: number): void {
 export function closeShell(sid: string): void {
   const sh = shells.get(sid)
   if (!sh) return
-  shells.delete(sid)
   sh.stream.end()
-  sh.client.end()
+  sh.stream.close()
+  sh.release()
 }
 
 export async function listDir(sid: string, path: string): Promise<SftpListing> {
@@ -539,18 +582,9 @@ export const sessionFs = (sid: string): RemoteFs => session(sid).fs
 export async function openFs(id: string, passphrase: string | null, crypto: Crypto): Promise<RemoteFs> {
   const s = server(id)
   if (s.protocol === 'ftp' || s.protocol === 'ftps') return connectFtp(id, crypto)
-  const opened = await openClient(id, passphrase, crypto)
-  if (!('client' in opened)) throw new Error(`Open ${s.name} under Servers once to confirm its identity, then deploy again.`)
-  const { client } = opened
-  return new Promise((resolve, reject) =>
-    client.sftp((err, sftp) => {
-      if (err) {
-        client.end()
-        return reject(err)
-      }
-      resolve(sftpFs(sftp, () => client.end(), clientExec(client)))
-    })
-  )
+  const made = await onServer(id, passphrase, crypto, openSftp)
+  if ('status' in made) throw new Error(`Open ${s.name} under Servers once to confirm its identity, then deploy again.`)
+  return made
 }
 
 async function connectFtp(id: string, crypto: Crypto): Promise<RemoteFs> {
@@ -583,4 +617,5 @@ export function disconnectAll(): void {
   for (const sid of [...healthClients.keys()]) closeHealth(sid)
   for (const sid of [...sessions.keys()]) disconnect(sid)
   for (const sid of [...shells.keys()]) closeShell(sid)
+  pool.closeAll()
 }

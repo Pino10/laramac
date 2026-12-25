@@ -1,3 +1,22 @@
+## New in 1.15.0
+
+**Servers**
+- Files, Health and the scans now share one sign-in per server, so a server no longer times out "waiting for handshake" when several tabs are open.
+- Every tab says what it is for, and Check-up and Security show what they look at on Linux and on Windows.
+
+**Web scan**
+- Quick look and Thorough say what they check, their limits and how long they take.
+- Import from Burp Suite (saved items), a HAR file or a list: the scan looks at the pages you already browsed.
+- Pause a running scan and continue it. Laramac has to stay open meanwhile.
+
+**Domain check**
+- Says when a server still accepts old encryption (TLS 1.0 or 1.1).
+
+**Looks**
+- The collapsed sidebar is tidy again.
+- Past checks, scans and reviews are grouped into clear cards.
+- Notifications and menus are solid and easy to read.
+
 ## New in 1.14.1
 
 - Fixed: MySQL (and other services) could keep running unseen after being stopped and started quickly. Laramac then said "stopped" and the next start failed with "stopped unexpectedly".
