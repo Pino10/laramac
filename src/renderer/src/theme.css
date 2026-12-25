@@ -7542,3 +7542,22 @@ html[data-glass='hound'] .update-mark, html[data-glass='hound'] .icon-btn[aria-p
 .more-list svg { width: 15px; height: 15px; margin-top: 2px; color: var(--ink-3); }
 .more-list strong { display: block; font-size: 13px; font-weight: 550; }
 .more-list small { display: block; margin-top: 1px; font-size: 12px; line-height: 1.4; color: var(--ink-3); }
+
+/* The machines on a network */
+.net-mine { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.net-mine .chip { display: inline-flex; gap: 6px; align-items: baseline; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--ink-2); font: inherit; font-size: 12.5px; cursor: pointer; }
+.net-mine .chip[aria-pressed='true'] { border-color: var(--accent); color: var(--ink); background: var(--sel); }
+.net-mine small { color: var(--ink-3); }
+.net-next { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 13.5px; line-height: 1.5; }
+.net-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px; }
+.net-box { display: grid; gap: 9px; align-content: start; padding: 13px 14px; border-radius: 14px; border: 1px solid var(--line); background: color-mix(in srgb, var(--ink) 3%, transparent); }
+.net-box[data-on='true'] { border-color: var(--accent); }
+.net-box[data-sev='critical'], .net-box[data-sev='high'] { box-shadow: inset 3px 0 0 var(--bad); }
+.net-top { display: flex; align-items: flex-start; gap: 8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.net-top > span:first-child { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.net-top strong { font-size: 13.5px; font-weight: 550; line-height: 1.35; }
+.net-top small { font-size: 11.5px; color: var(--ink-3); overflow-wrap: anywhere; }
+.net-ports { display: flex; flex-wrap: wrap; gap: 5px; }
+.net-ports span { padding: 2px 8px; border-radius: 7px; font-size: 11.5px; color: var(--ink-2); background: var(--sel); }
+.net-ports b { font-weight: 600; color: var(--ink); }
+.net-acts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }

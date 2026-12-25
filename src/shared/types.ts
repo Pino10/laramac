@@ -1272,6 +1272,66 @@ export interface ServerScan extends ServerScanInfo {
   good: string[]
   limits: string[]
 }
+/** One open port of a machine on the network, and what was learned about it. */
+export interface NetPort {
+  port: number
+  service: string
+  product?: string
+  version?: string
+  php?: string
+  /** What the greeting adds, such as the Linux it runs on. */
+  note?: string
+  app?: string
+  web?: string
+  title?: string
+  status?: number
+  certificate?: string
+}
+export interface NetHost {
+  ip: string
+  name?: string
+  mac?: string
+  guess: string
+  /** What the AI makes of it. */
+  ai?: string
+  ports: NetPort[]
+  /** Was not there last time. */
+  fresh?: boolean
+}
+export interface NetFinding {
+  id: string
+  host: string
+  port?: number
+  severity: ReconSeverity
+  /** Confirmed: the machine showed it. Possible: it rests on a version number. */
+  status: 'confirmed' | 'possible'
+  title: string
+  what: string
+  seen: string
+  fix: string
+  fresh?: boolean
+}
+export interface NetScanInfo {
+  id: string
+  target: string
+  createdAt: string
+  finishedAt?: string
+  status: 'running' | 'done' | 'failed' | 'cancelled'
+  error?: string
+  steps: ReconStep[]
+  counts: Record<ReconSeverity, number>
+  machines: number
+  ai?: string
+  previous?: string
+}
+export interface NetScan extends NetScanInfo {
+  hosts: NetHost[]
+  findings: NetFinding[]
+  overall?: string
+  next?: string[]
+  gone: string[]
+  limits: string[]
+}
 export interface CompareResult {
   same: number
   different: string[]
@@ -1902,6 +1962,13 @@ export interface Channels {
   'ssh:config-import': { args: []; result: SshConfigHost[] }
   'ssh:audit': { args: [string]; result: ServerAuditEntry[] }
   'ssh:checkup': { args: [string, string | null]; result: { status: 'ok'; os: string; items: CheckupItem[] } | { status: 'unknown-host'; fingerprint: string } }
+  'net:mine': { args: []; result: { range: string; name: string; me: string }[] }
+  'net:start': { args: [{ target: string; owned: boolean; every: boolean; ai: AiChoice | null }]; result: NetScanInfo }
+  'net:cancel': { args: []; result: void }
+  'net:list': { args: []; result: NetScanInfo[] }
+  'net:get': { args: [string]; result: NetScan }
+  'net:delete': { args: [string]; result: NetScanInfo[] }
+  'net:export': { args: [string, 'pdf' | 'docx']; result: string | null }
   'server:scan': { args: [string, string | null, AiChoice | null]; result: { status: 'started'; info: ServerScanInfo } | { status: 'unknown-host'; fingerprint: string } }
   'server:scans': { args: [string]; result: ServerScanInfo[] }
   'server:scan-get': { args: [string, string]; result: ServerScan }
@@ -2009,6 +2076,7 @@ export interface Events {
   'recon:changed': ReconInfo
   'web:changed': WebCheckInfo
   'server:scan-changed': ServerScanInfo
+  'net:changed': NetScanInfo
   'web:line': { id: string; text: string }
   'recon:line': { id: string; text: string }
 }

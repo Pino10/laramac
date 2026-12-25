@@ -55,6 +55,7 @@ import { packageRisk } from './pkgrisk'
 import { runLanes } from './lanes'
 import * as lab from './apilab'
 import { CHECKUP_COMMAND, parseCheckup } from './remote/checkup'
+import * as netscan from './netscan'
 import * as serverscans from './serverscans'
 import * as dbcheck from './dbcheck'
 import { lookUpNpm } from './remote/vulns'
@@ -2656,6 +2657,38 @@ function registerIpc(): void {
       activity.push(x.status === 'done' ? 'success' : 'error', x.status === 'done' ? `${srv.name} is scanned` : `The scan of ${srv.name} did not finish`, x.error ?? `${x.findings.filter((f) => f.source !== 'system packages').length} to look at, ${x.findings.filter((f) => f.source === 'system packages').length} programs to update, ${n} of them serious${x.fixed ? `, ${x.fixed} fixed since last time` : ''}. Open Remote servers, ${srv.name}, Security.`)
     })
     return { status: 'started' as const, info }
+  })
+  handle('net:mine', () => netscan.myNetworks())
+  handle('net:list', () => netscan.listNetScans())
+  handle('net:get', (id) => netscan.getNetScan(String(id)))
+  handle('net:cancel', () => netscan.cancelNetScan())
+  handle('net:delete', (id) => {
+    netscan.deleteNetScan(String(id))
+    return netscan.listNetScans()
+  })
+  handle('net:start', async (o) => {
+    if (!o || typeof o.target !== 'string') throw new ValidationError('Choose what to scan.')
+    if (o.owned !== true) throw new ValidationError('Confirm that this network is yours, or that you may test it.')
+    const ips = await netscan.targetsOf(o.target, true).catch((e: Error) => {
+      throw new ValidationError(e.message)
+    })
+    if (o.every === true && ips.length > 32) throw new ValidationError('Every port on that many machines takes most of a day. Choose at most 32 addresses, or the usual ports.')
+    const choice = o.ai ? pickThinker(o.ai) : null
+    const { info, done } = netscan.startNetScan({ input: o.target, ips, every: o.every === true }, { ask: choice ? (p) => think(p, choice, cleanModelChoice(getSettings().claudeModels), undefined, 10) : null, aiName: choice ? thinkerName(choice) : undefined, emit: (i) => send('net:changed', i) })
+    void done.then((x) => {
+      if (x.status !== 'cancelled') activity.push(x.status === 'done' ? 'success' : 'error', x.status === 'done' ? 'The network scan is done' : 'The network scan did not finish', x.error ?? `${x.hosts.length} machines, ${x.counts.critical + x.counts.high} serious findings. Open Remote servers, Network.`)
+    })
+    return info
+  })
+  handle('net:export', async (id, kind) => {
+    const html = netscan.netReportFile(String(id))
+    const ext = kind === 'docx' ? 'docx' : 'pdf'
+    const to = await dialog.showSaveDialog(mainWindow!, { title: 'Save the report', defaultPath: join(app.getPath('downloads'), `Network security scan.${ext}`) })
+    if (to.canceled || !to.filePath) return null
+    if (ext === 'docx') await omega.htmlToDocx(html, to.filePath)
+    else await htmlToPdf(html, to.filePath)
+    shell.showItemInFolder(to.filePath)
+    return to.filePath
   })
   handle('server:scans', (id) => serverscans.listScans(scanServer(id).id))
   handle('server:scan-get', (id, scanId) => serverscans.getScan(scanServer(id).id, String(scanId)))

@@ -12,6 +12,7 @@ import { createHash } from 'crypto'
 import { lookup } from 'dns/promises'
 import { request as httpRequest } from 'http'
 import { request as httpsRequest } from 'https'
+import { isIP } from 'net'
 import type { ReconFindingInfo, ReconSeverity, WebPageRow } from '../shared/types'
 import { corsReflection, errorLeak, proofOf, TEST_ORIGIN } from './seckit/confirm'
 import { EXPOSURE_PATHS, exposureReal, MORE_EXPOSURE_PATHS, pageInfo, type PageInfo } from './seckit/recon'
@@ -149,6 +150,8 @@ const holds = (r: Answer, marks: string[]): boolean => marks.some((m) => r.body.
 
 // ---------------------------------------------------------------- The client
 
+/** Machines on a private network make their own certificates. That is not what is being tested. */
+const AT_HOME = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)[\d.]+$/
 export class Stopped extends Error {}
 
 /** The one way this check talks to a site: GET, same origin, a pause between requests, a limit, and a stop when the server struggles. */
@@ -188,7 +191,7 @@ export class WebClient {
     const r = await new Promise<Answer>((ok, no) => {
       const https = u.protocol === 'https:'
       const req = (https ? httpsRequest : httpRequest)(
-        { method: 'GET', host: this.target.local ? '127.0.0.1' : u.hostname.replace(/^\[|\]$/g, ''), port: this.target.local?.port ?? (u.port || (https ? 443 : 80)), path: `${u.pathname}${u.search}`, headers: { ...send, Host: u.host }, timeout: 15_000, ...(https ? { servername: u.hostname, rejectUnauthorized: !this.target.local } : {}) },
+        { method: 'GET', host: this.target.local ? '127.0.0.1' : u.hostname.replace(/^\[|\]$/g, ''), port: this.target.local?.port ?? (u.port || (https ? 443 : 80)), path: `${u.pathname}${u.search}`, headers: { ...send, Host: u.host }, timeout: 15_000, ...(https ? { ...(isIP(u.hostname) ? {} : { servername: u.hostname }), rejectUnauthorized: !this.target.local && !AT_HOME.test(u.hostname) } : {}) },
         (res) => {
           const parts: Buffer[] = []
           let n = 0

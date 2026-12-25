@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Activity, Bot, Cable, ClipboardList, GitCompareArrows, Stethoscope, ExternalLink, FileText, Folder, KeyRound, Lock, Pencil, Plus, ShieldAlert, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react'
+import { Activity, Bot, Cable, ClipboardList, GitCompareArrows, Stethoscope, ExternalLink, FileText, Folder, KeyRound, Lock, Network, Pencil, Server, Plus, ShieldAlert, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react'
 import type { SshServer, SshServerInput } from '@shared/types'
 import { useApp } from '../store'
 import { PageHead } from '../ui'
@@ -9,6 +9,7 @@ import FileBrowser from '../components/remote/FileBrowser'
 import TerminalTabs from '../components/remote/Terminal'
 import { Checkup, Compare, Tunnels } from '../components/remote/ServerCare'
 import MoreMenu from '../components/MoreMenu'
+import NetworkScan from '../components/remote/NetworkScan'
 import SecurityScan from '../components/remote/SecurityScan'
 import { AuditDialog, ClaudeDialog, ImportConfigDialog } from '../components/remote/ServerTools'
 
@@ -59,6 +60,7 @@ export default function Servers(): React.JSX.Element {
   } | null>(null)
   const [ask, askDialog] = useAsk()
   const [importing, setImporting] = useState(false)
+  const [view, setView] = useState<'servers' | 'network'>('servers')
   const { settings } = useApp()
   const lockAfter = settings?.remoteLockMinutes ?? 0
   const [locked, setLocked] = useState(() => lockAfter > 0 && leftAt > 0 && Date.now() - leftAt > lockAfter * 60_000)
@@ -181,7 +183,15 @@ export default function Servers(): React.JSX.Element {
   return (
     <>
       {lockView}
-      <PageHead title="Remote servers" desc="Your remote machines in one place: open a terminal over SSH, or browse and move files over SFTP.">
+      <PageHead title="Remote servers" desc={view === 'network' ? 'Every machine on the network you are on: what it is, what it runs, and what is wrong with it.' : 'Your remote machines in one place: terminal, files, health, and a security scan of each.'}>
+        <div className="seg-tabs" role="tablist" aria-label="Remote">
+          <button role="tab" aria-selected={view === 'servers'} onClick={() => setView('servers')}>
+            <Server size={14} /> Servers
+          </button>
+          <button role="tab" aria-selected={view === 'network'} onClick={() => setView('network')}>
+            <Network size={14} /> Network scan
+          </button>
+        </div>
         <button className="btn" title="Add servers you already use with ssh in Terminal" onClick={() => setImporting(true)}>
           From SSH settings
         </button>
@@ -201,7 +211,9 @@ export default function Servers(): React.JSX.Element {
         </button>
       </PageHead>
 
-      {servers.length === 0 ? (
+      {view === 'network' ? (
+        <NetworkScan onAdd={(s) => { setView('servers'); setEditing(s) }} />
+      ) : servers.length === 0 ? (
         <div className="panel empty" style={{ padding: '56px 24px' }}>
           <strong style={{ fontSize: 15 }}>No servers yet</strong>
           <p className="dim" style={{ margin: '4px auto 18px', maxWidth: '50ch' }}>

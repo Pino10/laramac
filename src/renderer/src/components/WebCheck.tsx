@@ -14,9 +14,12 @@ const clock = (ms: number): string => `${Math.floor(ms / 60000)}:${String(Math.f
 export default function WebCheck(): React.JSX.Element {
   const { sites, act, busy, services, settings } = useApp()
   const api = window.laramac
-  const [mode, setMode] = useState<'site' | 'url'>('site')
+  // Arriving from a machine of the network scan.
+  const [from] = useState(() => sessionStorage.getItem('laramac.webTarget'))
+  useEffect(() => sessionStorage.removeItem('laramac.webTarget'), [])
+  const [mode, setMode] = useState<'site' | 'url'>(from ? 'url' : 'site')
   const [site, setSite] = useState(sites[0]?.name ?? '')
-  const [url, setUrl] = useState('')
+  const [url, setUrl] = useState(from ?? '')
   const [depth, setDepth] = useState<'quick' | 'full'>('full')
   const [marker, setMarker] = useState('')
   const [known, setKnown] = useState(true)

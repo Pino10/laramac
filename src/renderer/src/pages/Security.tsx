@@ -55,7 +55,7 @@ const REVIEWER_ABOUT: Record<string, string> = {
 export default function Security(): React.JSX.Element {
   const { sites, settings, act, busy, llms, setPage, notify, reviewSite, setReviewSite, updateSettings } = useApp()
   const api = window.laramac
-  const [tab, setTab] = useState<'review' | 'scan' | 'domain' | 'deps'>('review')
+  const [tab, setTab] = useState<'review' | 'scan' | 'domain' | 'deps'>(() => (sessionStorage.getItem('laramac.webTarget') ? 'scan' : 'review'))
   const [kind, setKind] = useState<SourceKind>('site')
   const [site, setSite] = useState('')
   const [repos, setRepos] = useState<GitHubRepo[] | null>(null)

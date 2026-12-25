@@ -187,3 +187,21 @@ export async function lookUpNpm(list: { name: string; version: string }[], get: 
   }
   return out
 }
+
+/** Programs a network scan can recognise by name, as the US list of problems (NVD) knows them. */
+const CPE: Record<string, string> = { nginx: 'f5:nginx', apache: 'apache:http_server', 'apache tomcat': 'apache:tomcat', 'microsoft-iis': 'microsoft:internet_information_services', lighttpd: 'lighttpd:lighttpd', php: 'php:php', openssh: 'openbsd:openssh', redis: 'redis:redis', memcached: 'memcached:memcached', mysql: 'oracle:mysql', mariadb: 'mariadb:mariadb', docker: 'docker:docker', elasticsearch: 'elastic:elasticsearch', exim: 'exim:exim', proftpd: 'proftpd:proftpd', vsftpd: 'vsftpd_project:vsftpd', jetty: 'eclipse:jetty', 'filezilla server': 'filezilla-project:filezilla_server', goahead: 'embedthis:goahead' }
+let lastNvd = 0
+/** What is published about one version of a program. NVD allows five questions in half a minute. */
+export async function lookUpProduct(product: string, version: string, get: Post = post, wait = 6500): Promise<{ ids: string[]; total: number; worst: ReconSeverity; exploited: boolean } | null> {
+  const cpe = CPE[product.toLowerCase()]
+  const v = /^(\d+(?:\.\d+)+)(p\d+)?/.exec(version)
+  if (!cpe || !v) return null
+  const left = lastNvd + wait - Date.now()
+  if (left > 0) await new Promise((r) => setTimeout(r, left))
+  lastNvd = Date.now()
+  const name = `cpe:2.3:a:${cpe}:${v[1]}:${v[2] ?? '*'}:*:*:*:*:*:*`
+  const j = (await get(`https://services.nvd.nist.gov/rest/json/cves/2.0?cpeName=${encodeURIComponent(name)}&isVulnerable&noRejected&resultsPerPage=300`)) as { totalResults?: number; vulnerabilities?: { cve: { id: string; cisaExploitAdd?: string; metrics?: Record<string, { cvssData?: { baseScore?: number } }[]> } }[] }
+  const list = (j.vulnerabilities ?? []).map(({ cve }) => ({ id: cve.id, hot: !!cve.cisaExploitAdd, score: Math.max(0, ...Object.entries(cve.metrics ?? {}).filter(([k]) => /V3|V4/.test(k)).flatMap(([, m]) => m.map((x) => x.cvssData?.baseScore ?? 0))) })).sort((a, b) => Number(b.hot) - Number(a.hot) || b.score - a.score)
+  if (!list.length) return null
+  return { ids: list.slice(0, 20).map((x) => x.id), total: j.totalResults ?? list.length, worst: severityOfScore(Math.max(...list.map((x) => x.score)) || null), exploited: list.some((x) => x.hot) }
+}
