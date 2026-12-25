@@ -306,6 +306,11 @@ describe('server check-up and compare', () => {
     const sums = parseSums(execFileSync('bash', ['-c', compareCommand(there)]).toString())
     expect(compareSums(localSums(here), sums)).toEqual({ same: 2, different: ['b.php'], onlyHere: ['only.php'], onlyThere: ['extra.php'], settings: ['.env'] })
     expect(() => parseSums('partial')).toThrow()
+    // macOS and BSD have no head -z, and a missing folder must never look like an empty one.
+    expect(compareCommand(there)).not.toMatch(/head -z|xargs -0 -r/)
+    expect(() => parseSums(execFileSync('bash', ['-c', compareCommand(join(there, 'nope'))]).toString())).toThrow(/not on the server/)
+    expect(() => parseSums(execFileSync('/bin/bash', ['-c', compareCommand(there)], { env: { PATH: '/none' } }).toString())).toThrow(/no tool/)
+    expect(parseSums(execFileSync('sh', ['-c', compareCommand(tmp())]).toString()).size).toBe(0)
     expect(() => compareCommand('relative; rm -rf /')).toThrow()
   })
 })
