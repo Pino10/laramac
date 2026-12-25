@@ -310,3 +310,22 @@ html[data-tone='light'] .hist-counts span[data-n='true'] {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- Versions of a service that are on this Mac ---------- */
+.svc-vers {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+.svc-ver {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 90px 70px 210px;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+.svc-ver-acts {
+  display: flex;
+  gap: 6px;
+}

@@ -22,6 +22,7 @@ import { esc, page, sevCell } from './omegareport'
 import { dirs } from './paths'
 import { titleOf } from './seckit/recon'
 import { lookUp, lookUpProduct } from './remote/vulns'
+import { ask, isEnvFile, isGitHead, rdpAsk, rdpWithoutSignIn, saysSmb1, signingOptional, smb1Ask, smb2Ask } from './netdeep'
 
 const RANK: ReconSeverity[] = ['critical', 'high', 'medium', 'low', 'info']
 const fid = (...p: (string | number)[]): string => createHash('sha1').update(p.join('|')).digest('hex').slice(0, 12)
@@ -271,6 +272,11 @@ export async function identify(ip: string, port: number, add: (f: Omit<NetFindin
 
   // Everything else that may be a website.
   if (text && !/HTTP|400 Bad/i.test(text) && ![80, 443].includes(port)) return Object.assign(p, { note: text.slice(0, 100) })
+  if (port === 445) {
+    if (saysSmb1(await ask(ip, port, smb1Ask()))) open('high', 'It still shares files the old way (SMB1)', 'WannaCry and other worms spread through it. Nothing modern needs it.', 'It accepted an SMB1 greeting', 'Turn SMB1 off on this machine.')
+    if (signingOptional(await ask(ip, port, smb2Ask()))) open('low', 'Its file sharing does not insist on signed messages', 'Somebody on the same network could pose in the middle and relay a sign-in.', 'It answered that signing is not required', 'Require SMB signing (on Windows: Set-SmbServerConfiguration -RequireSecuritySignature $true).')
+  }
+  if (port === 3389 && rdpWithoutSignIn(await ask(ip, port, rdpAsk()))) open('medium', 'Remote Desktop shows its sign-in screen to anybody', 'Without Network Level Authentication, attacks on Remote Desktop reach it before any password.', 'It agreed to a connection without a sign-in first', 'Turn on “Require Network Level Authentication” in its Remote Desktop settings.')
   if ([3389, 445, 135, 139, 53, 62078, 1433, 1521, 2049, 111, 88, 389, 902, 554, 5060, 7000, 1723].includes(port)) {
     if (port === 3389) open('low', 'Remote Desktop is open to this network', 'Fine inside an office with updates and good passwords. It must never be open to the internet.', 'Port 3389 accepts connections', 'Allow only the people who need it, and ask for a second step at sign-in.')
     if (port === 1433 || port === 1521) open('medium', `Its ${p.service} database can be reached from the network`, 'A password is the only thing between this network and the data.', `Port ${port} accepts connections`, 'Allow only the servers that need it.')
@@ -290,6 +296,13 @@ export async function identify(ip: string, port: number, add: (f: Omit<NetFindin
   if (sv) Object.assign(p, { product: sv[1], version: sv[2] })
   const php = /PHP\/([\d.]+)/.exec(`${w.powered} ${w.server}`)?.[1]
   if (php) p.php = php
+
+  if (w.status < 500) {
+    const env = await web(ip, port, tls, '/.env')
+    if (env && isEnvFile(env.status, env.body)) open('critical', `The settings file .env can be downloaded from ${p.web}`, 'It usually holds database passwords and keys.', 'The file came back with its settings lines. Laramac kept none of them.', 'Keep it out of the web folder, block files that start with a dot, and change every password in it.')
+    const git = await web(ip, port, tls, '/.git/HEAD')
+    if (git && isGitHead(git.status, git.body)) open('high', `The source code can be downloaded from ${p.web}`, 'The .git folder is public, with the whole history.', '/.git/HEAD answered as a Git folder does', 'Block the .git folder, or deploy without it.')
+  }
 
   // Things that must never answer a stranger.
   if (port === 2375 || port === 2376) {

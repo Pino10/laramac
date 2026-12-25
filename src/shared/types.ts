@@ -892,6 +892,8 @@ export interface SnapshotInfo {
 export interface PackageInfo {
   id: string
   group: 'php' | 'database' | 'language' | 'tool' | 'brew' | 'cache'
+  /** The service that runs from it. */
+  service?: ServiceId
   name: string
   detail: string
   bytes: number
@@ -1241,7 +1243,7 @@ export interface ServiceDetail {
 export interface ServerFinding {
   id: string
   /** Which part of the scan found it. */
-  source: 'settings' | 'system packages' | 'app packages' | 'reached from outside' | 'AI'
+  source: 'settings' | 'accounts and files' | 'system packages' | 'app packages' | 'reached from outside' | 'AI'
   severity: ReconSeverity
   /** Confirmed: a fact read on the server shows it. Possible: the facts point to it. */
   status: 'confirmed' | 'possible'

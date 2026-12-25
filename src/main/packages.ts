@@ -144,7 +144,7 @@ function entries(): Entry[] {
 export async function listPackages(): Promise<PackageInfo[]> {
   const all = entries()
   const sz = await sizes(all.map((e) => e.path))
-  return all.map(({ id, group, name, detail, path }) => ({ id, group, name, detail, bytes: sz.get(path) ?? 0 }))
+  return all.map(({ id, group, name, detail, path, stops }) => ({ id, group, name, detail, bytes: sz.get(path) ?? 0, ...(stops ? { service: stops } : {}) }))
 }
 
 export interface RemoveDeps {

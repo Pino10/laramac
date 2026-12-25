@@ -1,12 +1,65 @@
 import { useEffect, useState } from 'react'
 import { ChevronDown, FileText, RotateCw } from 'lucide-react'
-import type { ServiceDetail, ServiceInfo } from '@shared/types'
+import type { PackageInfo, ServiceDetail, ServiceInfo } from '@shared/types'
+import { useAsk } from './Ask'
 import { useApp } from '../store'
 import { CopyField, formatBytes, ServiceIcon, Switch, statusText } from '../ui'
 
 const lasted = (since: number): string => {
   const m = Math.floor((Date.now() - since) / 60000)
   return m < 1 ? 'under a minute' : m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.floor(m / 1440)} d ${Math.floor((m % 1440) / 60)} h`
+}
+
+/** Which versions of it are on this Mac, which one runs, and what each takes on disk. */
+function Versions({ service: s }: { service: ServiceInfo }): React.JSX.Element {
+  const { act, busy, setServices } = useApp()
+  const api = window.laramac
+  const [all, setAll] = useState<PackageInfo[] | null>(null)
+  const [ask, askDialog] = useAsk()
+  useEffect(() => {
+    void api.invoke('packages:list').then(setAll).catch(() => setAll([]))
+  }, [api, s.version])
+  const mine = (all ?? []).filter((p) => (s.id === 'php' ? p.group === 'php' : p.service === s.id)).sort((a, b) => b.detail.localeCompare(a.detail, undefined, { numeric: true }))
+  const several = s.id === 'php' || s.id === 'mysql' || s.id === 'postgres'
+  const change = async (key: string, fn: () => Promise<PackageInfo[]>): Promise<void> => {
+    const next = await act(key, fn)
+    if (!next) return
+    setAll(next)
+    setServices(await api.invoke('services:list'))
+  }
+  const use = async (p: PackageInfo): Promise<void> => {
+    const ok = await ask({ title: `Use ${p.name} ${s.id === 'php' ? '' : p.detail}?`.replace(' ?', '?'), label: s.id === 'php' ? 'New sites and the terminal will use it. Sites that choose their own version keep it.' : 'Nothing is deleted. A different major version keeps its own databases, and they come back when you switch back. If it is running, it restarts for a moment.', yesNo: true, confirm: 'Switch', cancel: 'Keep as it is' })
+    if (ok) await change(`use-${p.id}`, () => api.invoke('packages:use', p.id))
+  }
+  const remove = async (p: PackageInfo): Promise<void> => {
+    const ok = await ask({ title: `Remove ${p.name} ${p.detail}?`, label: `This frees ${formatBytes(p.bytes)}. Your databases are kept, and you can install it again.`, yesNo: true, confirm: 'Remove', danger: true })
+    if (ok) await change(`pkg-${p.id}`, () => api.invoke('packages:remove', p.id))
+  }
+  return (
+    <div className="svc-vers">
+      <strong>On this Mac</strong>
+      {!all && <span className="hint">Looking…</span>}
+      {all && !mine.length && <span className="hint">{s.version ? `Version ${s.version}.` : 'One copy, looked after by Laramac.'}</span>}
+      {mine.map((p) => (
+        <div key={p.id} className="svc-ver">
+          <span>{p.detail}</span>
+          <span className="num">{formatBytes(p.bytes)}</span>
+          {several && (p.active ? <span className="tag">In use</span> : <span />)}
+          {several && !p.active && (
+            <span className="svc-ver-acts">
+              <button className="btn btn-sm" disabled={busy.has(`use-${p.id}`)} onClick={() => void use(p)}>
+                Use this one
+              </button>
+              <button className="btn btn-sm" disabled={busy.has(`pkg-${p.id}`)} onClick={() => void remove(p)}>
+                Remove
+              </button>
+            </span>
+          )}
+        </div>
+      ))}
+      {askDialog}
+    </div>
+  )
 }
 
 /** One service close up: what it uses, how long it runs, and what it last wrote in its log. */
@@ -41,6 +94,7 @@ function Detail({ service: s }: { service: ServiceInfo }): React.JSX.Element {
           <FileText size={13} /> Show the log file
         </button>
       </div>
+      <Versions service={s} />
       {d?.log ? <pre tabIndex={0} aria-label={`The end of the ${s.name} log`}>{d.log}</pre> : <span className="hint">Its log is empty.</span>}
     </div>
   )
@@ -59,7 +113,7 @@ export default function ServiceRow({
   const installing = busy.has(`install-${s.id}`)
   const [open, setOpen] = useState(false)
   const more = s.status !== 'not-installed' && (
-    <button className="icon-btn svc-more" aria-expanded={open} aria-label={`Details of ${s.name}`} data-tip="Memory, uptime and log" onClick={() => setOpen(!open)}>
+    <button className="icon-btn svc-more" aria-expanded={open} aria-label={`Details of ${s.name}`} data-tip="Versions, memory and log" onClick={() => setOpen(!open)}>
       <ChevronDown />
     </button>
   )
@@ -93,7 +147,13 @@ export default function ServiceRow({
         <ServiceIcon id={s.id} status={s.status} />
         <div className="row-main">
           <div className="row-title">
-            {s.name}
+            {more ? (
+              <button className="link-title" title="Versions, memory and log" onClick={() => setOpen(!open)}>
+                {s.name}
+              </button>
+            ) : (
+              s.name
+            )}
             {s.version && <span className="tag">{s.version}</span>}
           </div>
           <div className="row-sub">{statusText[s.status]}</div>
@@ -111,7 +171,13 @@ export default function ServiceRow({
       <ServiceIcon id={s.id} status={s.status} />
       <div className="row-main">
         <div className="row-title">
-          {s.name}
+          {more ? (
+            <button className="link-title" title="Versions, memory and log" onClick={() => setOpen(!open)}>
+              {s.name}
+            </button>
+          ) : (
+            s.name
+          )}
           {s.version && <span className="tag">{s.version}</span>}
         </div>
         <div className="row-sub">{s.description}</div>

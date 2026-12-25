@@ -5,7 +5,7 @@ import { failedExtensions, ideInstalled, ideLatest, ideLookChanged, ideNoteUpdat
 import { IDE_EXTENSIONS } from './idecore'
 import { packsOf } from './idepacks'
 import { EDITORS, isAppBundle, isEditorChoice } from './seckit/editors'
-import { latestRelease } from './seckit/ghapi'
+import { latestRelease, resetGitHubCache } from './seckit/ghapi'
 import { chmodSync, existsSync, mkdirSync, rmSync, statfsSync, statSync, writeFileSync } from 'fs'
 import { cancelImport, importSql, inspect, inspectGit, runImport } from './importer'
 import { runtimesFor } from './importsetup'
@@ -988,6 +988,8 @@ function registerIpc(): void {
 
   // ---- Updates, reset, setup
   handle('app:check-update', async () => {
+    // You asked, so ask GitHub now instead of repeating an answer from a few minutes ago.
+    resetGitHubCache()
     const info = await checkForUpdate()
     ideNoteUpdate(info)
     if (info) send('update:available', info)

@@ -25,7 +25,8 @@ const DEEP: Row[] = [
   ['From outside', 'Which of the open ports really answer from this Mac', 'Which of the open ports really answer from this Mac'],
   ['Programs', 'Every installed program against published problems (common Linux systems)', 'Not yet: waiting updates stand in for this'],
   ['Your apps', 'The packages of the sites on it, against published problems', 'Not yet'],
-  ['More facts, read by the AI you pick', 'Accounts, sudo, keys, web and database settings, scheduled jobs, containers, backups', 'What the check-up read']
+  ['Accounts and files', 'Extra root accounts, programs that run as root from odd places, writable site files, automatic updates, databases Docker leaves open', 'Not yet'],
+  ['The AI you pick', 'Also reads sudo, keys, web and database settings, scheduled jobs and backups', 'Reads what the check-up read']
 ]
 
 export default function WhatIsChecked({ deep }: { deep?: boolean }): React.JSX.Element {
