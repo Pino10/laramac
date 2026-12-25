@@ -892,6 +892,8 @@ export interface SnapshotInfo {
 export interface PackageInfo {
   id: string
   group: 'php' | 'database' | 'language' | 'tool' | 'brew' | 'cache'
+  /** The service that runs from it. */
+  service?: ServiceId
   name: string
   detail: string
   bytes: number
