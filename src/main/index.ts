@@ -1210,7 +1210,7 @@ function registerIpc(): void {
       const remote = src.kind !== 'site'
       try {
         const skills = Array.isArray(req.skills) ? req.skills.filter((x): x is string => typeof x === 'string' && /^(own|mine|pack):[\w:.-]{1,120}$/.test(x)).slice(0, 200) : undefined
-        if (om) return await omega.runOmega({ root, name, reviewer: reviewer as 'claude' | 'claude-local', modelName: picked?.model ?? st.llm.model, models: cleanModelChoice(st.claudeModels), local: reviewer === 'claude' ? undefined : server, remote, scanners: req.scanners !== false, downloads: om.downloads === true, retest: om.retest, decided: om.retest ? review.listReviews().find((x) => x.id === om.retest)?.triage : undefined, claudeRechecks: om.claudeRechecks === true && reviewer === 'claude-local' }, update)
+        if (om) return await omega.runOmega({ root, name, reviewer: reviewer as 'claude' | 'claude-local', modelName: picked?.model ?? st.llm.model, models: cleanModelChoice(st.claudeModels), local: reviewer === 'claude' ? undefined : server, remote, scanners: req.scanners !== false, downloads: om.downloads === true, retest: om.retest, decided: om.retest ? review.listReviews().find((x) => x.id === om.retest)?.triage : undefined, deeper: om.deeper !== false, fixes: om.fixes !== false, claudeRechecks: om.claudeRechecks === true && reviewer === 'claude-local' }, update)
         return await review.runReview({ root, name, reviewer, focus, modelName: st.llm.model, local: server, remote, scanners: req.scanners !== false, second: req.second !== false, skills, models: cleanModelChoice(st.claudeModels) }, update)
       } finally {
         // The downloaded code exists only for this review: it vanishes as soon as the review ends.
@@ -1256,13 +1256,14 @@ function registerIpc(): void {
   }
   handle('omega:export', async (id, what) => {
     const info = review.listReviews().find((r) => r.id === id && r.omega)
-    if (!info || !['pdf', 'docx', 'fix-pdf', 'fix-docx', 'pack'].includes(String(what))) throw new ValidationError('That Omega review is gone.')
+    if (!info || !['pdf', 'docx', 'fix-pdf', 'fix-docx', 'pack', 'patch'].includes(String(what))) throw new ValidationError('That Omega review is gone.')
     const fix = what.startsWith('fix')
-    const ext = what === 'pack' ? 'zip' : what.endsWith('pdf') ? 'pdf' : 'docx'
+    const ext = what === 'pack' ? 'zip' : what === 'patch' ? 'patch' : what.endsWith('pdf') ? 'pdf' : 'docx'
     const base = info.title.split(', Omega')[0].replace(/[^\p{L}\p{N} ._-]+/gu, ' ').trim() || 'project'
-    const res = await dialog.showSaveDialog(mainWindow!, { title: 'Save', defaultPath: join(app.getPath('downloads'), `${base} ${what === 'pack' ? 'test pack' : fix ? 'fix guide' : 'security review'}.${ext}`) })
+    const res = await dialog.showSaveDialog(mainWindow!, { title: 'Save', defaultPath: join(app.getPath('downloads'), `${base} ${what === 'pack' ? 'test pack' : what === 'patch' ? 'fixes' : fix ? 'fix guide' : 'security review'}.${ext}`) })
     if (res.canceled || !res.filePath) return null
     if (what === 'pack') await omega.omegaPack(info.id, res.filePath)
+    else if (what === 'patch') omega.omegaPatch(info.id, res.filePath)
     else {
       const html = omega.omegaFile(info.id, fix ? 'fix-guide' : 'report')
       if (ext === 'docx') await omega.htmlToDocx(html, res.filePath)

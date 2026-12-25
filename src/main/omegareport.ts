@@ -44,11 +44,29 @@ const pkgWords = (r: OmegaResult): string => (r.packages?.length ? ` ${r.package
 const leadWords = (f: OmegaFinding): string => (f.lead ? `${f.lead} pointed at it, and the reviewers checked it` : 'By the reviewers themselves, not by a scanner')
 const pkgFix = (p: PackageProblem): string => (p.fixedIn ? `Update to ${p.fixedIn} or newer` : 'No version fixes all of them yet')
 
+const fixWord = (f: OmegaFinding): string => (f.fix?.tested ? 'Tested solution' : f.fix?.patch ? 'Proposed solution, not proven' : 'About the solution')
+const fixShort = (f: OmegaFinding): string => (f.fix?.tested ? 'Tested' : f.fix?.patch ? 'Proposed' : f.fix ? 'Needs a decision' : 'Steps only')
+const solvedLine = (r: OmegaResult): string => {
+  const n = r.findings.filter((f) => f.fix?.tested).length
+  return n ? ` ${n} ${n === 1 ? 'has' : 'have'} a solution that was written and tested on the copy.` : ''
+}
+/** A patch with its added and removed lines coloured, so it can be read in print. */
+const patchHtml = (p: string): string => {
+  const l = p.trimEnd().split('\n')
+  return `<pre>${l.slice(0, 160).map((x) => (/^\+(?!\+\+ )/.test(x) ? `<span style="background-color:#dcf5e3">${rawEsc(x)}</span>` : /^-(?!-- )/.test(x) ? `<span style="background-color:#fbe0e2">${rawEsc(x)}</span>` : rawEsc(x))).join('\n')}${l.length > 160 ? '\n[The rest is in the patch file.]' : ''}</pre>`
+}
+// Code is shown as it is: no dash is swapped in it.
+const rawEsc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+const solutionHtml = (f: OmegaFinding): string =>
+  !f.fix
+    ? ''
+    : `<h4>${fixWord(f)}</h4>${f.fix.explain ? `<p>${esc(f.fix.explain)}</p>` : ''}${f.fix.why ? `<p>${esc(f.fix.why)}</p>` : ''}${f.fix.patch ? patchHtml(f.fix.patch) : ''}${f.fix.output ? `<p>The same attack after the change</p><pre>${esc(f.fix.output)}</pre>` : ''}${f.fix.honest ? `<p>Still works: ${esc(f.fix.honest)}</p>` : ''}${f.fix.tried.length ? `<p>Also tried against the fix, and refused: ${esc(f.fix.tried.join('; '))}.</p>` : ''}${f.fix.patch ? `<p>File: fixes/${esc(f.id)}.patch.${f.fix.applies ? '' : ' It builds on the fixes before it, or the code has changed since: apply them in order.'}</p>` : ''}`
+
 export function summaryLine(r: OmegaResult): string {
   const n = (s: OmegaStatus): number => r.findings.filter((f) => f.status === s).length
   const total = r.findings.length
   if (!total && !r.fixed.length) return `Nothing was found that both reviewers could stand behind. ${r.disproved.length} ${r.disproved.length === 1 ? 'suspicion was' : 'suspicions were'} checked and ruled out.${pkgWords(r)}`
-  return `${total} open ${total === 1 ? 'finding' : 'findings'}: ${n('proven')} proven, ${n('read')} clear in the code, ${n('possible')} possible. ${r.disproved.length} ruled out${r.fixed.length ? `, and ${r.fixed.length} from last time ${r.fixed.length === 1 ? 'is' : 'are'} fixed or gone` : ''}.${pkgWords(r)}`
+  return `${total} open ${total === 1 ? 'finding' : 'findings'}: ${n('proven')} proven, ${n('read')} clear in the code, ${n('possible')} possible. ${r.disproved.length} ruled out${r.fixed.length ? `, and ${r.fixed.length} from last time ${r.fixed.length === 1 ? 'is' : 'are'} fixed or gone` : ''}.${solvedLine(r)}${pkgWords(r)}`
 }
 
 /** The app's own format: "### [HIGH] Title" with File:, What: and Fix: lines, so every Laramac page can read it. */
@@ -69,6 +87,10 @@ export function omegaMarkdown(r: OmegaResult, m: OmegaMeta): string {
       f.recheckOutput ? `**What the second reviewer saw**\n${fence(f.recheckOutput)}` : '',
       f.reason ? `**Second reviewer:** ${one(f.reason)}` : '',
       f.decision ? `**Your decision:** ${DECIDED[f.decision]}` : '',
+      f.chain?.length ? `**A chain of:** ${f.chain.join(', ')}` : '',
+      f.fix ? `**${fixWord(f)}:** ${one(f.fix.explain)}${f.fix.why ? ` ${one(f.fix.why)}` : ''}${f.fix.tried.length ? ` Also tried against it: ${one(f.fix.tried.join('; '))}.` : ''}` : '',
+      f.fix?.patch ? `**The change**\n${fence(f.fix.patch.length > 5000 ? `${f.fix.patch.slice(0, 5000)}\n[The rest is in the patch file.]` : f.fix.patch)}` : '',
+      f.fix?.output ? `**The same attack after the change**\n${fence(f.fix.output)}` : '',
       f.note ? `**Note:** ${one(f.note)}.` : ''
     ]
       .filter(Boolean)
@@ -105,6 +127,14 @@ export const page = (title: string, body: string): string => `<!DOCTYPE html><ht
 const paras = (s: string): string => plain(s).split(/\n{2,}/).filter((x) => x.trim()).map((x) => `<p>${esc(x)}</p>`).join('')
 const day = (d: Date): string => d.toLocaleDateString('en-GB', { dateStyle: 'long' })
 
+function matrixHtml(r: OmegaResult): string {
+  const m = r.matrix ?? []
+  if (!m.length) return ''
+  const roles = [...new Set(m.flatMap((x) => Object.keys(x.got)))].slice(0, 6)
+  const rows = [...m].sort((a, b) => Number(!!b.wrong) - Number(!!a.wrong)).slice(0, 80)
+  return `<h2>Who can open what</h2><p>${m.length} addresses and actions were asked for as each kind of user, on the copy. ${m.filter((x) => x.wrong).length || 'None'} gave more than they should.${m.length > 80 ? ' The first 80 are here.' : ''}</p><table><tr><th>Address</th>${roles.map((x) => `<th>${esc(x)}</th>`).join('')}<th>Wrong</th></tr>${rows.map((x) => `<tr><td>${esc(`${x.method} ${x.address}`)}</td>${roles.map((y) => `<td>${esc(x.got[y] ?? '')}</td>`).join('')}<td>${esc(x.wrong ?? '')}</td></tr>`).join('')}</table>`
+}
+
 export function omegaReportHtml(r: OmegaResult, m: OmegaMeta): string {
   const finding = (f: OmegaFinding): string =>
     `<h3>${esc(f.id)}: ${esc(f.title)}</h3>` +
@@ -113,17 +143,19 @@ export function omegaReportHtml(r: OmegaResult, m: OmegaMeta): string {
     `<h4>Evidence</h4>${f.code ? `<p>Code in ${esc(where(f))}</p><pre>${esc(f.code)}</pre>` : ''}${f.output ? `<p>Test output</p><pre>${esc(f.output)}</pre>` : '<p>This finding was read in the code. It was not run.</p>'}${f.recheckOutput ? `<p>Second reviewer’s own run</p><pre>${esc(f.recheckOutput)}</pre>` : ''}${f.reason ? `<p>Second reviewer: ${esc(f.reason)}</p>` : ''}${f.note ? `<p>Note: ${esc(f.note)}.</p>` : ''}` +
     `<p><b>How it was found:</b> ${esc(leadWords(f))}.</p>` +
     (f.decision ? `<p><b>Owner’s decision:</b> ${esc(DECIDED[f.decision].replace(/^you /, 'the owner ').replace('you ', ''))}</p>` : '') +
-    `<h4>Impact</h4>${paras(f.impact || 'Not described.')}` +
-    `<h4>Recommendation</h4><ol>${f.recommendation.map((x) => `<li>${esc(x)}</li>`).join('') || '<li>Agree the fix with the developer who owns this code.</li>'}</ol>`
+    `<h4>Impact</h4>${paras(f.impact || 'Not described.')}${f.chain?.length ? `<p>This is a chain of ${esc(f.chain.join(', '))}: fixing one of them breaks it.</p>` : ''}` +
+    `<h4>Recommendation</h4><ol>${f.recommendation.map((x) => `<li>${esc(x)}</li>`).join('') || '<li>Agree the fix with the developer who owns this code.</li>'}</ol>` +
+    solutionHtml(f)
   const c = omegaCounts(r.findings)
   return page(
     `Security review: ${m.name}`,
     `<h1>Security review: ${esc(m.name)}</h1><p class="meta">${day(m.when)}. Reviewed with ${esc(m.reviewer)} in Laramac Omega.${m.retestOf ? ` Retest of the review from ${esc(m.retestOf)}. ${esc(m.changes ?? '')}` : ''}</p>` +
       `<h2>Executive summary</h2>${paras(r.summary)}<p>${esc(summaryLine(r))}</p>` +
       `<table><tr><th>Critical</th><th>High</th><th>Medium</th><th>Low</th></tr><tr><td>${c.critical}</td><td>${c.high}</td><td>${c.medium}</td><td>${c.low}</td></tr></table>` +
-      `<h2>Results</h2>${r.findings.length + r.fixed.length ? `<table><tr><th>ID</th><th>Finding</th><th>Severity</th><th>Status</th></tr>${[...r.findings, ...r.fixed].map((f) => `<tr><td>${esc(f.id)}</td><td>${esc(f.title)}</td><td>${sevCell(f.severity)}</td><td>${f.fixState ? FIX_WORDS[f.fixState] : STATUS_WORDS[f.status]}</td></tr>`).join('')}</table>` : '<p>No open findings.</p>'}` +
-      `<p>${(['proven', 'read', 'possible'] as const).map((s) => `<b>${STATUS_WORDS[s]}</b>: ${STATUS_MEANS[s]}.`).join(' ')}</p>` +
+      `<h2>Results</h2>${r.findings.length + r.fixed.length ? `<table><tr><th>ID</th><th>Finding</th><th>Severity</th><th>Status</th><th>Solution</th></tr>${[...r.findings, ...r.fixed].map((f) => `<tr><td>${esc(f.id)}</td><td>${esc(f.title)}</td><td>${sevCell(f.severity)}</td><td>${f.fixState ? FIX_WORDS[f.fixState] : STATUS_WORDS[f.status]}</td><td>${f.fixState === 'fixed' || f.fixState === 'retired' ? 'Done' : fixShort(f)}</td></tr>`).join('')}</table>` : '<p>No open findings.</p>'}` +
+      `<p>${(['proven', 'read', 'possible'] as const).map((s) => `<b>${STATUS_WORDS[s]}</b>: ${STATUS_MEANS[s]}.`).join(' ')}${r.findings.some((f) => f.fix) ? ' <b>Tested</b> solution: written on the copy, after which the same attack was refused and ordinary use still worked. It is a proposal: nothing was changed in the project.' : ''}</p>` +
       (r.findings.length ? `<h2>Findings</h2>${r.findings.map(finding).join('')}` : '') +
+      matrixHtml(r) +
       (r.packages?.length ? `<h2>Packages with published problems</h2><p>From Google’s open list of published problems. Whether this project uses the affected part is said in the findings, when a reviewer could tell.</p><table><tr><th>Package</th><th>Worst score</th><th>Problem</th><th>What to do</th></tr>${r.packages.slice(0, 60).map((p) => `<tr><td>${esc(p.name)} ${esc(p.version)}<br>${esc(p.file)}</td><td>${p.score ?? 'Not rated'}</td><td>${esc(p.summary)}<br>${esc(p.ids.slice(0, 6).join(', '))}</td><td>${esc(pkgFix(p))}</td></tr>`).join('')}</table>` : '') +
       (r.fixed.length ? `<h2>Fixed since last time</h2>${r.fixed.map(finding).join('')}` : '') +
       (r.disproved.length ? `<h2>Checked and ruled out</h2><table><tr><th>Suspicion</th><th>Why it is safe</th></tr>${r.disproved.map((f) => `<tr><td>${esc(f.title)}</td><td>${esc(f.reason ?? 'The test did not reproduce it.')}</td></tr>`).join('')}</table>` : '') +
@@ -137,10 +169,10 @@ export function omegaReportHtml(r: OmegaResult, m: OmegaMeta): string {
 export function omegaFixGuideHtml(r: OmegaResult, m: OmegaMeta): string {
   return page(
     `Fix guide: ${m.name}`,
-    `<h1>Fix guide: ${esc(m.name)}</h1><p class="meta">${day(m.when)}. For developers.</p><p>The code here is a suggestion. It has not been tested in your project: review it and test it before it goes live.</p>` +
+    `<h1>Fix guide: ${esc(m.name)}</h1><p class="meta">${day(m.when)}. For developers.</p><p>${r.findings.some((f) => f.fix?.tested) ? 'A solution marked “Tested” was written on a private copy with made-up data: the attack that worked before was refused, and ordinary use still worked. That is not a promise for your live system, so review it and run your own tests first. The patch files come with this guide: “patch -p1 < fixes/all-fixes.patch” puts them all in, and one file per finding is there too. ' : ''}Anything else here is a suggestion that was not tested.</p>` +
       (r.findings.length
         ? r.findings
-            .map((f) => `<h3>${esc(f.id)}: ${esc(f.title)}</h3><p>${sevCell(f.severity)} ${esc(where(f))}</p>${f.code ? `<h4>Now</h4><pre>${esc(f.code)}</pre>` : ''}<h4>Steps</h4><ol>${f.recommendation.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>${f.fixCode ? `<h4>Example</h4><pre>${esc(f.fixCode)}</pre>` : ''}${f.test ? `<h4>Check it worked</h4><p>Run ${esc(f.test)} from the test pack: the attack should now be refused.</p>` : ''}`)
+            .map((f) => `<h3>${esc(f.id)}: ${esc(f.title)}</h3><p>${sevCell(f.severity)} ${esc(where(f))}</p>${f.code ? `<h4>Now</h4><pre>${esc(f.code)}</pre>` : ''}<h4>Steps</h4><ol>${f.recommendation.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>${solutionHtml(f)}${f.fixCode && !f.fix?.patch ? `<h4>Example</h4><pre>${esc(f.fixCode)}</pre>` : ''}${f.test ? `<h4>Check it worked</h4><p>Run ${esc(f.test)} from the test pack: the attack should now be refused.</p>` : ''}`)
             .join('')
         : '<p>Nothing to fix.</p>')
   )
@@ -148,6 +180,6 @@ export function omegaFixGuideHtml(r: OmegaResult, m: OmegaMeta): string {
 
 export function testPackReadme(r: OmegaResult, m: OmegaMeta): string {
   return plain(
-    `Test pack: ${m.name}\n${day(m.when)}\n\nRun these only on a copy of the project on your own machine, with made-up data. Never against a live system.\n\n1. Put a copy of the project next to this file in a folder called app.\n2. Read tests/setup.sh, then run it to start the copy.\n3. Run a test, for example: sh tests/F1.sh\n4. Compare with evidence/ to see what it printed during the review.\n\nTests in this pack\n${r.findings.concat(r.fixed).filter((f) => f.test).map((f) => `${f.id}: ${f.title} (${f.test})`).join('\n') || 'None were saved.'}\n`
+    `Test pack: ${m.name}\n${day(m.when)}\n\nRun these only on a copy of the project on your own machine, with made-up data. Never against a live system.\n\n1. Put a copy of the project next to this file in a folder called app.\n2. Read tests/setup.sh, then run it to start the copy.\n3. Run a test, for example: sh tests/F1.sh\n4. Compare with evidence/ to see what it printed during the review.\n\nSolutions\nfixes/ holds a patch per finding, and all-fixes.patch with all of them in order. Try them on the copy first: cd app && patch -p1 < ../fixes/all-fixes.patch\n${r.findings.filter((f) => f.fix?.patch).map((f) => `${f.id}: ${f.fix!.tested ? 'tested on the copy' : 'proposed, not proven'}`).join('\n') || 'None were made.'}\n\nTests in this pack\n${r.findings.concat(r.fixed).filter((f) => f.test).map((f) => `${f.id}: ${f.title} (${f.test})`).join('\n') || 'None were saved.'}\n`
   )
 }

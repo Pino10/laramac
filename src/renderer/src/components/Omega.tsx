@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, Check, Copy, Eye, Lock, Play, RotateCcw, ScrollText, Square, Swords } from 'lucide-react'
+import { AlertTriangle, Check, Copy, Eye, Lock, Play, RotateCcw, ScrollText, Wrench, Square, Swords } from 'lucide-react'
 import type { AiChoice, OmegaPaused, OmegaProgress, ReviewInfo, ReviewResult } from '@shared/types'
 import { useApp } from '../store'
 import AiPicker from './AiPicker'
@@ -9,11 +9,12 @@ type Phase = OmegaProgress['phase']
 const STEPS: { id: Phase; title: string; text: string; icon: React.ReactNode }[] = [
   { id: 'copy', title: 'Copy', text: 'A private copy, with your real passwords swapped for made-up ones', icon: <Copy size={15} /> },
   { id: 'hunt', title: 'Read', text: 'Reads everything and lists what could be wrong', icon: <Eye size={15} /> },
-  { id: 'prove', title: 'Attack', text: 'Runs the copy with made-up data and tries each attack', icon: <Swords size={15} /> },
+  { id: 'prove', title: 'Attack', text: 'Tries each attack on the copy, then a second round: every role, odd values, chains', icon: <Swords size={15} /> },
   { id: 'recheck', title: 'Recheck', text: 'A second reviewer repeats every test and tries to prove it wrong', icon: <RotateCcw size={15} /> },
+  { id: 'fix', title: 'Fix', text: 'Writes each fix on the copy, then attacks it again', icon: <Wrench size={15} /> },
   { id: 'report', title: 'Report', text: 'Laramac checks the evidence and writes it up', icon: <ScrollText size={15} /> }
 ]
-const PHASE = { hunt: 'reading the code', prove: 'attacking the copy', recheck: 'the second reviewer was at work' }
+const PHASE = { hunt: 'reading the code', prove: 'attacking the copy', recheck: 'the second reviewer was at work', fix: 'writing and testing fixes' }
 const MODEL_WORD = (m?: string): string => (m ? m.replace(/^claude-/, '').replace(/-(\d+)-(\d+).*$/, ' $1.$2').replace(/^\w/, (c) => c.toUpperCase()) : '')
 
 const elapsed = (ms: number): string => {
@@ -97,6 +98,8 @@ export default function Omega({ source, canRun, name, history, again, onResult }
   const [ready, setReady] = useState<{ ok: boolean; note: string }>({ ok: true, note: '' })
   const [run, setRun] = useState<OmegaProgress | null>(null)
   const [consent, setConsent] = useState(false)
+  const [deeper, setDeeper] = useState(true)
+  const [fixes, setFixes] = useState(true)
   const [downloads, setDownloads] = useState(false)
   const [retest, setRetest] = useState('')
   const [paused, setPaused] = useState<OmegaPaused[]>([])
@@ -117,7 +120,7 @@ export default function Omega({ source, canRun, name, history, again, onResult }
 
   const start = async (): Promise<void> => {
     const r = await act('review', () =>
-      api.invoke('review:run', { source, reviewer: other ? 'claude-local' : 'claude', focus: 'security', scanners: true, omega: { consent, downloads, ...(retest ? { retest } : {}), ...(other ? { claudeRechecks, ai } : {}) } } as never)
+      api.invoke('review:run', { source, reviewer: other ? 'claude-local' : 'claude', focus: 'security', scanners: true, omega: { consent, downloads, deeper, fixes, ...(retest ? { retest } : {}), ...(other ? { claudeRechecks, ai } : {}) } } as never)
     )
     if (r) onResult(r)
   }
@@ -193,6 +196,15 @@ export default function Omega({ source, canRun, name, history, again, onResult }
               {retest && <div className="hint">This is the newer version. Omega runs every old test again, reads what changed first, tries what it could not test last time, and says what is fixed, what is not, and what came back.</div>}
             </div>
           )}
+          <div className="field">
+            <label>How far should it go?</label>
+            <label className="check-row">
+              <input type="checkbox" checked={deeper} onChange={(e) => setDeeper(e.target.checked)} /> A second round of attacks: every page as every role, hidden fields, steps out of order, two at once, and small problems put together into a big one
+            </label>
+            <label className="check-row">
+              <input type="checkbox" checked={fixes} onChange={(e) => setFixes(e.target.checked)} /> Write a fix for each proven problem and test it on the copy. You get them in the report and as a patch file. Your code is never changed.
+            </label>
+          </div>
           <div className="om-promise">
             <Lock size={15} />
             <span>
@@ -207,7 +219,7 @@ export default function Omega({ source, canRun, name, history, again, onResult }
             <input type="checkbox" checked={downloads} onChange={(e) => setDownloads(e.target.checked)} /> Allow package downloads (npm, Packagist, PyPI, GitHub), if the project’s packages are not installed yet
           </label>
           <div className="step-go">
-            <span className="hint">{why ?? 'This can take a few hours (six at the very most) and uses a good part of your AI limit. When your Claude limit runs out it waits, then carries on by itself.'}</span>
+            <span className="hint">{why ?? 'This can take several hours and uses a good part of your AI limit. When your Claude limit runs out it waits, then carries on by itself.'}</span>
             <button className="btn btn-primary" disabled={!!why || busy.has('review')} onClick={start}>
               {why && !ready.ok ? <AlertTriangle size={14} /> : <Swords size={14} />} {retest ? 'Start the retest' : 'Start Omega'}
             </button>
@@ -220,9 +232,9 @@ export default function Omega({ source, canRun, name, history, again, onResult }
 }
 
 /** The files an Omega review leaves: for a manager, for a developer, and for running the tests again. */
-export function OmegaFiles({ id }: { id: string }): React.JSX.Element {
+export function OmegaFiles({ id, solved }: { id: string; solved?: number }): React.JSX.Element {
   const { act, busy } = useApp()
-  const save = (what: 'pdf' | 'docx' | 'fix-pdf' | 'fix-docx' | 'pack'): void => void act('omega-export', () => window.laramac.invoke('omega:export', id, what))
+  const save = (what: 'pdf' | 'docx' | 'fix-pdf' | 'fix-docx' | 'pack' | 'patch'): void => void act('omega-export', () => window.laramac.invoke('omega:export', id, what))
   const b = busy.has('omega-export')
   return (
     <div className="om-files">
@@ -240,6 +252,14 @@ export function OmegaFiles({ id }: { id: string }): React.JSX.Element {
           <button className="btn btn-sm" disabled={b} onClick={() => save('fix-docx')}>Word</button>
         </span>
       </div>
+      {!!solved && (
+        <div>
+          <strong>{solved} tested {solved === 1 ? 'fix' : 'fixes'}</strong>
+          <span>
+            <button className="btn btn-sm" disabled={b} onClick={() => save('patch')}>Patch</button>
+          </span>
+        </div>
+      )}
       <div>
         <strong>Test pack</strong>
         <span>

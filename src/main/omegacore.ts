@@ -49,6 +49,10 @@ export interface OmegaFinding {
   lead?: string
   /** What the owner decided about it after an earlier review. */
   decision?: 'fixed' | 'accepted' | 'not-a-problem'
+  /** The findings a chain is made of. */
+  chain?: string[]
+  /** A fix written and tried on the private copy. A proposal: it is never put in the project. */
+  fix?: import('./omegafix').OmegaFixed
   /** Anything Laramac changed or could not check. */
   note?: string
 }
@@ -74,6 +78,8 @@ export interface OmegaResult {
   /** Retest only: problems from last time that are gone, with the test that shows it. */
   fixed: OmegaFinding[]
   tests: OmegaTestRow[]
+  /** Who can open what, asked as every kind of user. */
+  matrix?: import('./omegafix').MatrixRow[]
   limits: string[]
   /** What Laramac corrected or could not confirm, in plain words. */
   problems: string[]
@@ -217,7 +223,7 @@ export function omegaEnv(from: NodeJS.ProcessEnv, runtime: NodeJS.ProcessEnv, ex
 
 // ---------------------------------------------------------------- What each reviewer is asked
 
-const RULES = `Ground rules, no exceptions:
+export const RULES = `Ground rules, no exceptions:
 - Work only inside this folder. It is a throwaway copy: "app/" holds the project, "tests/" your test scripts, "evidence/" their output. The person's real project is somewhere else and is not yours to look for.
 - Use only made-up data and only addresses on this machine that YOU started (127.0.0.1, ports 41000 to 41999). Other programs are running on this Mac, such as the person's own databases on 3306, 3307, 5432, 6379 and web servers on 80, 443 and 8080: never connect to them.
 - Never send anything to a live service: email, SMS, payment, sign-in, cloud or AI. Write a small stand-in in tests/stand-ins/ that answers in its place.
@@ -227,7 +233,7 @@ const RULES = `Ground rules, no exceptions:
 - Stop every server and database you started before you finish.
 - Commands run in a sandbox. If one is refused, find another way inside this folder or write down that it could not be tested. Never claim a test you did not run.`
 
-const SETUP = `Running the project: programs are on the PATH (php, node, python3, composer, mysqld, mariadbd, sqlite3 when installed; check with "command -v"). For MySQL or MariaDB, start your own server with --datadir=./tests/db --socket=./tests/db.sock --port=41306 --bind-address=127.0.0.1 and no network elsewhere, load the project's schema files, and add made-up rows (at least two ordinary users, one admin and records owned by each). For PHP, "php -S 127.0.0.1:41080 -t <public folder>" is enough. If packages are missing and cannot be downloaded, test the parts that run without them.`
+export const SETUP = `Running the project: programs are on the PATH (php, node, python3, composer, mysqld, mariadbd, sqlite3 when installed; check with "command -v"). For MySQL or MariaDB, start your own server with --datadir=./tests/db --socket=./tests/db.sock --port=41306 --bind-address=127.0.0.1 and no network elsewhere, load the project's schema files, and add made-up rows (at least two ordinary users, one admin and records owned by each). For PHP, "php -S 127.0.0.1:41080 -t <public folder>" is enough. If packages are missing and cannot be downloaded, test the parts that run without them.`
 
 const FINDING_SHAPE = `{"id":"F1","title":"short and plain","severity":"critical|high|medium|low|info","owasp":"A01:2025 Broken Access Control","cwe":"CWE-639","file":"path inside app/, without the app/ prefix","line":12,"endLine":18,"description":"what is wrong, for a busy developer","impact":"what someone could do with it, in plain words, no exaggeration","recommendation":["short step","short step"],"fixCode":"optional example","test":"tests/F1.sh or null","evidence":"evidence/F1.txt or null","lead":"the scanner whose hint led you here (Opengrep, Betterleaks or OSV-Scanner), or null when you found it by reading or testing"}`
 
@@ -274,7 +280,8 @@ ${SETUP}
 1. Read the code behind each finding yourself. Look for what they missed: a check in a middleware, a framework default, a setting, a caller that already validates, an unrealistic starting point.
 2. Set the project up again with tests/setup.sh (repair it if needed) and run every test again. Where a test could pass for the wrong reason, write a better one. Save what you see to evidence/recheck/<id>.txt.
 3. Judge each one: "confirmed" (you saw it happen or the code leaves no doubt), "possible" (plausible, not settled) or "disproved" (say exactly what stops it). Correct any severity that is too high or too low.
-4. Anything serious both of you nearly missed: add it with the next free id, tested the same way.
+4. For a finding with a "chain", run the whole chain yourself. When matrix.json exists, repeat every row marked wrong and five that are not.
+5. Anything serious both of you nearly missed: add it with the next free id, tested the same way.
 Then write recheck.json:
 {"summary":"3 to 5 plain sentences for the owner: overall state, the most urgent fix, what is good","results":[{"id":"F1","verdict":"confirmed","severity":"high","reran":true,"reason":"one or two sentences","evidence":"evidence/recheck/F1.txt or null"${o.previous ? ',"fixState":"fixed|partly|not-fixed|retired, for findings from last time"' : ''}}],"added":[findings in the same shape as findings.json, with "result"],"tests":[{"name","what","result"}],"limits":["what was not tested and why"]}
 
@@ -401,6 +408,7 @@ export function mergeOmega(work: string, project: string, retest: boolean, scan?
       reason: str(v?.reason, 1200) || undefined,
       fixState,
       lead: leadOf(r.lead),
+      chain: Array.isArray(r.chain) ? (r.chain as unknown[]).map(idOf).filter((x): x is string => !!x && x !== id).slice(0, 6) : undefined,
       note: notes.length ? notes.join('; ') : undefined
     })
   }

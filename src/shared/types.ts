@@ -1085,11 +1085,11 @@ export interface OmegaProgress {
   name: string
   reviewer: string
   status: 'running' | 'done' | 'failed' | 'stopped' | 'paused'
-  phase: 'copy' | 'hunt' | 'prove' | 'recheck' | 'report'
+  phase: 'copy' | 'hunt' | 'prove' | 'recheck' | 'fix' | 'report'
   startedAt: number
   lines: { at: number; text: string }[]
   /** The model that did each step, as Claude Code reports it. */
-  models: Partial<Record<'hunt' | 'prove' | 'recheck', string>>
+  models: Partial<Record<'hunt' | 'prove' | 'recheck' | 'fix', string>>
   retest: boolean
   error?: string
 }
@@ -1098,7 +1098,7 @@ export interface OmegaProgress {
 export interface OmegaPaused {
   id: string
   name: string
-  phase: 'hunt' | 'prove' | 'recheck'
+  phase: 'hunt' | 'prove' | 'recheck' | 'fix'
   at: number
   why: string
   /** The model, when it is not Claude. */
@@ -1113,6 +1113,8 @@ export interface OmegaCounts {
   possible: number
   ruledOut: number
   fixed: number
+  /** Findings with a fix that was tested on the copy. */
+  solved?: number
   tests: number
   /** The review this one tested again. */
   retestOf?: string
@@ -1332,7 +1334,7 @@ export interface ReviewRequest {
   source: ReviewSource
   reviewer: ReviewerKind
   /** Omega: tests a private copy of the project. Retest names an earlier Omega review. */
-  omega?: { consent: boolean; downloads: boolean; retest?: string; claudeRechecks?: boolean; ai?: AiChoice }
+  omega?: { consent: boolean; downloads: boolean; retest?: string; claudeRechecks?: boolean; ai?: AiChoice; deeper?: boolean; fixes?: boolean }
   focus: ReviewFocus
   /** Run Laramac's own scanners first (Opengrep, Betterleaks, OSV-Scanner). */
   scanners?: boolean
@@ -1687,7 +1689,7 @@ export interface Channels {
   'omega:drop': { args: [string]; result: OmegaPaused[] }
   'omega:cancel': { args: []; result: boolean }
   'omega:ready': { args: []; result: { ok: boolean; note: string } }
-  'omega:export': { args: [string, 'pdf' | 'docx' | 'fix-pdf' | 'fix-docx' | 'pack']; result: string | null }
+  'omega:export': { args: [string, 'pdf' | 'docx' | 'fix-pdf' | 'fix-docx' | 'pack' | 'patch']; result: string | null }
   'review:pick-zip': { args: [string[] | null]; result: PickedZip | null }
   'packs:updates': { args: []; result: PackUpdateInfo[] }
   'packs:check-updates': { args: []; result: PackUpdateInfo[] }

@@ -20,6 +20,7 @@ import { detectStack } from './seckit/skillplan'
 import { skillText } from './seckit/skills'
 import { compareVersions } from './versions'
 import { scanCode, type ScanOutcome } from './scanners'
+import { deeperPrompt, fixPrompt, prepareFixes, readFixes, readMatrix } from './omegafix'
 import { guideFor, HUNT_PASSES, joinPasses, repairPrompt } from './omegaguide'
 import { carryForward, changesLine, copyMissing, fingerprint, placeMemory, readMemory, type Decision, type Memory } from './omegamemory'
 import { copyRule, huntPrompt, liveLine, maskable, maskText, mergeOmega, CARRY_ON, limitEnds, omegaArgs, omegaEnv, omegaSettings, provePrompt, readJson, recheckPrompt } from './omegacore'
@@ -27,8 +28,9 @@ import { omegaCounts, omegaFixGuideHtml, omegaMarkdown, omegaReportHtml, testPac
 
 /** The first Claude Code whose sandbox hides sign-in files from commands on its own. */
 export const OMEGA_MIN_CLAUDE = '2.1.341'
-const MINUTES = { hunt: 90, prove: 150, recheck: 120 } as const
-export type OmegaPhase = 'copy' | 'hunt' | 'prove' | 'recheck' | 'report'
+const MINUTES = { hunt: 90, prove: 150, recheck: 150, fix: 150 } as const
+const STEP_WORDS = { hunt: 'reading', prove: 'testing', recheck: 'second review', fix: 'fixing' } as const
+export type OmegaPhase = 'copy' | 'hunt' | 'prove' | 'recheck' | 'fix' | 'report'
 
 export interface OmegaRun {
   root: string
@@ -46,6 +48,10 @@ export interface OmegaRun {
   decided?: Record<number, Decision>
   /** Another model tests, and Claude is the second reviewer. */
   claudeRechecks?: boolean
+  /** A second round of attacks after the first. On unless false. */
+  deeper?: boolean
+  /** Write fixes and try them on the copy. On unless false. */
+  fixes?: boolean
 }
 
 /**
@@ -65,7 +71,9 @@ interface Saved {
   scan: ScanOutcome | null
   /** Steps that are finished, and the one that was going on with its conversation. */
   done: string[]
-  now: { key: string; phase: 'hunt' | 'prove' | 'recheck'; session: string } | null
+  now: { key: string; phase: 'hunt' | 'prove' | 'recheck' | 'fix'; session: string } | null
+  /** The attack scripts as they were before the fixes: a changed one proves nothing. */
+  scripts?: Record<string, string>
   problems: string[]
   models: OmegaProgress['models']
   lines: OmegaProgress['lines']
@@ -397,7 +405,7 @@ export async function runOmega(o: OmegaRun, update: (p: number | null, l?: strin
     writeFileSync(settingsFile, JSON.stringify(omegaSettings({ work, home: homedir(), programs: programFolders(), downloads: !!o.downloads, secretVars }), null, 2))
     const problems = keep.problems
     let last = ''
-    const phase = async (p: 'hunt' | 'prove' | 'recheck', pct: number, label: string, prompt: string, minutes: number = MINUTES[p]): Promise<boolean> => {
+    const phase = async (p: 'hunt' | 'prove' | 'recheck' | 'fix', pct: number, label: string, prompt: string, minutes: number = MINUTES[p]): Promise<boolean> => {
       if (cancelled) throw new Error('Stopped.')
       const key = `${p}: ${label}`
       if (keep.done.includes(key)) return true
@@ -450,7 +458,7 @@ export async function runOmega(o: OmegaRun, update: (p: number | null, l?: strin
         // Out of time means it had its turn. Anything else (a limit, no internet, signed out) can pass.
         if (!/ran out of time/i.test((e as Error).message) && !(p === 'hunt' && other)) throw new OmegaPause(why)
         if (p === 'hunt') throw new Error(why)
-        problems.push(`The ${p === 'prove' ? 'testing' : 'second review'} step did not finish: ${why}`)
+        problems.push(`The ${STEP_WORDS[p]} step did not finish: ${why}`)
         push({}, why)
         return false
       } finally {
@@ -461,8 +469,8 @@ export async function runOmega(o: OmegaRun, update: (p: number | null, l?: strin
     const repair = async (file: string): Promise<void> => {
       if (!existsSync(join(work, file)) || readJson(join(work, file)) !== null) return
       push({}, `Repairing the form of ${file}`)
-      const p = file.startsWith('candidates') ? 'hunt' : file.startsWith('findings') ? 'prove' : 'recheck'
-      await phase(p, p === 'hunt' ? 33 : p === 'prove' ? 68 : 92, `Tidying up ${file}`, repairPrompt(file), 10).catch((e) => {
+      const p = file.startsWith('candidates') ? 'hunt' : file.startsWith('findings') || file.startsWith('matrix') ? 'prove' : file.startsWith('fixes') ? 'fix' : 'recheck'
+      await phase(p, p === 'hunt' ? 28 : p === 'prove' ? 62 : p === 'recheck' ? 78 : 92, `Tidying up ${file}`, repairPrompt(file), 10).catch((e) => {
         if (cancelled || e instanceof OmegaPause) throw e
       })
     }
@@ -480,9 +488,22 @@ export async function runOmega(o: OmegaRun, update: (p: number | null, l?: strin
     } else await phase('hunt', 12, 'Reading everything and listing what could be wrong', asked)
     await repair('candidates.json')
     if (!Array.isArray(readJson(join(work, 'candidates.json')))) throw new Error(`${who} read the project but left no list to test. Start it again; if it keeps happening, choose Claude as the reviewer.`)
-    const proved = await phase('prove', 35, 'Running the copy and attacking it', provePrompt(names) + (other ? guideFor('prove') : ''))
+    const proved = await phase('prove', 30, 'Running the copy and attacking it', provePrompt(names) + (other ? guideFor('prove') : ''))
     await repair('findings.json')
     if (!Array.isArray(readJson(join(work, 'findings.json')))) copyFileSync(join(work, 'candidates.json'), join(work, 'findings.json'))
+    if (o.deeper !== false) {
+      // The first round's list is kept aside: a second round that breaks it must not cost what was found.
+      const first = join(work, 'evidence', 'round-one.json')
+      if (!existsSync(first)) copyFileSync(join(work, 'findings.json'), first)
+      await phase('prove', 48, 'A second round of attacks: every role, odd values, two at once, and chains', deeperPrompt(names) + (other ? guideFor('prove') : ''))
+      await repair('findings.json')
+      await repair('matrix.json')
+      const n = (f: string): number => ((readJson(f) as unknown[] | null) ?? []).length
+      if (n(join(work, 'findings.json')) < n(first)) {
+        copyFileSync(first, join(work, 'findings.json'))
+        problems.push('The second round of attacks lost part of the first list, so only the first round counts.')
+      }
+    }
     // A fresh, untouched copy, so nothing the first tester changed can fool the second.
     if (!keep.done.includes('fresh copy') && !reportOnly) {
       push({}, 'Putting a fresh copy in place for the second reviewer')
@@ -490,12 +511,40 @@ export async function runOmega(o: OmegaRun, update: (p: number | null, l?: strin
       rmSync(join(work, 'tests', 'db'), { recursive: true, force: true })
       keep.done.push('fresh copy')
     }
-    if (reportOnly && keep.now) problems.push(`The ${keep.now.phase === 'prove' ? 'testing' : 'second review'} step was cut off, and you asked for the report without the rest. ${keep.why ?? ''}`.trim())
-    if (proved || !cancelled) await phase('recheck', 70, 'A second reviewer repeats every test and tries to prove it wrong', recheckPrompt(names) + (other && !o.claudeRechecks ? guideFor('recheck') : ''))
+    if (reportOnly && keep.now) problems.push(`The ${STEP_WORDS[keep.now.phase]} step was cut off, and you asked for the report without the rest. ${keep.why ?? ''}`.trim())
+    if (proved || !cancelled) await phase('recheck', 66, 'A second reviewer repeats every test and tries to prove it wrong', recheckPrompt(names) + (other && !o.claudeRechecks ? guideFor('recheck') : ''))
     await repair('recheck.json')
+
+    // Fixes are for what both reviewers stand behind. They are tried on the copy, and nowhere else.
+    const sure = o.fixes === false ? [] : mergeOmega(work, project, !!o.retest, scan ?? undefined).findings.filter((f) => (f.status === 'proven' || f.status === 'read') && f.file)
+    if (sure.length && !reportOnly) {
+      if (!keep.done.includes('copy for fixes')) {
+        push({}, 'Putting a fresh copy in place for the fixes')
+        place()
+        rmSync(join(work, 'tests', 'db'), { recursive: true, force: true })
+        keep.scripts = prepareFixes(work)
+        keep.done.push('copy for fixes')
+      }
+      await phase('fix', 80, 'Writing fixes on the copy, and attacking them again', fixPrompt({ name: o.name, ids: sure.map((f) => f.id) }) + (other ? guideFor('prove').split('\n\nWork through')[0] : ''))
+      await repair('fixes.json')
+    }
 
     step('report', 94, 'Checking the evidence and writing the report')
     const r = mergeOmega(work, project, !!o.retest, scan ?? undefined)
+    r.matrix = readMatrix(work)
+    if (keep.scripts) {
+      const fixes = await readFixes(work, fresh, project, r.findings, keep.scripts)
+      for (const f of r.findings) f.fix = fixes[f.id]
+      const good = r.findings.filter((f) => f.fix?.patch)
+      rmSync(join(out, 'fixes'), { recursive: true, force: true })
+      if (good.length) {
+        mkdirSync(join(out, 'fixes'), { recursive: true })
+        for (const f of good) writeFileSync(join(out, 'fixes', `${f.id}.patch`), f.fix!.patch)
+        // In one file, in the order they were made, so it goes in with one command.
+        const order = (readJson(join(work, 'fixes.json')) as { id?: string }[] | null)?.map((x) => String(x?.id ?? '').toUpperCase()) ?? []
+        writeFileSync(join(out, 'fixes', 'all-fixes.patch'), good.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)).map((f) => f.fix!.patch.trimEnd()).join('\n') + '\n')
+      }
+    }
     if (memory) {
       carryForward(r, memory)
       // The tests travel on, so the next retest can run them all again.
@@ -524,7 +573,7 @@ export async function runOmega(o: OmegaRun, update: (p: number | null, l?: strin
     const reportPath = join(reviewsDir(), `${id}.md`)
     writeFileSync(reportPath, markdown)
     const n = (s: string): number => r.findings.filter((f) => f.status === s).length
-    const info: ReviewInfo = { id, title, folder: o.remote ? '' : o.root, reviewer: o.reviewer, focus: 'security', at: when.toISOString(), counts: omegaCounts(r.findings), secrets: secrets.length, remote: !!o.remote, omega: { proven: n('proven'), read: n('read'), possible: n('possible'), ruledOut: r.disproved.length, fixed: r.fixed.length, tests: r.tests.length, retestOf: o.retest } }
+    const info: ReviewInfo = { id, title, folder: o.remote ? '' : o.root, reviewer: o.reviewer, focus: 'security', at: when.toISOString(), counts: omegaCounts(r.findings), secrets: secrets.length, remote: !!o.remote, omega: { proven: n('proven'), read: n('read'), possible: n('possible'), ruledOut: r.disproved.length, fixed: r.fixed.length, tests: r.tests.length, solved: r.findings.filter((f) => f.fix?.tested).length, retestOf: o.retest } }
     writeFileSync(join(reviewsDir(), `${id}.json`), JSON.stringify(info))
     push({ status: 'done', phase: 'report' }, 'Done')
     return { ...info, markdown, secrets, files: keep.files, ms: Date.now() - started, reportPath, counts: countFindings(markdown) }
@@ -563,7 +612,15 @@ export function omegaPack(id: string, dest: string): Promise<void> {
   const dir = omegaDir(id)
   if (!existsSync(join(dir, 'tests'))) throw new Error('That test pack is no longer on this Mac.')
   rmSync(dest, { force: true })
-  return new Promise((ok, no) => execFile('/usr/bin/zip', ['-qr', dest, 'READ-ME.txt', 'tests', 'evidence'], { cwd: dir }, (e) => (e ? no(new Error('The test pack could not be saved there.')) : ok())))
+  return new Promise((ok, no) => execFile('/usr/bin/zip', ['-qr', dest, 'READ-ME.txt', 'tests', 'evidence', ...(existsSync(join(dir, 'fixes')) ? ['fixes'] : [])], { cwd: dir }, (e) => (e ? no(new Error('The test pack could not be saved there.')) : ok())))
+}
+
+/** Every fix in one patch file, for the developers. */
+export function omegaPatch(id: string, dest: string): void {
+  readReview(id)
+  const f = join(omegaDir(id), 'fixes', 'all-fixes.patch')
+  if (!existsSync(f)) throw new Error('This review made no fixes.')
+  copyFileSync(f, dest)
 }
 
 /** Word file from a report page, with the converter that comes with macOS. */

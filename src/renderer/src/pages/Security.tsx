@@ -491,6 +491,7 @@ export default function Security(): React.JSX.Element {
           )}
           {(result || opened) && (
             <ReportView
+              solved={(result && !opened ? result.omega : opened?.info.omega)?.solved}
               title={result && !opened ? result.title : opened!.info.title}
               md={result && !opened ? result.markdown : opened!.md}
               id={result && !opened ? result.id : opened!.info.id}
@@ -533,7 +534,7 @@ export default function Security(): React.JSX.Element {
                       <div className="row-sub">
                         {reviewers.find((r) => r.id === h.reviewer)?.name ?? h.reviewer} · {h.focus}
                         {h.skills?.length ? ` · ${h.skills.length} skills` : ''}
-                        {h.omega ? ` · Omega: ${h.omega.proven} proven, ${h.omega.ruledOut} ruled out${h.omega.fixed ? `, ${h.omega.fixed} fixed` : ''}` : ''}
+                        {h.omega ? ` · Omega: ${h.omega.proven} proven, ${h.omega.ruledOut} ruled out${h.omega.solved ? `, ${h.omega.solved} tested ${h.omega.solved === 1 ? 'fix' : 'fixes'}` : ''}${h.omega.fixed ? `, ${h.omega.fixed} fixed` : ''}` : ''}
                       </div>
                     </button>
                     <Counts counts={h.counts} secrets={h.secrets} omega={!!h.omega} />
@@ -590,7 +591,7 @@ export default function Security(): React.JSX.Element {
   )
 }
 
-function ReportView({ title, md, id, onAgent, remote, omega }: { title: string; md: string; id: string; onAgent: () => void; remote?: boolean; omega?: boolean }): React.JSX.Element {
+function ReportView({ title, md, id, onAgent, remote, omega, solved }: { solved?: number; title: string; md: string; id: string; onAgent: () => void; remote?: boolean; omega?: boolean }): React.JSX.Element {
   const { act } = useApp()
   const counts = { critical: 0, high: 0, medium: 0, low: 0 }
   for (const m of md.matchAll(/^#{2,4}\s*\[(CRITICAL|HIGH|MEDIUM|LOW)\]/gim)) counts[m[1].toLowerCase() as keyof typeof counts]++
@@ -617,7 +618,7 @@ function ReportView({ title, md, id, onAgent, remote, omega }: { title: string; 
           )}
         </span>
       </div>
-      {omega && <OmegaFiles id={id} />}
+      {omega && <OmegaFiles id={id} solved={solved} />}
       <ReviewFindings id={id} remote={remote} />
       <ReviewOwasp id={id} />
       <details className="report-full">

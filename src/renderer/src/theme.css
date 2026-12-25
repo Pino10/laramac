@@ -7350,7 +7350,7 @@ html:root:root .notice-body { color: var(--ink-2); }
 .om-glyph { font: 600 13px/1 Georgia, 'Times New Roman', serif; }
 .om-head h2 { margin: 0 0 3px; font-size: 19px; letter-spacing: -0.01em; }
 .om-head p { margin: 0; max-width: 68ch; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
-.om-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.om-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .om-steps li { position: relative; display: grid; gap: 4px; align-content: start; padding-right: 16px; }
 .om-steps li::before { content: ''; position: absolute; top: 16px; left: 40px; right: 8px; height: 2px; border-radius: 2px; background: var(--line-strong); }
 .om-steps li:last-child::before { display: none; }

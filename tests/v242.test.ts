@@ -177,7 +177,7 @@ console.log(JSON.stringify({type:'result',is_error:false,result:'ok'}))
     const o = await import('../src/main/omega')
     const phases: string[] = []
     o.onOmega((p) => p && phases.at(-1) !== p.phase && phases.push(p.phase))
-    const r = await o.runOmega({ root: site, name: 'shop', reviewer: 'claude', modelName: '', models: 'auto', scanners: false }, () => undefined)
+    const r = await o.runOmega({ root: site, name: 'shop', reviewer: 'claude', modelName: '', models: 'auto', scanners: false, deeper: false, fixes: false }, () => undefined)
     expect(phases).toEqual(['copy', 'hunt', 'prove', 'recheck', 'report'])
     expect(r.omega).toMatchObject({ proven: 1, possible: 0 })
     expect(r.markdown).toContain('claude-opus-5-6')
