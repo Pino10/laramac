@@ -1007,6 +1007,8 @@ export interface AppSettings {
   aiTool: string
   siteConfig: Record<string, SiteConfig>
   llm: LlmConfig
+  /** The AI picked last for scans and advice. */
+  thinker?: AiChoice
 }
 
 export interface ToolsStatus {
@@ -1175,14 +1177,83 @@ export interface CheckupItem {
   /** A command to run yourself. Laramac never runs it. */
   fix?: string
 }
-/** Claude's advice about a server: what to change, with the command for each. A person runs them. */
-export interface ServerAdvice {
-  at: string
+/** Something to improve in a database. The SQL is shown, never run by itself. */
+export interface DbAdvice {
+  level: 'bad' | 'care' | 'info'
+  title: string
+  text: string
+  sql?: string
+  careful?: string
+}
+/** One running service, close up. */
+export interface ServiceDetail {
+  pid: number | null
+  /** When it started, in ms. */
+  since: number | null
+  /** Percent of one core, and bytes. */
+  cpu: number | null
+  memory: number | null
+  log: string
+  folder: string
+}
+/** One problem on a server. The same id in the next scan means the same problem. */
+export interface ServerFinding {
+  id: string
+  /** Which part of the scan found it. */
+  source: 'settings' | 'system packages' | 'app packages' | 'reached from outside' | 'AI'
+  severity: ReconSeverity
+  /** Confirmed: a fact read on the server shows it. Possible: the facts point to it. */
+  status: 'confirmed' | 'possible'
+  title: string
+  what: string
+  /** The fact it rests on. */
+  seen: string
+  command?: string
+  check?: string
+  undo?: string
+  careful?: string
+  /** After a rescan. */
+  state?: 'new' | 'still' | 'back' | 'not looked at'
+}
+export interface ServerPackage {
+  name: string
+  version: string
+  /** The app it belongs to, for packages of a site. */
+  app?: string
+  ids: string[]
+  worst: ReconSeverity
+  fixedIn: string | null
+  /** On CISA's list of problems that are used in real attacks. */
+  exploited?: boolean
+  summary?: string
+}
+export interface ServerScanInfo {
+  id: string
+  server: string
+  name: string
+  createdAt: string
+  finishedAt?: string
+  status: 'running' | 'done' | 'failed'
+  error?: string
+  steps: ReconStep[]
+  counts: Record<ReconSeverity, number>
+  ai?: string
+  /** The scan this one is compared with. */
+  previous?: string
+  fixed?: number
+}
+export interface ServerScan extends ServerScanInfo {
   os: string
   overall: string
-  items: { level: 'now' | 'soon' | 'later'; title: string; why: string; seen: string; command: string; check: string; undo: string; careful: string }[]
+  findings: ServerFinding[]
+  fixedNow: ServerFinding[]
+  /** Suspicions the second look proved wrong, with the reason. */
+  ruledOut: { title: string; reason: string }[]
+  packages: ServerPackage[]
+  /** Packages with problems nobody has fixed yet: nothing to do but wait. */
+  waiting: number
   good: string[]
-  unknown: string[]
+  limits: string[]
 }
 export interface CompareResult {
   same: number
@@ -1246,7 +1317,7 @@ export interface ReviewRequest {
   source: ReviewSource
   reviewer: ReviewerKind
   /** Omega: tests a private copy of the project. Retest names an earlier Omega review. */
-  omega?: { consent: boolean; downloads: boolean; retest?: string; claudeRechecks?: boolean }
+  omega?: { consent: boolean; downloads: boolean; retest?: string; claudeRechecks?: boolean; ai?: AiChoice }
   focus: ReviewFocus
   /** Run Laramac's own scanners first (Opengrep, Betterleaks, OSV-Scanner). */
   scanners?: boolean
@@ -1402,6 +1473,20 @@ export interface ModelServerInput {
   key?: string | null
 }
 
+/** Which AI does a job: Claude Code, or a model on a server you added or that runs on this Mac. */
+export type AiChoice = { kind: 'claude' } | { kind: 'model'; baseUrl: string; model: string }
+export interface AiThinker {
+  choice: AiChoice
+  name: string
+  about: string
+  ready: boolean
+  /** What it needs to answer leaves this Mac. */
+  remote: boolean
+  models: string[]
+  /** Its address when Claude Code can work on it, which Omega needs. */
+  agent?: string
+}
+
 export interface LocalLlm {
   /** Set for servers you saved. */
   id?: string
@@ -1511,6 +1596,9 @@ export interface Channels {
   'settings:set': { args: [Partial<AppSettings>]; result: AppSettings }
   'services:list': { args: []; result: ServiceInfo[] }
   'services:toggle': { args: [ServiceId]; result: ServiceInfo[] }
+  'services:restart': { args: [ServiceId]; result: ServiceInfo[] }
+  'services:detail': { args: [ServiceId]; result: ServiceDetail }
+  'services:log-reveal': { args: [ServiceId]; result: void }
   'services:install': { args: [ServiceId]; result: void }
   'services:start-all': { args: []; result: ServiceInfo[] }
   'services:stop-all': { args: []; result: ServiceInfo[] }
@@ -1575,6 +1663,8 @@ export interface Channels {
   'ai:detect': { args: []; result: LocalLlm[] }
   'ai:chat': { args: [ChatMessage[]]; result: string }
   'ai:test': { args: [string, string]; result: LlmTest }
+  'ai:thinkers': { args: []; result: { list: AiThinker[]; current: AiChoice } }
+  'ai:add-deepseek': { args: [string]; result: { list: AiThinker[]; current: AiChoice } }
   'llm:servers': { args: []; result: ModelServer[] }
   'mail:relay': { args: []; result: MailRelay }
   'review:run': { args: [ReviewRequest]; result: ReviewResult }
@@ -1682,6 +1772,10 @@ export interface Channels {
   'patch:apply': { args: [string, { keepPackages: boolean; replaceSettings: boolean; skip: string[] }]; result: PatchApplied }
   'patch:discard': { args: [string]; result: void }
   'projects:check': { args: [string]; result: ProjectPackages }
+  /** Newer builds and the next MySQL line, for the Databases page. */
+  'db:versions': { args: [boolean]; result: { mysql: MysqlLineInfo | null; items: UpdateItem[]; notes: string[] } }
+  'db:check-up': { args: ['mysql' | 'mariadb', string]; result: DbAdvice[] }
+  'db:question': { args: ['mysql' | 'mariadb', string, string, AiChoice]; result: { sql: string; says: string } }
   'db:tables': { args: ['mysql' | 'mariadb', string]; result: { name: string; rows: string }[] }
   'db:query': { args: ['mysql' | 'mariadb', string, string]; result: { columns: string[]; rows: string[][]; truncated: boolean } }
   'review:findings': { args: [string]; result: ReviewFinding[] }
@@ -1790,9 +1884,11 @@ export interface Channels {
   'ssh:config-import': { args: []; result: SshConfigHost[] }
   'ssh:audit': { args: [string]; result: ServerAuditEntry[] }
   'ssh:checkup': { args: [string, string | null]; result: { status: 'ok'; os: string; items: CheckupItem[] } | { status: 'unknown-host'; fingerprint: string } }
-  'ssh:advice': { args: [string, string | null]; result: { status: 'ok'; advice: ServerAdvice } | { status: 'unknown-host'; fingerprint: string } }
-  'ssh:advice-last': { args: [string]; result: ServerAdvice | null }
-  'ssh:advice-save': { args: [string]; result: string | null }
+  'server:scan': { args: [string, string | null, AiChoice | null]; result: { status: 'started'; info: ServerScanInfo } | { status: 'unknown-host'; fingerprint: string } }
+  'server:scans': { args: [string]; result: ServerScanInfo[] }
+  'server:scan-get': { args: [string, string]; result: ServerScan }
+  'server:scan-delete': { args: [string, string]; result: ServerScanInfo[] }
+  'server:scan-export': { args: [string, string, 'pdf' | 'docx']; result: string | null }
   'ssh:tunnels': { args: []; result: TunnelInfo[] }
   'ssh:tunnel-open': { args: [string, string | null, number]; result: { status: 'open'; tunnel: TunnelInfo } | { status: 'unknown-host'; fingerprint: string } }
   'ssh:tunnel-close': { args: [string]; result: TunnelInfo[] }
@@ -1894,6 +1990,7 @@ export interface Events {
   'dumps:new': DumpItem
   'recon:changed': ReconInfo
   'web:changed': WebCheckInfo
+  'server:scan-changed': ServerScanInfo
   'web:line': { id: string; text: string }
   'recon:line': { id: string; text: string }
 }
@@ -2158,11 +2255,43 @@ export interface ReconDetail extends Omit<ReconInfo, 'hosts' | 'endpoints'> {
   findings: ReconFindingInfo[]
   hostCount?: number
   hosts: { host: string; ips: string[]; cname?: string; live?: { url: string; status: number; title?: string; tech: string[] }; sources: string[] }[]
+  /** Each site, looked into one by one. */
+  sites?: SiteDetail[]
   js: { url: string; bytes: number; sourceMap?: { url: string; files: number; sample: string[] }; endpoints: string[]; secrets: { kind: string; masked: string }[] }[]
   endpoints: string[]
   params: string[]
   urls: number
   report?: string
+}
+
+/** A page or file that exists on a site, found by trying names or by asking its API. */
+export interface SitePath {
+  path: string
+  status: number
+  kind: 'opens' | 'sign-in' | 'refused' | 'moves on'
+  bytes: number
+  title?: string
+}
+/** Everything a stranger can learn about one site of a domain. */
+export interface SiteDetail {
+  host: string
+  url: string
+  status: number
+  title?: string
+  tech: string[]
+  ip?: string
+  /** Who runs the network it is in. */
+  network?: string
+  certificate?: { issuer: string; ends: string; days: number; protocol: string; valid: boolean; problem?: string }
+  paths: SitePath[]
+  /** Parameters the page uses without showing them. */
+  params: string[]
+  forms: { to: string; fields: string[]; signIn: boolean }[]
+  api?: { asked: number; open: number }
+  pages: number
+  requests: number
+  findings?: number
+  notes: string[]
 }
 
 /** One address of a web scan, and what each visitor got there. */
@@ -2181,8 +2310,8 @@ export interface WebCheckRequest {
   marker?: string
   /** Also run Nuclei's library of known problems. */
   known: boolean
-  /** Let Claude suggest more pages to open. It sees addresses and results, never page text or sign-ins. */
-  ai: boolean
+  /** The AI that suggests more pages to open, or null for none. It sees addresses and results, never page text or sign-ins. */
+  ai: AiChoice | null
   authorized: boolean
 }
 
@@ -2219,6 +2348,10 @@ export interface ReconRequest {
   target: string
   depth: ReconDepth
   reviewer: ReviewerKind | 'none'
+  /** The AI for the write-up. Wins over reviewer when given. */
+  ai?: AiChoice | null
+  /** Go into each site: try common names, ask its API, test it as a stranger. On unless false. */
+  sites?: boolean
   /** You own the domain or have written permission to assess it. */
   authorized: boolean
 }

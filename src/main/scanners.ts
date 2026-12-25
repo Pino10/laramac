@@ -233,6 +233,14 @@ export interface ScanOutcome {
 }
 export const packageLine = (p: PackageProblem): string => `[OSV-Scanner] ${p.file}: ${p.name} ${p.version} has ${p.ids.length} published ${p.ids.length === 1 ? 'problem' : 'problems'} (${p.ids.slice(0, 4).join(', ')}${p.ids.length > 4 ? ' and more' : ''})${p.score ? `, worst score ${p.score}` : ''}${p.fixedIn ? `, fixed in ${p.fixedIn}` : ''}. ${p.summary}`.trim()
 
+/** Only the package check, for lock files that came from somewhere else. Null when it could not run. */
+export async function scanPackages(root: string, update: Update, ensure: typeof ensureScanners = ensureScanners): Promise<PackageProblem[] | null> {
+  await ensure(update).catch(() => [])
+  if (!existsSync(scannerPath('osv-scanner'))) return null
+  const o = await run('osv-scanner', ['scan', 'source', '-r', '--format', 'json', '.'], root, 10)
+  return o.code === 128 || /No package sources found/i.test(o.err) ? [] : parseOsv(o.out, root)
+}
+
 /** Runs all three on a project, one after the other. Never throws. */
 export async function scanCode(root: string, onLine: (l: string) => void, deps: { ensure?: typeof ensureScanners } = {}): Promise<ScanOutcome> {
   const r: ScanOutcome = { lines: [], packages: [], ran: [], problems: [] }

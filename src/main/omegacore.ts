@@ -186,9 +186,25 @@ export function omegaSettings(w: OmegaWalls): Record<string, unknown> {
 }
 
 /** Grep and Glob are left out on purpose: they run outside the sandbox and can search the whole home folder. */
-export function omegaArgs(o: { prompt: string; settingsFile: string; session: string; name: string; model: string[]; effort?: string }): string[] {
-  return ['-p', o.prompt, '--tools', 'Bash,Read,Edit,Write', '--permission-mode', 'dontAsk', '--settings', o.settingsFile, '--setting-sources', 'project', '--strict-mcp-config', '--output-format', 'stream-json', '--verbose', '--session-id', o.session, '--name', o.name.slice(0, 80), ...(o.effort ? ['--effort', o.effort] : []), ...o.model]
+export function omegaArgs(o: { prompt: string; settingsFile: string; session: string; name: string; model: string[]; effort?: string; resume?: boolean }): string[] {
+  return ['-p', o.prompt, '--tools', 'Bash,Read,Edit,Write', '--permission-mode', 'dontAsk', '--settings', o.settingsFile, '--setting-sources', 'project', '--strict-mcp-config', '--output-format', 'stream-json', '--verbose', o.resume ? '--resume' : '--session-id', o.session, '--name', o.name.slice(0, 80), ...(o.effort ? ['--effort', o.effort] : []), ...o.model]
 }
+
+/**
+ * "You've hit your 5-hour limit · resets 5:40pm (Africa/Accra)": when to carry on, or null when it says
+ * nothing about it or it is too far away to sit and wait for (a weekly limit).
+ */
+export function limitEnds(text: string, now = new Date()): Date | null {
+  if (!/\b(hit|reached)\b.{0,40}\blimit\b/i.test(text)) return null
+  const m = /resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i.exec(text)
+  if (!m) return null
+  const at = new Date(now)
+  at.setHours((Number(m[1]) % 12) + (m[3].toLowerCase() === 'pm' ? 12 : 0), Number(m[2] ?? 0), 0, 0)
+  // Just passed: carry on now. Otherwise it is the next time the clock says so.
+  if (at.getTime() < now.getTime() - 30 * 60_000) at.setDate(at.getDate() + 1)
+  return at.getTime() - now.getTime() > 6 * 3600_000 ? null : at
+}
+export const CARRY_ON = 'You were stopped by a usage limit, which is over now. Carry on exactly where you were and finish what you were asked. Your files are still here. Servers and databases you started were stopped: start them again when you need them.'
 
 /** Only what the run needs. Your other variables (cloud keys, tokens) never reach it. */
 export function omegaEnv(from: NodeJS.ProcessEnv, runtime: NodeJS.ProcessEnv, extra: Record<string, string>): { env: NodeJS.ProcessEnv; secretVars: string[] } {

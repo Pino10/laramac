@@ -43,7 +43,8 @@ It was built for people moving from **Laragon** on Windows who want the same "it
 - **Dumps and logs.** `dump()` and `dd()` land in a Dumps window instead of the page, and every site has a live log viewer.
 - **Project files.** A `laramac.yml` in a project sets up PHP, services, the database and the dev server for everyone who clones it.
 - **Security.** AI code review of a site, a repository on GitHub, Azure DevOps or any Git host, or a zip, by Claude Code (with your account or your own LM Studio model), Codex, Gemini CLI, CodeRabbit or your model, with security skills and Laramac's own scanners (Opengrep, Betterleaks, OSV-Scanner, downloaded the first time); the Omega review, which attacks a private copy, proves each finding twice and remembers the project for the next retest; reviews you can continue in Claude Code; Claude desktop connected; a web scan that looks at a running site as a stranger and as people who signed in and a check for leaked keys.
-- **Domain check.** Read-only mapping of a domain: subdomains (certificate logs, subfinder, Wayback), DNS and takeover hints, live hosts and technologies, archived URLs and parameters, JavaScript source maps, endpoints and keys, and exposed files, with an optional AI write-up. Kept as sessions.
+- **Domain check.** Read-only mapping of a domain: subdomains (certificate logs, subfinder, Wayback), DNS and takeover hints, live hosts and technologies, archived URLs and parameters, JavaScript source maps, endpoints and keys, and exposed files, with fuzzing of each site and an optional AI write-up. Kept as sessions.
+- **Server security scan.** Reads a Linux or Windows server over SSH, compares its programs and app packages with the published problems, has the AI you choose look for more, and writes a report with the fixes. Scan again to see what was fixed.
 - **Supabase and Firebase.** Run locally for a project, with keys written to .env.
 - **An API client.** Works like Postman: import collections and environments, write tests, run whole collections, and copy any request as code.
 - **AI.** Claude Code, Codex, OpenCode, vMLX, LM Studio and more, and a direct connection so Claude Code can drive Laramac.
@@ -249,6 +250,8 @@ Laramac gives you the newest PHP and keeps it up to date: a daily build turns ea
 **Xdebug.** Turn it on with one switch to step through your code in VS Code, Cursor or PhpStorm (port 9003). It stays off until you need it, since it slows PHP down; while off, it is not loaded at all.
 
 ### Databases
+
+Newer versions are at the top, with the safe move to the next MySQL line and the way back. Each database has a check-up, and answers questions in plain words.
 
 <img src="docs/screenshots/databases.png" alt="Databases page" width="820">
 

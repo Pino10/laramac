@@ -97,6 +97,7 @@ const fromNuclei = (f: ScanFinding, i: number): ReconFindingInfo => ({
   confidence: 'possible'
 })
 
+export type Ask = (prompt: string, models: ModelChoice, onChild?: (c: ChildProcess) => void) => Promise<string>
 export interface WebRun {
   name: string
   target: WebTarget
@@ -105,12 +106,14 @@ export interface WebRun {
   marker?: string
   models: ModelChoice
   ai: boolean
+  /** The AI that suggests pages. Claude when left out. */
+  ask?: Ask
   /** Runs Nuclei, when asked for. */
   known?: (line: (t: string) => void) => Promise<ScanFinding[]>
   pause?: number
 }
 
-export function startWebCheck(o: WebRun, emit: (i: WebCheckInfo) => void, line: (id: string, t: string) => void, ask: typeof askClaude = askClaude): { info: WebCheckInfo; done: Promise<WebCheckDetail> } {
+export function startWebCheck(o: WebRun, emit: (i: WebCheckInfo) => void, line: (id: string, t: string) => void, ask: Ask = o.ask ?? askClaude): { info: WebCheckInfo; done: Promise<WebCheckDetail> } {
   if ([...running.values()].length) throw new Error('A web scan is already running. Wait for it, or stop it first.')
   const at = new Date()
   const id = `${o.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'site'}-${at.getTime().toString(36)}`
@@ -136,7 +139,7 @@ export function startWebCheck(o: WebRun, emit: (i: WebCheckInfo) => void, line: 
       Object.assign(d, { findings: w.findings, pages: w.pages, notes: w.notes, requests: w.requests })
       if (d.steps[0]?.status === 'failed') throw new Error(d.steps[0].detail)
       if (o.ai && !r.cancelled) {
-        const label = 'Claude suggests more pages to open, and Laramac opens them'
+        const label = 'The AI suggests more pages to open, and Laramac opens them'
         step('claude', label, 'running')
         try {
           const tries = cleanTries(await ask(triesPrompt(mapForAi(w, o.name)), o.models, (c) => (r.child = c)), w)

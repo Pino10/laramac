@@ -6,7 +6,7 @@
  */
 import { promises as dns } from 'dns'
 import { createHash } from 'crypto'
-import type { ReconDetail, ReconFindingInfo, ReconSeverity } from '../shared/types'
+import type { ReconDetail, ReconFindingInfo, ReconSeverity, SiteDetail } from '../shared/types'
 import { proofOf } from './seckit/confirm'
 import type { PageInfo } from './seckit/recon'
 import { esc, page, sevCell } from './omegareport'
@@ -184,6 +184,7 @@ const VIEW: Record<string, [attacker: string, risk: string]> = {
   hosthdr: ['Someone can ask for another person’s password reset and choose where the link points.', 'An account can be taken over with one click in a real e-mail from you.'],
   privacy: ['Shared computers, history and logs keep more than people think.', 'Personal pages or sign-ins can be picked up later by somebody else.'],
   csrf: ['A page on another site can send this form in the name of a signed-in visitor.', 'Changes nobody meant to make.'],
+  found: ['Automated scanners try these same names on every site, all day.', 'Whatever is there will be found by somebody.'],
   known: ['Published problems come with ready-made ways to use them.', 'It depends on the version and the settings: check it first.'],
   subdomain: ['Test and admin systems are often older, less watched and connected to real data.', 'A forgotten system can be the easiest way in.']
 }
@@ -216,6 +217,26 @@ export const findingSections = (list: Finding[], place: string): string => list.
 export const resultsTable = (main: Finding[]): string =>
   main.length ? `<h2>Results</h2><table><tr><th>ID</th><th>Finding</th><th>Severity</th><th>Status</th></tr>${main.map((f, i) => `<tr><td>F${i + 1}</td><td>${esc(f.title)}</td><td>${sevCell(f.severity)}</td><td>${state(f)}</td></tr>`).join('')}</table><p><b>Confirmed</b>: the answer itself shows it. <b>Possible</b>: the signs point to it, and a person should check.</p>` : ''
 
+/** One site, with everything a stranger could learn about it. */
+function siteSection(s: SiteDetail): string {
+  const row = (k: string, v: string | undefined): string => (v ? `<tr><th style="width:26%">${k}</th><td>${esc(v)}</td></tr>` : '')
+  const c = s.certificate
+  return (
+    `<h3>${esc(s.host)}</h3><table>` +
+    row('Answers', `${s.status}${s.title ? `, “${s.title}”` : ''}`) +
+    row('Runs', s.tech.join(', ')) +
+    row('Address', [s.ip, s.network].filter(Boolean).join(', ')) +
+    row('Certificate', c ? `${c.issuer}, ${c.days < 0 ? 'expired' : `${c.days} days left`}, ${c.protocol}${c.valid ? '' : `, not trusted (${c.problem ?? 'reason not given'})`}` : undefined) +
+    row('Read as a stranger', `${s.pages} pages, ${s.requests.toLocaleString('en-GB')} requests`) +
+    row('Its API', s.api ? `${s.api.open} of ${s.api.asked} addresses answered without a sign-in` : undefined) +
+    row('Hidden parameters', s.params.join(', ')) +
+    row('Forms (never sent)', s.forms.map((f) => `${f.to}${f.signIn ? ', a sign-in' : ''}: ${f.fields.join(', ')}`).join('. ')) +
+    row('Notes', s.notes.join(' ')) +
+    `</table>` +
+    (s.paths.length ? `<table><tr><th>Found by trying names</th><th>Answer</th><th>What it does</th></tr>${s.paths.slice(0, 60).map((p) => `<tr><td>${esc(p.path)}</td><td>${p.status}</td><td>${esc(`${p.kind}${p.title ? `: ${p.title}` : ''}`)}</td></tr>`).join('')}</table>${s.paths.length > 60 ? `<p>And ${s.paths.length - 60} more in Laramac.</p>` : ''}` : '')
+  )
+}
+
 export function outsideReportHtml(d: ReconDetail, pages: PageInfo[]): string {
   const { main, notes } = reportFindings(d)
   const n = (s: ReconSeverity): number => main.filter((f) => f.severity === s).length
@@ -235,6 +256,7 @@ export function outsideReportHtml(d: ReconDetail, pages: PageInfo[]): string {
       resultsTable(main) +
       (main.length ? `<h2>Findings</h2>${findingSections(main, d.domain)}` : '') +
       (live.length ? `<h2>What answers on this domain</h2><table><tr><th>Address</th><th>Status</th><th>Title</th><th>Runs</th></tr>${live.slice(0, 80).map((h) => `<tr><td>${esc(h.live!.url)}</td><td>${h.live!.status}</td><td>${esc((h.live!.title ?? '').slice(0, 80))}</td><td>${esc(h.live!.tech.slice(0, 5).join(', '))}</td></tr>`).join('')}</table>` : '') +
+      (d.sites?.length ? `<h2>Site by site</h2>${d.sites.map(siteSection).join('')}` : '') +
       (hosts.size ? `<h2>Protective headers</h2><table><tr><th>Host</th><th>CSP</th><th>HSTS</th><th>Framing</th><th>File types</th></tr>${[...hosts].slice(0, 60).map(([h, [p]]) => `<tr><td>${esc(h)}</td>${Object.keys(HEADER_WORDS).map((k) => `<td>${yes(p, k)}</td>`).join('')}</tr>`).join('')}</table>` : '') +
       (notes.length ? `<h2>For your information</h2><table><tr><th>What was seen</th><th>Where</th></tr>${notes.slice(0, 60).map((f) => `<tr><td>${esc(f.title)}</td><td>${esc(f.url ?? '')}</td></tr>`).join('')}</table>${notes.length > 60 ? `<p>And ${notes.length - 60} more in Laramac.</p>` : ''}` : '') +
       `<h2>What was checked</h2><table><tr><th>Step</th><th>Result</th></tr>${d.steps.filter((s) => s.status === 'done').map((s) => `<tr><td>${esc(s.label)}</td><td>${esc(s.detail ?? 'Done')}</td></tr>`).join('')}</table>` +

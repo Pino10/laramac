@@ -8,6 +8,7 @@ import ServerHealth from '../components/ServerHealth'
 import FileBrowser from '../components/remote/FileBrowser'
 import TerminalTabs from '../components/remote/Terminal'
 import { Checkup, Compare, Tunnels } from '../components/remote/ServerCare'
+import SecurityScan from '../components/remote/SecurityScan'
 import { AuditDialog, ClaudeDialog, ImportConfigDialog } from '../components/remote/ServerTools'
 
 const api = (): Window['laramac'] => window.laramac
@@ -28,7 +29,7 @@ const toInput = (s: SshServer): SshServerInput => ({
   startDir: s.startDir
 })
 
-type ServerTab = 'terminal' | 'files' | 'health' | 'checkup' | 'tunnels' | 'compare'
+type ServerTab = 'terminal' | 'files' | 'health' | 'checkup' | 'security' | 'tunnels' | 'compare'
 
 /** Left the Remote page at this time, so coming back after a while asks for Touch ID again. */
 let leftAt = 0
@@ -385,6 +386,11 @@ function Workspace({
               <Stethoscope size={14} /> Check-up
             </button>
           )}
+          {server.protocol === 'sftp' && (
+            <button role="tab" aria-selected={tab === 'security'} onClick={() => onTab('security')}>
+              <ShieldCheck size={14} /> Security
+            </button>
+          )}
           {server.protocol === 'sftp' && !server.readOnly && (
             <button role="tab" aria-selected={tab === 'tunnels'} onClick={() => onTab('tunnels')}>
               <Cable size={14} /> Tunnels
@@ -429,6 +435,7 @@ function Workspace({
         {seen.has('files') && <FilesPane server={server} passphrase={passphrase} onUnknownHost={onUnknownHost} onTerminalHere={server.protocol === 'sftp' && !server.readOnly ? (path) => (setCd({ path, n: Date.now() }), onTab('terminal')) : undefined} />}
       </div>
       {tab === 'checkup' && <Checkup server={server} passphrase={passphrase} onUnknownHost={onUnknownHost} />}
+      {tab === 'security' && <SecurityScan server={server} passphrase={passphrase} onUnknownHost={onUnknownHost} />}
       {tab === 'tunnels' && <Tunnels server={server} passphrase={passphrase} onUnknownHost={onUnknownHost} />}
       {tab === 'compare' && <Compare server={server} passphrase={passphrase} onUnknownHost={onUnknownHost} />}
       {tab === 'health' && <ServerHealth server={server} passphrase={passphrase} onUnknownHost={onUnknownHost} />}

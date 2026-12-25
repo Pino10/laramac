@@ -1,4 +1,6 @@
 import DbBrowser from '../components/DbBrowser'
+import DbCheckup from '../components/DbCheckup'
+import DbVersions from '../components/DbVersions'
 import DbExtras, { BackupsFolderButton } from '../components/DbExtras'
 import { useCallback, useEffect, useState } from 'react'
 import { ArrowUpRight, Download, Plus, Trash2, Upload, Copy } from 'lucide-react'
@@ -111,6 +113,7 @@ export default function Databases(): React.JSX.Element {
           { label: 'Tables', value: (dbs ?? []).reduce((n, d) => n + d.tables, 0), sub: `${(dbs ?? []).reduce((n, d) => n + d.rows, 0).toLocaleString()} rows` }
         ]}
       />
+      {engines.some((x) => x.status !== 'not-installed') && <DbVersions />}
       {sqlRunning.length === 0 && engines.some((x) => x.status !== 'not-installed') && (
         <NextLine
           action="Start it"
@@ -187,6 +190,7 @@ export default function Databases(): React.JSX.Element {
                       {browse === `${d.engine}/${d.name}` && (
                         <div className="db-browse">
                           <DbBrowser engine={d.engine as 'mysql' | 'mariadb'} name={d.name} />
+                          <DbCheckup engine={d.engine as 'mysql' | 'mariadb'} name={d.name} />
                           <DbExtras db={d} all={dbs ?? []} />
                         </div>
                       )}

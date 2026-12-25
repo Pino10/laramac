@@ -22,7 +22,7 @@ import { compareVersions } from './versions'
 import { scanCode } from './scanners'
 import { guideFor, HUNT_PASSES, joinPasses, repairPrompt } from './omegaguide'
 import { carryForward, changesLine, copyMissing, fingerprint, placeMemory, readMemory, type Decision, type Memory } from './omegamemory'
-import { copyRule, huntPrompt, liveLine, maskable, maskText, mergeOmega, omegaArgs, omegaEnv, omegaSettings, provePrompt, readJson, recheckPrompt } from './omegacore'
+import { copyRule, huntPrompt, liveLine, maskable, maskText, mergeOmega, CARRY_ON, limitEnds, omegaArgs, omegaEnv, omegaSettings, provePrompt, readJson, recheckPrompt } from './omegacore'
 import { omegaCounts, omegaFixGuideHtml, omegaMarkdown, omegaReportHtml, testPackReadme } from './omegareport'
 
 /** The first Claude Code whose sandbox hides sign-in files from commands on its own. */
@@ -163,6 +163,7 @@ async function sweep(work: string): Promise<void> {
   }
 }
 
+const limitWord = /\b(hit|reached)\b.{0,40}\blimit\b/i
 /** Runs Claude Code for one phase and follows what it does. */
 export function runPhase(bin: string, args: string[], env: NodeJS.ProcessEnv, cwd: string, minutes: number, onLine: (l: string) => void, onModel: (m: string) => void): Promise<void> {
   return new Promise((done, fail) => {
@@ -171,6 +172,7 @@ export function runPhase(bin: string, args: string[], env: NodeJS.ProcessEnv, cw
     let buf = ''
     let err = ''
     let result: { error?: string } | null = null
+    let lastText = ''
     const timer = setTimeout(() => {
       err += '\nIt ran out of time.'
       killTree(c)
@@ -182,8 +184,12 @@ export function runPhase(bin: string, args: string[], env: NodeJS.ProcessEnv, cw
       for (const l of lines) {
         const e = liveLine(l)
         if (e?.model) onModel(e.model)
-        if (e?.text) onLine(e.text)
-        if (e?.done) result = { error: e.error }
+        if (e?.text) onLine((lastText = e.text))
+        if (e?.done) {
+          result = { error: e.error }
+          // It has answered. A server it left running would hold the line open for hours.
+          setTimeout(() => killTree(c), 15_000).unref()
+        }
       }
     })
     c.stderr.on('data', (d) => (err = (err + d.toString()).slice(-20_000)))
@@ -196,7 +202,7 @@ export function runPhase(bin: string, args: string[], env: NodeJS.ProcessEnv, cw
       child = null
       if (cancelled) fail(new Error('Stopped.'))
       else if (result && !result.error) done()
-      else fail(new Error(result?.error || err.trim() || `It stopped with code ${code}.`))
+      else fail(new Error((limitWord.test(lastText) && lastText) || result?.error || err.trim() || `It stopped with code ${code}.`))
     })
   })
 }
@@ -309,11 +315,26 @@ export async function runOmega(o: OmegaRun, update: (p: number | null, l?: strin
       const local = other && !(p === 'recheck' && o.claudeRechecks)
       const model = local ? ['--model', o.local!.model] : modelArgs('deep', o.models)
       try {
-        await runPhase(bin, omegaArgs({ prompt, settingsFile, session: last, name: `Laramac Omega ${p}: ${o.name}`, model, effort: local ? undefined : 'high' }), local ? env : claudeEnv, work, minutes, (l) => {
-          push({}, l)
-          update(null, `Omega: ${l.slice(0, 80)}`)
-        }, (m) => push({ models: { ...(state?.models ?? {}), [p]: m } }))
-        return true
+        for (let waits = 0; ; waits++) {
+          try {
+            await runPhase(bin, omegaArgs({ prompt: waits ? CARRY_ON : prompt, resume: waits > 0, settingsFile, session: last, name: `Laramac Omega ${p}: ${o.name}`, model, effort: local ? undefined : 'high' }), local ? env : claudeEnv, work, minutes, (l) => {
+              push({}, l)
+              update(null, `Omega: ${l.slice(0, 80)}`)
+            }, (m) => push({ models: { ...(state?.models ?? {}), [p]: m } }))
+            return true
+          } catch (e) {
+            // A usage limit is a pause, not the end: wait for it, then go on in the same conversation.
+            const until = local || cancelled || waits > 2 ? null : limitEnds((e as Error).message)
+            if (!until) throw e
+            await sweep(work)
+            const say = `Your Claude limit is used up. Omega carries on by itself at ${until.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Leave Laramac open.`
+            push({}, say)
+            update(null, say)
+            while (!cancelled && Date.now() < until.getTime() + 90_000) await new Promise((r) => setTimeout(r, 3000))
+            if (cancelled) throw new Error('Stopped.')
+            push({}, 'Carrying on')
+          }
+        }
       } catch (e) {
         if (cancelled) throw e
         const why = explainFailure(local ? 'claude-local' : 'claude', (e as Error).message)

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, Check, Copy, Eye, FlaskConical, Lock, RotateCcw, ScrollText, Sparkles, Square, Swords } from 'lucide-react'
-import type { OmegaProgress, ReviewInfo, ReviewResult, ReviewerOption } from '@shared/types'
+import { AlertTriangle, Check, Copy, Eye, Lock, RotateCcw, ScrollText, Square, Swords } from 'lucide-react'
+import type { AiChoice, OmegaProgress, ReviewInfo, ReviewResult } from '@shared/types'
 import { useApp } from '../store'
+import AiPicker from './AiPicker'
 
 type Phase = OmegaProgress['phase']
 const STEPS: { id: Phase; title: string; text: string; icon: React.ReactNode }[] = [
@@ -87,25 +88,22 @@ export const sameProject = (a: string, b: string): boolean => {
  * reports what the evidence supports.
  */
 export default function Omega({ source, canRun, name, history, onResult }: { source: unknown; canRun: boolean; name: string; history: ReviewInfo[]; onResult: (r: ReviewResult) => void }): React.JSX.Element {
-  const { act, busy, settings, updateSettings } = useApp()
+  const { act, busy, settings } = useApp()
   const api = window.laramac
-  const [who, setWho] = useState<'claude' | 'deepseek' | 'own'>('claude')
+  const [ai, setAi] = useState<AiChoice | null>({ kind: 'claude' })
   const [claudeRechecks, setClaudeRechecks] = useState(true)
-  const [options, setOptions] = useState<ReviewerOption[]>([])
   const [ready, setReady] = useState<{ ok: boolean; note: string }>({ ok: true, note: '' })
   const [run, setRun] = useState<OmegaProgress | null>(null)
   const [consent, setConsent] = useState(false)
   const [downloads, setDownloads] = useState(false)
   const [retest, setRetest] = useState('')
   useEffect(() => {
-    void api.invoke('review:reviewers').then(setOptions)
     void api.invoke('omega:ready').then(setReady)
     void api.invoke('omega:state').then(setRun)
     return api.on('omega:changed', setRun)
   }, [api])
-  const deepseek = options.find((o) => o.id === 'claude-local' && o.llm)
-  const own = options.find((o) => o.id === 'claude-local' && !o.llm)
-  const other = who !== 'claude'
+  const other = ai?.kind === 'model'
+  const online = other && !/^https?:\/\/(127\.0\.0\.1|localhost)/.test(ai.baseUrl)
   const past = history.filter((h) => h.omega)
   const like = past.find((h) => sameProject(nameOf(h), name))
   // Known project: carry on from last time unless you say otherwise.
@@ -113,9 +111,8 @@ export default function Omega({ source, canRun, name, history, onResult }: { sou
   const running = run?.status === 'running'
 
   const start = async (): Promise<void> => {
-    if (who === 'deepseek' && deepseek?.llm) await updateSettings({ llm: deepseek.llm })
     const r = await act('review', () =>
-      api.invoke('review:run', { source, reviewer: who === 'claude' ? 'claude' : 'claude-local', focus: 'security', scanners: true, omega: { consent, downloads, ...(retest ? { retest } : {}), ...(other ? { claudeRechecks } : {}) } } as never)
+      api.invoke('review:run', { source, reviewer: other ? 'claude-local' : 'claude', focus: 'security', scanners: true, omega: { consent, downloads, ...(retest ? { retest } : {}), ...(other ? { claudeRechecks, ai } : {}) } } as never)
     )
     if (r) onResult(r)
   }
@@ -137,42 +134,7 @@ export default function Omega({ source, canRun, name, history, onResult }: { sou
 
       {!running && (
         <>
-          <div className="om-row">
-            <div className="field">
-              <label>Reviewed by</label>
-              <div className="reviewer-grid" role="radiogroup" aria-label="Reviewed by">
-                <button className="reviewer-card" role="radio" aria-checked={who === 'claude'} onClick={() => setWho('claude')}>
-                  <span className="reviewer-ic">
-                    <Sparkles size={16} />
-                  </span>
-                  <span className="reviewer-text">
-                    <strong>Claude</strong>
-                    <small>Recommended. Your Claude account, on the strongest model it has.</small>
-                  </span>
-                </button>
-                <button className="reviewer-card" role="radio" aria-checked={who === 'deepseek'} disabled={!deepseek?.installed} onClick={() => setWho('deepseek')}>
-                  <span className="reviewer-ic">
-                    <FlaskConical size={16} />
-                  </span>
-                  <span className="reviewer-text">
-                    <strong>DeepSeek</strong>
-                    <small>{deepseek?.installed ? 'Your DeepSeek key. The code it reads is sent to DeepSeek.' : 'Add your DeepSeek key under AI tools to use it.'}</small>
-                  </span>
-                </button>
-                {own && (
-                  <button className="reviewer-card" role="radio" aria-checked={who === 'own'} disabled={!own.installed} onClick={() => setWho('own')}>
-                    <span className="reviewer-ic">
-                      <FlaskConical size={16} />
-                    </span>
-                    <span className="reviewer-text">
-                      <strong>{own.name.replace('Claude Code on ', '')}</strong>
-                      <small>{own.installed ? 'The model chosen under AI tools. A small one will miss a lot: use a large one with a long context.' : 'Choose a model under AI tools to use it.'}</small>
-                    </span>
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
+          <AiPicker value={ai} onChange={setAi} agents label="Reviewed by" note="Claude is the strongest choice. Another AI misses more, and a small one misses a lot: use a large one with a long context." />
           {other && (
             <label className="check-row">
               <input type="checkbox" checked={claudeRechecks} onChange={(e) => setClaudeRechecks(e.target.checked)} /> Let Claude be the second reviewer. Recommended: other models miss more and raise more false alarms, and this uses far less of your Claude limit than a full review.
@@ -196,7 +158,7 @@ export default function Omega({ source, canRun, name, history, onResult }: { sou
             <Lock size={15} />
             <span>
               Tests run in macOS’s sandbox. They can write only in the private copy, cannot read the rest of your home folder, and cannot reach the internet{downloads ? ' except to download packages' : ''}. They can reach programs on this Mac’s own address, and are told to leave yours alone. The copy is
-              deleted at the end. The code Claude reads is sent to {who === 'claude' ? 'Anthropic' : `${who === 'deepseek' ? 'DeepSeek' : 'the model you chose'}${claudeRechecks ? ' and Anthropic' : ''}`}.
+              deleted at the end. The code it reads {!other ? 'is sent to Anthropic' : online ? `is sent to the provider of ${ai.model}${claudeRechecks ? ' and to Anthropic' : ''}` : claudeRechecks ? 'stays on this Mac in the first round, and is sent to Anthropic for the second' : 'stays on this Mac'}.
             </span>
           </div>
           <label className="check-row">
@@ -206,12 +168,12 @@ export default function Omega({ source, canRun, name, history, onResult }: { sou
             <input type="checkbox" checked={downloads} onChange={(e) => setDownloads(e.target.checked)} /> Allow package downloads (npm, Packagist, PyPI, GitHub), if the project’s packages are not installed yet
           </label>
           <div className="step-go">
-            <span className="hint">{why ?? 'This can take a few hours (six at the very most) and uses a good part of your AI limit. You can keep working.'}</span>
+            <span className="hint">{why ?? 'This can take a few hours (six at the very most) and uses a good part of your AI limit. When your Claude limit runs out it waits, then carries on by itself.'}</span>
             <button className="btn btn-primary" disabled={!!why || busy.has('review')} onClick={start}>
               {why && !ready.ok ? <AlertTriangle size={14} /> : <Swords size={14} />} {retest ? 'Start the retest' : 'Start Omega'}
             </button>
           </div>
-          {settings?.claudeModels && settings.claudeModels !== 'auto' && who === 'claude' && <div className="hint">You chose {settings.claudeModels === 'default' ? 'Claude Code’s own default model' : `Claude ${settings.claudeModels}`} for reviews, so Omega uses it too.</div>}
+          {settings?.claudeModels && settings.claudeModels !== 'auto' && !other && <div className="hint">You chose {settings.claudeModels === 'default' ? 'Claude Code’s own default model' : `Claude ${settings.claudeModels}`} for reviews, so Omega uses it too.</div>}
         </>
       )}
     </section>

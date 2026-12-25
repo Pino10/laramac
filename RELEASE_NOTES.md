@@ -1,3 +1,29 @@
+## New in 1.12.0: every AI you have, server security scans, and a deeper domain check
+
+**Remote servers: a security scan (new Security tab)**
+- **Finds what is unsafe and writes it up.** Every installed program on Ubuntu, Debian, AlmaLinux, Rocky and Alpine against the published problems, with the ones used in real attacks marked. The packages of the sites and apps on it. Settings, accounts, firewall and updates. And it knocks from your Mac to see which ports really answer from outside.
+- **An AI reads all of it and looks for more.** Claude, DeepSeek or any model you have. It gets the facts with passwords and keys taken out, and no way into the server. What it says counts as confirmed only when the fact it quotes is really there, and a second look tries to prove it wrong.
+- **Scan again after fixing.** Laramac says what is fixed, what is still there, what is new and what came back.
+- **A report** in PDF or Word, with the evidence, the command, how to check it and how to undo it. Windows servers work too, without the list per program.
+
+**Domain check goes deep again**
+- **Fuzzing is back**, with words made from the site itself. A page that says yes to everything no longer counts as a find.
+- **Go into each site:** hidden pages and folders, leftover files, API documents, addresses that answer strangers (only the names of the fields are kept), hidden parameters, certificates, old TLS and who runs the network. It slows down when a site struggles.
+- **Site by site** in the app and in the report.
+
+**Any AI, everywhere**
+- One choice of AI on the domain check, web scan, server scan, databases and Omega. **Add DeepSeek** takes one key, once.
+- Omega also runs on any server that speaks the format Claude Code uses, such as LM Studio or Ollama. Laramac checks which ones do.
+- **Omega waits for your Claude limit.** When it runs out, Omega says when it carries on, and goes on in the same conversation. Before, the second reviewer was cut off and nothing counted as proven.
+
+**Databases**
+- **Newer versions are on the Databases page**, with the button to update, the safe move to the next MySQL line, and the way back.
+- **Check-up for each database:** missing keys and indexes, old formats, numbers about to run out, passwords kept too short. You get the SQL.
+- **Ask in plain words.** The AI sees table and column names, never your rows. Laramac runs its query read-only.
+
+**Services**
+- Open any service to see its memory, processor use, how long it runs and the end of its log, and to restart it.
+
 ## New in 1.11.0: Omega remembers, and the web scan signs in
 
 **Omega and code reviews**
