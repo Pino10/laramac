@@ -1,3 +1,10 @@
+## New in 1.14.1
+
+- Fixed: MySQL (and other services) could keep running unseen after being stopped and started quickly. Laramac then said "stopped" and the next start failed with "stopped unexpectedly".
+- A start now waits for the stop before it, and two starts at once make one.
+- If an earlier copy of a service was left running, Laramac stops it before starting a new one.
+- If another program is using the port, Laramac says so instead of saying the service started.
+
 ## New in 1.14.0: solutions that are proven, sharper attacks, and your whole network
 
 **Omega**
