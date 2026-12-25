@@ -1,3 +1,4 @@
+import WhatIsChecked, { TAB_HELP } from '../components/remote/Guide'
 import { useEffect, useRef, useState } from 'react'
 import { Activity, Bot, Cable, ClipboardList, GitCompareArrows, Stethoscope, ExternalLink, FileText, Folder, KeyRound, Lock, Network, Pencil, Server, Plus, ShieldAlert, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react'
 import type { SshServer, SshServerInput } from '@shared/types'
@@ -435,12 +436,14 @@ function Workspace({
           <X size={14} /> Disconnect
         </button>
       </PageHead>
+      <p className="tab-help">{TAB_HELP[tab]}</p>
       <div style={{ display: tab === 'terminal' ? 'block' : 'none' }}>
         {seen.has('terminal') && <TerminalTabs server={server} passphrase={passphrase} visible={tab === 'terminal'} onUnknownHost={onUnknownHost} cd={cd} />}
       </div>
       <div style={{ display: tab === 'files' ? 'block' : 'none' }}>
         {seen.has('files') && <FilesPane server={server} passphrase={passphrase} onUnknownHost={onUnknownHost} onTerminalHere={server.protocol === 'sftp' && !server.readOnly ? (path) => (setCd({ path, n: Date.now() }), onTab('terminal')) : undefined} />}
       </div>
+      {(tab === 'checkup' || tab === 'security') && <WhatIsChecked key={tab} deep={tab === 'security'} />}
       {tab === 'checkup' && <Checkup server={server} passphrase={passphrase} onUnknownHost={onUnknownHost} />}
       {tab === 'security' && <SecurityScan server={server} passphrase={passphrase} onUnknownHost={onUnknownHost} />}
       {tab === 'tunnels' && <Tunnels server={server} passphrase={passphrase} onUnknownHost={onUnknownHost} />}
