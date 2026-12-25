@@ -40,6 +40,8 @@ export function explainUpdateError(raw: string): UpdateExplanation {
   if (needsFreshVendor(text)) {
     return { hint: 'A package in this site was installed from source and its .git folder is missing, so Composer cannot update it in place. Delete the vendor folder and run composer install, then update again.', packages: [] }
   }
+  // A server you sign in to is not a download site: its own words say more.
+  if (/waiting for handshake|did not answer the sign-in|server took too long/i.test(text)) return { hint: null, packages: [] }
   if (/ENOTFOUND|EAI_AGAIN|getaddrinfo|Could not resolve host|curl error 6\b|ECONNREFUSED|ETIMEDOUT|ECONNRESET|timed out|curl error 28\b|network is unreachable/i.test(text)) {
     return { hint: 'Laramac could not reach the download site. Check your internet or VPN and try again.', packages: [] }
   }
