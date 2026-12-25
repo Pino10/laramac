@@ -515,7 +515,7 @@ html[data-material='liquid-glass'] .main,
 }
 .icon-btn[aria-pressed='true'] {
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-ink);
 }
 .icon-btn:disabled {
   opacity: 0.4;
@@ -1213,7 +1213,7 @@ html[data-material='vibrancy'] .sidebar {
   border-radius: 16px;
   display: grid;
   place-items: center;
-  color: #fff;
+  color: var(--accent-ink);
   background: var(--accent);
 }
 .mcp-body {
@@ -1327,7 +1327,7 @@ html[data-material='vibrancy'] .sidebar {
   background: var(--ok-soft);
 }
 .update-mark[data-new='true'] {
-  color: #fff;
+  color: var(--accent-ink);
   background: var(--accent);
 }
 .changelog {
@@ -6011,7 +6011,7 @@ button.ov-chip:hover { transform: translateY(-1px); background: color-mix(in srg
 
 /* ---------- Your sites: the round plus ---------- */
 .ys-new-fab { display: grid; place-items: center; align-content: center; gap: 8px; border: 0; background: transparent; color: var(--ink-2); font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; min-height: 72px; }
-.fab { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; color: #fff; background: linear-gradient(140deg, rgb(var(--a1-rgb)), rgb(var(--a2-rgb))); box-shadow: 0 12px 28px -10px rgb(var(--a1-rgb) / .8), inset 0 1px 0 rgba(255,255,255,.4); transition: transform .3s var(--spring, ease), box-shadow .3s ease; }
+.fab { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; color: var(--accent-ink); background: linear-gradient(140deg, rgb(var(--a1-rgb)), rgb(var(--a2-rgb))); box-shadow: 0 12px 28px -10px rgb(var(--a1-rgb) / .8), inset 0 1px 0 rgba(255,255,255,.4); transition: transform .3s var(--spring, ease), box-shadow .3s ease; }
 .ys-new-fab:hover .fab { transform: scale(1.08) rotate(90deg); box-shadow: 0 16px 36px -10px rgb(var(--a1-rgb) / .9), inset 0 1px 0 rgba(255,255,255,.4); }
 .ys-new-fab:focus-visible .fab { outline: 2px solid var(--accent); outline-offset: 3px; }
 
@@ -6337,21 +6337,11 @@ html[data-glass='studio'][data-tone='light'] .code-hero {
 .ov-traffic .spark { position: relative; left: auto; right: auto; bottom: auto; }
 .ov-traffic .ov-chips { position: relative; }
 
-/* ---------- Laramac Code and MacSec in Settings ---------- */
-.family { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; margin-bottom: 14px; }
-.family-card { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; padding: 16px 18px; border-radius: 20px; overflow: hidden; background: var(--surface, rgba(255,255,255,.05)); box-shadow: 0 0 0 .5px var(--glass-hair, rgba(255,255,255,.12)); }
-.family-card::before { content: ''; position: absolute; inset: -60% -20% auto 40%; height: 160%; background: radial-gradient(closest-side, color-mix(in srgb, var(--g1) 24%, transparent), transparent); pointer-events: none; }
-.family-icon { grid-row: span 2; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; color: #fff; background: linear-gradient(145deg, var(--g1), var(--g2)); box-shadow: 0 10px 22px -10px var(--g2), inset 0 1px 0 rgba(255,255,255,.4); }
-.family-text { display: grid; gap: 4px; }
-.family-text strong { font-size: 15px; font-weight: 600; }
-.family-text span { font-size: 12.5px; line-height: 1.5; color: var(--ink-2); }
-.family-actions { grid-column: 2; display: flex; gap: 8px; align-items: center; margin-top: 6px; position: relative; }
-
 /* ---------- API client: a useful empty state and response metrics ---------- */
 .apic-empty { display: grid; justify-items: center; align-content: center; text-align: center; gap: 10px; min-height: 320px; padding: 30px 20px; }
 .apic-empty strong { font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
 .apic-empty .hint { max-width: 52ch; line-height: 1.55; }
-.apic-empty-icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 18px; margin-bottom: 4px; color: #fff; background: linear-gradient(145deg, rgb(var(--a1-rgb)), rgb(var(--a2-rgb))); box-shadow: 0 14px 30px -12px rgb(var(--a1-rgb) / .8), inset 0 1px 0 rgba(255,255,255,.35); }
+.apic-empty-icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 18px; margin-bottom: 4px; color: var(--accent-ink); background: linear-gradient(145deg, rgb(var(--a1-rgb)), rgb(var(--a2-rgb))); box-shadow: 0 14px 30px -12px rgb(var(--a1-rgb) / .8), inset 0 1px 0 rgba(255,255,255,.35); }
 .apic-empty-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
 .apic-tips { display: flex; gap: 8px 18px; flex-wrap: wrap; justify-content: center; margin-top: 14px; font-size: 12px; color: var(--ink-3); }
 .apic-tips kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 6px; font: inherit; font-size: 11px; background: var(--sel); box-shadow: inset 0 -1px 0 var(--line-strong, rgba(127,127,127,.2)); }
@@ -7537,3 +7527,18 @@ html[data-glass='hound'] .update-mark, html[data-glass='hound'] .icon-btn[aria-p
 @media (prefers-reduced-motion: reduce) { .svc-more svg { transition: none; } }
 .row-svc > .end, .row-db > .end { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .db-extras > .pd-note { margin: 0 0 8px; }
+
+/* An Omega review that can go on */
+.om-paused { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 13px 15px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--line)); background: color-mix(in srgb, var(--warn) 7%, transparent); }
+.om-paused > div { flex: 1 1 320px; display: grid; gap: 3px; }
+.om-paused > div span { font-size: 12.5px; line-height: 1.5; color: var(--ink-2); }
+.om-paused-go { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* One button for the things you need now and then */
+.more { position: relative; }
+.more-list { position: absolute; z-index: 40; top: calc(100% + 6px); right: 0; width: 300px; padding: 6px; display: grid; gap: 2px; border-radius: 14px; border: 1px solid var(--line-strong); background: var(--surface-2); box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.6); }
+.more-list button { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; align-items: start; padding: 9px 10px; border: 0; border-radius: 9px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.more-list button:hover, .more-list button:focus-visible { background: var(--sel); outline: none; }
+.more-list svg { width: 15px; height: 15px; margin-top: 2px; color: var(--ink-3); }
+.more-list strong { display: block; font-size: 13px; font-weight: 550; }
+.more-list small { display: block; margin-top: 1px; font-size: 12px; line-height: 1.4; color: var(--ink-3); }

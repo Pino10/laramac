@@ -65,7 +65,10 @@ export default function StackMap(): React.JSX.Element {
     // PHP versions
     const phpRunning = running('php')
     const installedPhp = php.filter((p) => p.installed)
-    if (installedPhp.length === 0) {
+    // The list of versions comes from the internet and can take a moment. PHP itself is known at once.
+    if (installedPhp.length === 0 && svc('php') && svc('php')!.status !== 'not-installed') {
+      nodes.push({ id: 'php', col: 2, name: 'PHP', meta: svc('php')!.version ?? 'Installed', status: svc('php')!.status, live: phpRunning, onClick: go('php') })
+    } else if (installedPhp.length === 0) {
       nodes.push({ id: 'php-none', col: 2, name: 'Add PHP', meta: 'Any version', status: 'not-installed', live: false, ghost: true, onClick: go('php') })
     }
     for (const p of installedPhp) {

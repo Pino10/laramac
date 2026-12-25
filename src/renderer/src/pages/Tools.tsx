@@ -38,7 +38,7 @@ type Way = 'account' | 'local' | 'more'
 /** Three plain ways to use AI, and one drawer for everything else. Only the chosen one is shown. */
 const WAYS: { id: Way; title: string; text: string }[] = [
   { id: 'account', title: 'Use my Claude account', text: 'Claude Code with your own sign-in. The strongest choice.' },
-  { id: 'local', title: 'Use a model on this Mac', text: 'LM Studio, Ollama and others. Private: nothing leaves your Mac.' },
+  { id: 'local', title: 'Use another AI', text: 'DeepSeek or another online one with your key, or LM Studio and Ollama: private, on this Mac.' },
   { id: 'more', title: 'Other tools', text: 'Codex, Gemini CLI, OpenCode, Burp Suite and more.' }
 ]
 const LOCAL_TOOLS = ['lmstudio', 'ollama', 'vmlx', 'omlx']

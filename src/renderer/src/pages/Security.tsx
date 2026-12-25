@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import SkillPicker from '../components/SkillPicker'
 import Omega, { OmegaFiles } from '../components/Omega'
-import { Bot, Download, FileText, FolderOpen, GitBranch, Globe2, KeyRound, Laptop, ListChecks, Package, FileArchive, Radar, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
+import { Bot, Download, FileText, FolderOpen, GitBranch, Globe2, KeyRound, Laptop, ListChecks, Package, FileArchive, Radar, RotateCcw, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
 import type { PickedZip, ReviewFinding, ReviewerKind, ReviewerOption, AuditResult, GitHubRepo, ReviewFocus, ReviewInfo, ReviewResult } from '@shared/types'
 import { ReviewOwasp } from '../components/OwaspList'
 import SkillPacks, { PacksAsk } from '../components/SkillPacks'
@@ -9,6 +9,7 @@ import { useApp } from '../store'
 import { PageHead } from '../ui'
 import { Answer } from '../components/Answer'
 import Recon from './Recon'
+import { DeepSeekKey } from '../components/AiPicker'
 import WebCheck from '../components/WebCheck'
 
 type SourceKind = 'site' | 'github' | 'git' | 'zip'
@@ -72,6 +73,8 @@ export default function Security(): React.JSX.Element {
   const [mode, setMode] = useState<'standard' | 'omega'>('standard')
   const [zip, setZip] = useState<PickedZip | null>(null)
   const [over, setOver] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const [again, setAgain] = useState<string | null>(null)
   const [second, setSecond] = useState(true)
   const pickZip = async (dropped: string[] | null): Promise<void> => {
     const r = await act('pick-zip', () => api.invoke('review:pick-zip', dropped))
@@ -351,7 +354,26 @@ export default function Security(): React.JSX.Element {
                       {!r.installed && <span className="tag">Not set up</span>}
                     </button>
                   ))}
+                  {reviewers.length > 0 && !reviewers.some((r) => /DeepSeek/.test(r.name)) && (
+                    <button className="reviewer-card" aria-expanded={adding} onClick={() => setAdding(!adding)}>
+                      <span className="reviewer-ic">
+                        <KeyRound size={16} />
+                      </span>
+                      <span className="reviewer-text">
+                        <strong>Add DeepSeek</strong>
+                        <small>Paste a key once. It then works everywhere, Omega too.</small>
+                      </span>
+                    </button>
+                  )}
                 </div>
+                {adding && (
+                  <DeepSeekKey
+                    onAdded={() => {
+                      setAdding(false)
+                      void api.invoke('review:reviewers').then(setReviewers)
+                    }}
+                  />
+                )}
                 {reviewers.some((r) => !r.installed && r.id !== 'claude') && (
                   <div className="hint">
                     {reviewers.filter((r) => !r.installed && r.id !== 'claude').length} more reviewers ({reviewers.filter((r) => !r.installed && r.id !== 'claude').map((r) => r.name).join(', ')}) appear here once they are set up.{' '}
@@ -454,6 +476,7 @@ export default function Security(): React.JSX.Element {
 
           {mode === 'omega' && (
           <Omega
+            again={again}
             source={sourceNow()}
             canRun={canRun}
             name={kind === 'site' ? site : kind === 'github' && connected ? repo : kind === 'zip' ? (zip?.name ?? '') : (url.trim().replace(/\.git$/, '').split('/').filter(Boolean).pop() ?? '')}
@@ -514,6 +537,21 @@ export default function Security(): React.JSX.Element {
                       </div>
                     </button>
                     <Counts counts={h.counts} secrets={h.secrets} omega={!!h.omega} />
+                    {h.omega && sites.some((s) => s.path === h.folder) && (
+                      <button
+                        className="btn btn-sm"
+                        title="Omega runs every old test again and says what is fixed"
+                        onClick={() => {
+                          setMode('omega')
+                          setKind('site')
+                          setSite(sites.find((s) => s.path === h.folder)!.name)
+                          setAgain(h.id)
+                          setTimeout(() => document.getElementById('omega')?.scrollIntoView({ behavior: 'smooth' }), 80)
+                        }}
+                      >
+                        <RotateCcw size={12} /> Retest
+                      </button>
+                    )}
                     {h.session && !h.remote && (
                       <button className="btn btn-sm" title="Opens the same Claude Code conversation in Terminal" onClick={() => act('review-cont', () => api.invoke('review:continue', h.id, 'terminal'))}>
                         <Sparkles size={12} /> Continue in Claude Code

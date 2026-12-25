@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import Tools from './Tools'
-import Family from '../components/Family'
 import { FolderOpen, RotateCcw, Search, X } from 'lucide-react'
 import { SETTINGS_INDEX } from '../settingsIndex'
 import type { AppSettings, ResetOptions } from '@shared/types'
@@ -259,7 +258,6 @@ export default function Settings(): React.JSX.Element {
       </div>
 
       <h2 className="section-title">Terminal and editor</h2>
-      <Family only="macsec" />
       <Tools part="more" />
 
       <h2 className="section-title">Remote servers</h2>
@@ -354,7 +352,7 @@ export default function Settings(): React.JSX.Element {
             [
               ['hound', 'Hound', 'Black, white and grey in the Outfit typeface. Calm and sharp. The default.'],
               ['spectrum', 'Spectrum', 'Deep, dark and bold, in your accent colour.'],
-              ['ion', 'Ion', 'MacSec’s look: deep space lit in ion blue and violet, over a faint grid.']
+              ['ion', 'Ion', 'Deep space lit in ion blue and violet, over a faint grid.']
             ] as const
           ).map(([id, label, hint]) => (
             <button key={id} className="gp-tile" role="radio" aria-checked={(settings.glassStyle ?? 'hound') === id} onClick={() => updateSettings({ glassStyle: id })}>
@@ -435,6 +433,13 @@ export default function Settings(): React.JSX.Element {
           >
             {busy.has('check-update') ? 'Checking' : 'Check now'}
           </button>
+        </div>
+        <div className="row row-set">
+          <div className="row-main">
+            <div className="row-title">Start what was running</div>
+            <div className="row-sub">When you open Laramac, it starts the services and dev servers that were on when you closed it. After an update it always does.</div>
+          </div>
+          <Switch on={settings.resumeServices === true} label="Start what was running" onChange={() => updateSettings({ resumeServices: !settings.resumeServices })} />
         </div>
         <div className="row row-set">
           <div className="row-main">

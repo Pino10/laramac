@@ -8,6 +8,7 @@ import ServerHealth from '../components/ServerHealth'
 import FileBrowser from '../components/remote/FileBrowser'
 import TerminalTabs from '../components/remote/Terminal'
 import { Checkup, Compare, Tunnels } from '../components/remote/ServerCare'
+import MoreMenu from '../components/MoreMenu'
 import SecurityScan from '../components/remote/SecurityScan'
 import { AuditDialog, ClaudeDialog, ImportConfigDialog } from '../components/remote/ServerTools'
 
@@ -402,28 +403,18 @@ function Workspace({
             </button>
           )}
         </div>
-        {settings?.serversClaude && server.protocol === 'sftp' && (
-          <>
-            <button className="btn btn-quiet" title="Have Claude look for trouble. It reads a cleaned, read only report and never gets a way in." onClick={() => setTool('troubleshoot')}>
-              <Bot size={14} /> Troubleshoot
-            </button>
-            <button className="btn btn-quiet" onClick={() => setTool('ask')}>
-              <Bot size={14} /> Ask Claude
-            </button>
-          </>
-        )}
-        <button className="btn btn-quiet" title="What was done on this server from Laramac" onClick={() => setTool('audit')}>
-          <ClipboardList size={14} /> Record
-        </button>
-        {server.protocol === 'sftp' && !server.readOnly && (
-          <button
-            className="btn btn-quiet"
-            title="Open in the macOS Terminal app"
-            onClick={() => act(`ssh-${server.id}`, () => api().invoke('ssh:terminal', server.id))}
-          >
-            <ExternalLink size={14} /> Terminal app
-          </button>
-        )}
+        <MoreMenu
+          items={[
+            ...(settings?.serversClaude && server.protocol === 'sftp'
+              ? [
+                  { label: 'Troubleshoot', hint: 'Claude reads a cleaned report and looks for trouble', icon: <Bot />, run: () => setTool('troubleshoot') },
+                  { label: 'Ask Claude', hint: 'A question about this server', icon: <Bot />, run: () => setTool('ask') }
+                ]
+              : []),
+            { label: 'Record', hint: 'What was done here from Laramac', icon: <ClipboardList />, run: () => setTool('audit') },
+            ...(server.protocol === 'sftp' && !server.readOnly ? [{ label: 'Open in the Terminal app', icon: <ExternalLink />, run: () => void act(`ssh-${server.id}`, () => api().invoke('ssh:terminal', server.id)) }] : [])
+          ]}
+        />
         <button className="btn" onClick={onClose}>
           <X size={14} /> Disconnect
         </button>

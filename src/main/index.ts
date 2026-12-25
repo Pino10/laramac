@@ -792,7 +792,6 @@ function registerIpc(): void {
     await jobs.run('Getting the Laramac Code app', (u) => installApp(u))
     return ideStatus()
   })
-  handle('macsec:status', () => ({ installed: existsSync('/Applications/MacSec.app') || existsSync(join(homedir(), 'Applications', 'MacSec.app')) }))
   handle('editors:choose-app', async () => {
     if (!mainWindow) return null
     const r = await dialog.showOpenDialog(mainWindow, { title: 'Choose the app to open your code with', buttonLabel: 'Use this app', defaultPath: '/Applications', properties: ['openFile'], filters: [{ name: 'Apps', extensions: ['app'] }] })
@@ -990,7 +989,15 @@ function registerIpc(): void {
     return info
   })
   handle('app:changelog', () => releaseNotes())
-  handle('app:install-update', () => jobs.run('Updating Laramac', (update) => installUpdate(update)))
+  handle('app:install-update', () => {
+    // A review survives a restart. A server scan, a web scan or an install does not.
+    const busy = jobs.list().find((j) => j.status === 'running' && !/^(Omega|Checking for updates|Looking)/.test(j.label))
+    if (busy) throw new ValidationError(`Laramac is still busy: ${busy.label}. Update when it is done.`)
+    return jobs.run('Updating Laramac', async (update) => {
+      rememberRunning()
+      await installUpdate(update)
+    })
+  })
   handle('app:reset', async (opts) => {
     const o = (opts ?? {}) as ResetOptions
     const clean: ResetOptions = { settings: o.settings === true, software: o.software === true, data: o.data === true, system: o.system === true }
@@ -1216,6 +1223,19 @@ function registerIpc(): void {
   // ---- Omega: its progress, stopping it, and the reports it leaves
   omega.onOmega((p) => send('omega:changed', p))
   handle('omega:state', () => omega.omegaState())
+  handle('omega:paused', () => omega.pausedOmegas())
+  handle('omega:drop', (id) => {
+    omega.dropOmega(String(id))
+    return omega.pausedOmegas()
+  })
+  handle('omega:continue', async (id, how) => {
+    const p = omega.pausedOmegas().find((x) => x.id === id)
+    if (!p) throw new ValidationError('That review can no longer go on. Start a new one.')
+    const m = omega.pausedModel(p.id)
+    const result = await jobs.run(`Omega review of ${p.name}`, (update) => omega.continueOmega(p.id, how === 'report' ? 'report' : 'go', m && models.serverFor(m.baseUrl, m.model), update))
+    activity.push('success', `Omega finished ${p.name}`, `${result.omega?.proven ?? 0} proven, ${result.omega?.possible ?? 0} possible. Open Code review, Past reviews to read it.`)
+    return result
+  })
   handle('omega:cancel', () => omega.cancelOmega())
   handle('omega:ready', () => {
     const bin = findCli(['claude'])
@@ -1847,7 +1867,9 @@ function registerIpc(): void {
       }
     }
   }
-  const mysqlLine = async (): Promise<HealthBoard['mysql']> => {
+  /** The next MySQL line without holding up a page: when the answer is slow, it is there next time. */
+  const mysqlNextSoon = (): Promise<string | null> => Promise.race([mysqlNext(), new Promise<null>((r) => setTimeout(() => r(null), 1200))])
+  const mysqlLine = async (wait = false): Promise<HealthBoard['mysql']> => {
     const current = activeMysql()
     if (!current) return null
     const running = services.list().find((x) => x.id === 'mysql')?.status === 'running'
@@ -1858,7 +1880,7 @@ function registerIpc(): void {
     } catch {
       previous = null
     }
-    return { current, next: minorOf(current) === '8.4' ? await mysqlNext() : null, databases, previous }
+    return { current, next: minorOf(current) === '8.4' ? await (wait ? mysqlNext() : mysqlNextSoon()) : null, databases, previous }
   }
   const boardNow = async (): Promise<HealthBoard> => {
     let free: number | null = null
@@ -1900,7 +1922,7 @@ function registerIpc(): void {
   handle('db:versions', async (fresh) => {
     if (fresh === true) nextMysqlLine = null
     const found = await checkDatabases().catch(() => ({ items: [], notes: ['Could not look for newer versions. Check your internet connection.'] }))
-    return { mysql: await mysqlLine(), ...found }
+    return { mysql: await mysqlLine(true), ...found }
   })
   handle('health:board', () => boardNow())
   handle('backups:now', async () => {
@@ -4280,9 +4302,39 @@ app.whenReady().then(() => {
   if (getSettings().dumps) dumps.startDumpServer().catch((err) => activity.push('error', 'The Dumps window could not start', (err as Error).message))
   app.on('activate', showWindow)
   void refreshLoginShellPaths()
+  void bringBack().catch(() => undefined)
   setTimeout(() => void backgroundChecks(), 8000)
   setInterval(() => void backgroundChecks(), 6 * 60 * 60 * 1000)
 })
+
+const runningFile = (): string => join(dirs.root(), 'was-running.json')
+/** What runs now, so it can come back after an update (or after every start, when you chose that). */
+function rememberRunning(): void {
+  try {
+    const dev = listSites().filter((s) => s.dev?.running).map((s) => s.name)
+    writeFileSync(runningFile(), JSON.stringify({ services: services.list().filter((s) => s.status === 'running').map((s) => s.id), dev }), { mode: 0o600 })
+  } catch {
+    /* it is only a convenience */
+  }
+}
+async function bringBack(): Promise<void> {
+  if (!existsSync(runningFile())) return
+  let was: { services?: unknown; dev?: unknown } = {}
+  try {
+    was = JSON.parse(readFileSync(runningFile(), 'utf8')) as typeof was
+  } catch {
+    /* unreadable: start nothing */
+  }
+  rmSync(runningFile(), { force: true })
+  const ids = Array.isArray(was.services) ? was.services : []
+  for (const s of services.list()) if (ids.includes(s.id) && s.status === 'stopped') await services.start(s.id)
+  const dev = Array.isArray(was.dev) ? was.dev : []
+  for (const site of listSites()) {
+    const cfg = getSettings().siteConfig[site.name]?.dev
+    if (cfg && !site.dev?.running && dev.includes(site.name)) await startDev(site, cfg).catch((e: Error) => activity.push('error', `${site.name} did not start again`, e.message.slice(0, 200)))
+  }
+  notifySitesChanged()
+}
 
 const announced = new Set<string>()
 /** Looks for a newer Laramac and newer PHP builds, and says so once per version. */
@@ -4322,7 +4374,8 @@ app.on('before-quit', (event) => {
   quitting = true
   ssh.disconnectAll()
   dumps.stopDumpServer()
-  void Promise.allSettled([stopAllTunnels(), services.stopAll(), stopAllFpm(), stopAllDev(), stopAllWorkers(), stopAllBackends(), Promise.resolve(stopAllRuns())]).then(() => {
+  if (getSettings().resumeServices) rememberRunning()
+  void Promise.allSettled([omega.leaveOmega(), stopAllTunnels(), services.stopAll(), stopAllFpm(), stopAllDev(), stopAllWorkers(), stopAllBackends(), Promise.resolve(stopAllRuns())]).then(() => {
     stopDnsServer()
     app.exit(0)
   })

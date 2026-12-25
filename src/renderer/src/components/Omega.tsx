@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, Check, Copy, Eye, Lock, RotateCcw, ScrollText, Square, Swords } from 'lucide-react'
-import type { AiChoice, OmegaProgress, ReviewInfo, ReviewResult } from '@shared/types'
+import { AlertTriangle, Check, Copy, Eye, Lock, Play, RotateCcw, ScrollText, Square, Swords } from 'lucide-react'
+import type { AiChoice, OmegaPaused, OmegaProgress, ReviewInfo, ReviewResult } from '@shared/types'
 import { useApp } from '../store'
 import AiPicker from './AiPicker'
+import { useAsk } from './Ask'
 
 type Phase = OmegaProgress['phase']
 const STEPS: { id: Phase; title: string; text: string; icon: React.ReactNode }[] = [
@@ -12,6 +13,7 @@ const STEPS: { id: Phase; title: string; text: string; icon: React.ReactNode }[]
   { id: 'recheck', title: 'Recheck', text: 'A second reviewer repeats every test and tries to prove it wrong', icon: <RotateCcw size={15} /> },
   { id: 'report', title: 'Report', text: 'Laramac checks the evidence and writes it up', icon: <ScrollText size={15} /> }
 ]
+const PHASE = { hunt: 'reading the code', prove: 'attacking the copy', recheck: 'the second reviewer was at work' }
 const MODEL_WORD = (m?: string): string => (m ? m.replace(/^claude-/, '').replace(/-(\d+)-(\d+).*$/, ' $1.$2').replace(/^\w/, (c) => c.toUpperCase()) : '')
 
 const elapsed = (ms: number): string => {
@@ -87,7 +89,7 @@ export const sameProject = (a: string, b: string): boolean => {
  * Omega review: tests a private copy of the project the way a careful tester would, twice, and only
  * reports what the evidence supports.
  */
-export default function Omega({ source, canRun, name, history, onResult }: { source: unknown; canRun: boolean; name: string; history: ReviewInfo[]; onResult: (r: ReviewResult) => void }): React.JSX.Element {
+export default function Omega({ source, canRun, name, history, again, onResult }: { again: string | null; source: unknown; canRun: boolean; name: string; history: ReviewInfo[]; onResult: (r: ReviewResult) => void }): React.JSX.Element {
   const { act, busy, settings } = useApp()
   const api = window.laramac
   const [ai, setAi] = useState<AiChoice | null>({ kind: 'claude' })
@@ -97,17 +99,20 @@ export default function Omega({ source, canRun, name, history, onResult }: { sou
   const [consent, setConsent] = useState(false)
   const [downloads, setDownloads] = useState(false)
   const [retest, setRetest] = useState('')
+  const [paused, setPaused] = useState<OmegaPaused[]>([])
+  const [ask, askDialog] = useAsk()
   useEffect(() => {
     void api.invoke('omega:ready').then(setReady)
     void api.invoke('omega:state').then(setRun)
     return api.on('omega:changed', setRun)
   }, [api])
+  useEffect(() => void api.invoke('omega:paused').then(setPaused), [api, run?.status])
   const other = ai?.kind === 'model'
   const online = other && !/^https?:\/\/(127\.0\.0\.1|localhost)/.test(ai.baseUrl)
   const past = history.filter((h) => h.omega)
   const like = past.find((h) => sameProject(nameOf(h), name))
   // Known project: carry on from last time unless you say otherwise.
-  useEffect(() => setRetest(like?.id ?? ''), [like?.id, name])
+  useEffect(() => setRetest(again && past.some((h) => h.id === again) ? again : (like?.id ?? '')), [like?.id, name, again]) // eslint-disable-line react-hooks/exhaustive-deps
   const running = run?.status === 'running'
 
   const start = async (): Promise<void> => {
@@ -115,6 +120,15 @@ export default function Omega({ source, canRun, name, history, onResult }: { sou
       api.invoke('review:run', { source, reviewer: other ? 'claude-local' : 'claude', focus: 'security', scanners: true, omega: { consent, downloads, ...(retest ? { retest } : {}), ...(other ? { claudeRechecks, ai } : {}) } } as never)
     )
     if (r) onResult(r)
+  }
+  const goOn = async (id: string, how: 'go' | 'report'): Promise<void> => {
+    const r = await act('review', () => api.invoke('omega:continue', id, how))
+    if (r) onResult(r)
+  }
+  const drop = async (p: OmegaPaused): Promise<void> => {
+    if (!(await ask({ title: `Throw away the paused review of ${p.name}? What it found so far is lost.`, yesNo: true, confirm: 'Throw away', danger: true }))) return
+    const l = await act('omega-drop', () => api.invoke('omega:drop', p.id))
+    if (l) setPaused(l)
   }
   const why = !canRun ? 'Choose what to review in step 1.' : !ready.ok ? ready.note : !consent ? 'Tick the box to agree first.' : null
 
@@ -132,6 +146,31 @@ export default function Omega({ source, canRun, name, history, onResult }: { sou
 
       {run && (running || run.status === 'failed') ? <Live run={run} onStop={() => void api.invoke('omega:cancel')} /> : <Steps at={-1} />}
 
+      {!running &&
+        paused.map((p) => (
+          <div key={p.id} className="om-paused">
+            <div>
+              <strong>{p.name} is paused, and nothing is lost</strong>
+              <span>
+                It stopped while {PHASE[p.phase]}. {p.why} Paused {new Date(p.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}, kept for two weeks.
+              </span>
+            </div>
+            <span className="om-paused-go">
+              <button className="btn btn-primary btn-sm" disabled={busy.has('review')} onClick={() => void goOn(p.id, 'go')}>
+                <Play size={13} /> Carry on
+              </button>
+              {p.canReport && (
+                <button className="btn btn-sm" title="Without the steps that are missing, less counts as proven" disabled={busy.has('review')} onClick={() => void goOn(p.id, 'report')}>
+                  Report as it is
+                </button>
+              )}
+              <button className="btn btn-sm btn-quiet" onClick={() => void drop(p)}>
+                Throw away
+              </button>
+            </span>
+          </div>
+        ))}
+      {askDialog}
       {!running && (
         <>
           <AiPicker value={ai} onChange={setAi} agents label="Reviewed by" note="Claude is the strongest choice. Another AI misses more, and a small one misses a lot: use a large one with a long context." />

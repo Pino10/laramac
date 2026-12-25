@@ -966,6 +966,8 @@ export interface AppSettings {
   packsAsk?: 'yes' | 'no'
   /** Show the Ask Claude and Troubleshoot buttons on remote servers. Off until you switch it on. */
   serversClaude?: boolean
+  /** Start what was running when Laramac opens. After an update it always does. */
+  resumeServices?: boolean
   /** Close idle Remote pages behind Touch ID or your Mac password after this many minutes. 0 is never. */
   remoteLockMinutes?: number
   /** How many files copy at once to a server. */
@@ -1082,7 +1084,7 @@ export interface OmegaProgress {
   id: string
   name: string
   reviewer: string
-  status: 'running' | 'done' | 'failed' | 'stopped'
+  status: 'running' | 'done' | 'failed' | 'stopped' | 'paused'
   phase: 'copy' | 'hunt' | 'prove' | 'recheck' | 'report'
   startedAt: number
   lines: { at: number; text: string }[]
@@ -1090,6 +1092,19 @@ export interface OmegaProgress {
   models: Partial<Record<'hunt' | 'prove' | 'recheck', string>>
   retest: boolean
   error?: string
+}
+
+/** An Omega review that stopped before the end and can go on. */
+export interface OmegaPaused {
+  id: string
+  name: string
+  phase: 'hunt' | 'prove' | 'recheck'
+  at: number
+  why: string
+  /** The model, when it is not Claude. */
+  ai?: string
+  /** The testing step is done, so a report can be written without the rest. */
+  canReport: boolean
 }
 
 export interface OmegaCounts {
@@ -1641,8 +1656,6 @@ export interface Channels {
   'ide:open': { args: [string | null]; result: void }
   /** Installs or updates the Laramac Code app from this version's release. */
   'ide:install-app': { args: []; result: IdeStatus }
-  /** Whether MacSec, Laramac's security workbench, is on this Mac. */
-  'macsec:status': { args: []; result: { installed: boolean } }
   'sites:open-claude': { args: [string]; result: void }
   'site:set-notes': { args: [string, string]; result: void }
   /** Terminal in the site's folder, with that site's PHP, Composer and Node first on the PATH. */
@@ -1669,6 +1682,9 @@ export interface Channels {
   'mail:relay': { args: []; result: MailRelay }
   'review:run': { args: [ReviewRequest]; result: ReviewResult }
   'omega:state': { args: []; result: OmegaProgress | null }
+  'omega:paused': { args: []; result: OmegaPaused[] }
+  'omega:continue': { args: [string, 'go' | 'report']; result: ReviewResult }
+  'omega:drop': { args: [string]; result: OmegaPaused[] }
   'omega:cancel': { args: []; result: boolean }
   'omega:ready': { args: []; result: { ok: boolean; note: string } }
   'omega:export': { args: [string, 'pdf' | 'docx' | 'fix-pdf' | 'fix-docx' | 'pack']; result: string | null }

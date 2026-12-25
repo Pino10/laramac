@@ -1,3 +1,23 @@
+## New in 1.13.0: nothing gets lost halfway
+
+**Omega can be interrupted**
+- **It pauses instead of ending early.** A weekly limit, no internet, a signed-out Claude, closing Laramac or updating it: the review waits, and **Carry on** goes on in the same conversation. Nothing that was done is done again.
+- **Report as it is**, when you do not want to wait. It says which step is missing.
+- **Retest** on each past Omega review picks the project and the earlier results for you.
+- The private copy of a paused review is kept for two weeks, or until you throw it away. Keys are never saved with it.
+
+**Updates bring everything back**
+- After an update, the services and dev servers that were running start again. In Settings you can have that every time you open Laramac.
+- Laramac does not restart in the middle of a scan or an install.
+
+**Clearer**
+- White icons on white squares can be seen again (Git, AI tools, Laramac Code).
+- Overview shows PHP as installed when it is stopped, says "No visits" and "Off" in words, and its cards open the right pages.
+- Health opens without waiting for the internet.
+- A server's page has one **More** button instead of four.
+- **Add DeepSeek** is on the quick review too.
+- Laramac no longer mentions MacSec: it needs no other app.
+
 ## New in 1.12.0: every AI you have, server security scans, and a deeper domain check
 
 **Remote servers: a security scan (new Security tab)**
