@@ -319,7 +319,7 @@ html[data-tone='light'] .hist-counts span[data-n='true'] {
 }
 .svc-ver {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 90px 70px auto;
+  grid-template-columns: minmax(0, 1fr) 90px 70px 210px;
   align-items: center;
   gap: 12px;
   padding: 7px 0;

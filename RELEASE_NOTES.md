@@ -1,3 +1,19 @@
+## New in 1.16.0
+
+**Databases and services**
+- Click a database or service to see which versions are on this Mac, how much space each takes, and which one runs. Switch to another or remove it there.
+
+**Network scan**
+- Finds Windows file sharing that still speaks SMB1 or does not require signed messages.
+- Finds Remote Desktop without Network Level Authentication.
+- Finds websites that hand out their .env file or .git folder. No value from them is kept.
+
+**Server security scan (Linux)**
+- Finds these even without an AI: another account with root rights, odd programs that run as root, site files anyone can change, updates that do not install by themselves, databases Docker opens past the firewall, and password guessing.
+
+**Updates**
+- "Check now" asks GitHub straight away.
+
 ## New in 1.15.0
 
 **Servers**

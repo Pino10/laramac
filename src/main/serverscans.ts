@@ -8,6 +8,7 @@ import { basename, dirname, join } from 'path'
 import type { ServerFinding, ServerPackage, ServerScan, ServerScanInfo, SshServer } from '../shared/types'
 import { dirs } from './paths'
 import { SECURITY_COMMAND } from './remote/facts'
+import { fromFacts } from './remote/factrules'
 import { parseCheckup } from './remote/checkup'
 import { DIAG_COMMAND } from './remote/claudehelp'
 import { q } from './remote/ops'
@@ -176,9 +177,12 @@ export function startScan(server: SshServer, first: { out: string; windows: bool
         }, 'app packages')
 
         await step('facts', 'More facts: accounts, keys, programs, jobs, logs', async () => {
-          for (const c of [SECURITY_COMMAND, DIAG_COMMAND]) facts += `\n\n${await d.run(c, 120_000)}`
-          return 'Read, with passwords and keys taken out before anyone sees them'
-        })
+          const more = await d.run(SECURITY_COMMAND, 120_000)
+          const seenNow = fromFacts(more)
+          found.push(...seenNow)
+          facts += `\n\n${more}\n\n${await d.run(DIAG_COMMAND, 120_000)}`
+          return `${seenNow.length} more to look at. Passwords and keys are taken out before any AI sees the rest`
+        }, 'accounts and files')
       }
 
       if (d.ask) {
