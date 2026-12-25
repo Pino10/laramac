@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, DatabaseBackup, HeartPulse, History, XCirc
 import type { BoardRow, HealthBoard } from '@shared/types'
 import { useApp, type Page } from '../store'
 import { PageHead, Switch, formatBytes } from '../ui'
+import { MysqlMove } from '../components/DbVersions'
 import { useAsk } from '../components/Ask'
 
 const ICON = { ok: <CheckCircle2 size={17} />, warn: <AlertTriangle size={17} />, bad: <XCircle size={17} /> }
@@ -19,7 +20,6 @@ export default function Health(): React.JSX.Element {
   const [ask, askDialog] = useAsk()
   const api = window.laramac
   const [board, setBoard] = useState<HealthBoard | null>(null)
-  const [consent, setConsent] = useState(false)
   const stamp = services.map((s) => s.status).join(',')
 
   useEffect(() => {
@@ -151,29 +151,7 @@ export default function Health(): React.JSX.Element {
             <>
               <h2 className="section-title">MySQL</h2>
               <div className="panel pad">
-                {my.next ? (
-                  <>
-                    <strong>MySQL {my.next} (the next long-term line) is out.</strong>
-                    <p className="hint" style={{ margin: '6px 0 10px' }}>
-                      You are on {my.current}. Laramac saves every database ({my.databases}) to a backup folder, installs the new line beside the old one, loads your databases into it, and switches. The old line and its data are never changed, and if anything fails it switches back by itself.
-                    </p>
-                    <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginBottom: 10 }}>
-                      <input type="checkbox" checked={consent} onChange={() => setConsent(!consent)} />
-                      <span>I understand that MySQL restarts, and sites that use it pause for a minute.</span>
-                    </label>
-                    <button className="btn btn-primary" disabled={!consent || busy.has('mysql-move')} onClick={() => void run('mysql-move', () => api.invoke('mysql:move-line', true))}>
-                      {busy.has('mysql-move') ? 'Moving…' : `Move to MySQL ${my.next}`}
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <strong>You are on MySQL {my.current}.</strong>
-                    <p className="hint" style={{ margin: '6px 0 10px' }}>The 8.4 data was never changed. Going back switches to it again. Anything you added since moving stays in the newer line.</p>
-                    <button className="btn" disabled={busy.has('mysql-back')} onClick={() => void run('mysql-back', () => api.invoke('mysql:back-line'))}>
-                      {busy.has('mysql-back') ? 'Switching…' : 'Go back to MySQL 8.4'}
-                    </button>
-                  </>
-                )}
+                <MysqlMove my={my} onDone={() => void api.invoke('health:board').then(setBoard).catch(() => undefined)} />
               </div>
             </>
           )}

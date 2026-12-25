@@ -55,10 +55,12 @@ import { packageRisk } from './pkgrisk'
 import { runLanes } from './lanes'
 import * as lab from './apilab'
 import { CHECKUP_COMMAND, parseCheckup } from './remote/checkup'
-import { adviceMarkdown, advicePrompt, parseAdvice, SECURITY_COMMAND } from './remote/advice'
+import * as serverscans from './serverscans'
+import * as dbcheck from './dbcheck'
+import { serviceDetail } from './svcdetail'
 import { isWindows, parseWindows, WHICH_COMMAND, WINDOWS_COMMAND, WINDOWS_SCRIPT } from './remote/windows'
 import { compareCommand, compareSums, localSums, parseSums } from './remote/compare'
-import { cleanModelChoice } from './seckit/modelplan'
+import { cleanModelChoice, type ModelChoice } from './seckit/modelplan'
 import { ensurePython, installRuntime, latestVersions, listRuntimes, refreshRuntimeShims, RUNTIME_IDS } from './runtimes'
 import { createFromStarter, prepareWeb, starterReadiness } from './starterrun'
 import { backendStatus, setupFirebase, setupSupabase, startBackend, stopAllBackends, stopBackend } from './backends'
@@ -76,6 +78,7 @@ import { checkPackUpdates, installPack, packSkillFolders, packState, packUpdates
 import { connectClaudeDesktop, desktopAppInstalled, desktopConnected, desktopConfigPath, repairClaudeDesktop } from './desktop'
 import * as scan from './scan'
 import * as webruns from './webruns'
+import { addDeepSeek, checkChoice, defaultThinker, think, thinkerName, thinkers } from './think'
 import { countSignIns, forgetSignIns, signIn, signInsFor } from './websignin'
 import * as audit from './audit'
 import * as dumps from './dumps'
@@ -102,12 +105,13 @@ import { installAiTool, launchAiTool, listAiTools, refreshLoginShellPaths } from
 import * as ssh from './ssh'
 import { customIniPath, ensureCustomIni, ensureXdebug, importPhp, xdebugPath } from './php'
 import { safeStorage } from 'electron'
-import type { ProjectPackages, CommandsInfo, ProfilerInfo, SiteInfo as SiteInfoT, OverviewPulse, PhpQuick, PhpToolInfo, IntegrationsInfo, HostingConfig, WorkerConfig, SkillPackInfo, ApiEnvironment, AzureAccount, AzureRepo, ClaudeSetupStatus, UpdateItem, UpdatesReport, SwapChoice, PackageInfo, RuntimeId, NodeVersionsInfo, SiteNodeInfo, HealthIssue, ReviewFinding, ReviewInfo, ReconRequest, ReviewerKind, ReviewFocus, ApiRequest, ApiRunResult, ApiStore, GitPushOptions, GitWorking, KV, DatabaseInfo, McpStatus, ResetOptions, ServiceId, ServerAdvice, ServerCommand, SshClaudeRequest, SshServerInput, TransferInfo, UpdateInfo } from '../shared/types'
+import type { ProjectPackages, CommandsInfo, ProfilerInfo, SiteInfo as SiteInfoT, OverviewPulse, PhpQuick, PhpToolInfo, IntegrationsInfo, HostingConfig, WorkerConfig, SkillPackInfo, ApiEnvironment, AzureAccount, AzureRepo, ClaudeSetupStatus, UpdateItem, UpdatesReport, SwapChoice, PackageInfo, RuntimeId, NodeVersionsInfo, SiteNodeInfo, HealthIssue, ReviewFinding, ReviewInfo, ReconRequest, ReviewerKind, ReviewFocus, ApiRequest, ApiRunResult, ApiStore, GitPushOptions, GitWorking, KV, DatabaseInfo, McpStatus, ResetOptions, ServiceId, AiChoice, AiThinker, SshServer, ServerCommand, SshClaudeRequest, SshServerInput, TransferInfo, UpdateInfo } from '../shared/types'
 import { activeMysql, installedMysqlVersions, installMysqlBuild, mysqlClientPath, createDatabase as createMysqlDb } from './svc/mysql'
 import { mariadbClient } from './svc/mariadb'
 import { runStreaming } from './creator'
 import type { ImportAnswers, HealthBoard, SafetyCopy } from '../shared/types'
 import { watch, type FSWatcher } from 'fs'
+import type { ChildProcess } from 'child_process'
 import { randomUUID } from 'crypto'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'path'
 import { pathToFileURL } from 'url'
@@ -572,6 +576,27 @@ function registerIpc(): void {
 
   handle('services:list', () => services.list())
   handle('services:toggle', (id) => services.toggle(id))
+  handle('services:restart', async (id) => {
+    const s = services.list().find((x) => x.id === id)
+    if (!s) throw new ValidationError('Unknown service.')
+    await services.stop(s.id)
+    await services.start(s.id)
+    return services.list()
+  })
+  const serviceLog = (id: unknown): string => {
+    const s = services.list().find((x) => x.id === id)
+    if (!s) throw new ValidationError('Unknown service.')
+    if (s.id !== 'php') return join(dirs.logs(), `${s.id}.log`)
+    // One log per PHP version: the one written to last is the one to look at.
+    const logs = existsSync(dirs.logs()) ? readdirSync(dirs.logs()).filter((n) => /^php-fpm-[\d.]+\.log$/.test(n)).map((n) => join(dirs.logs(), n)) : []
+    return logs.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0] ?? join(dirs.logs(), 'php-fpm.log')
+  }
+  handle('services:detail', async (id) => serviceDetail(services.list().find((x) => x.id === id)?.name ?? '', serviceLog(id)))
+  handle('services:log-reveal', (id) => {
+    const f = serviceLog(id)
+    if (!existsSync(f)) throw new ValidationError('It has not written a log yet.')
+    shell.showItemInFolder(f)
+  })
   handle('services:install', async (id) => {
     await services.install(id)
     refreshShims()
@@ -1121,6 +1146,11 @@ function registerIpc(): void {
     for (const k of [...pickedZips.keys()].slice(0, -20)) pickedZips.delete(k)
     return { id, name: pickedZips.get(id)!.name, files: files.map((f) => f.name), bytes: files.reduce((n, f) => n + f.bytes, 0) }
   })
+  const omegaServer = async (c: { baseUrl: string; model: string }): Promise<ReturnType<typeof models.serverFor>> => {
+    const t = (await thinkers()).find((x) => x.choice.kind === 'model' && x.choice.baseUrl === c.baseUrl)
+    if (!t?.agent) throw new ValidationError('That AI cannot run Omega: its server does not speak the format Claude Code uses. It still works for scans and questions.')
+    return models.serverFor(t.agent, c.model)
+  }
   handle('review:run', async (req) => {
     if (!req || typeof req !== 'object' || !req.source) throw new ValidationError('That review request is not valid.')
     const om = req.omega
@@ -1132,8 +1162,11 @@ function registerIpc(): void {
     const reviewer = (['claude', 'claude-local', 'codex', 'gemini', 'coderabbit', 'model'] as const).includes(req.reviewer) ? req.reviewer : 'claude'
     const focus = (['security', 'bugs', 'all'] as const).includes(req.focus) ? req.focus : 'security'
     const st = getSettings()
-    if ((reviewer === 'model' || reviewer === 'claude-local') && !st.llm.model) throw new ValidationError('Pick a model (LM Studio) in the Assistant first.')
-    const server = models.chosenLocal()
+    // Omega names its AI itself. Its address is worked out again here, never taken from the window.
+    const pick = om?.ai && reviewer === 'claude-local' ? checkChoice(om.ai) : null
+    const picked = pick?.kind === 'model' ? await omegaServer(pick) : null
+    if (!picked && (reviewer === 'model' || reviewer === 'claude-local') && !st.llm.model) throw new ValidationError('Pick a model (LM Studio) in the Assistant first.')
+    const server = picked ?? models.chosenLocal()
     const src = req.source
     const zips = src.kind === 'zip' ? pickedZips.get(String(src.id)) : undefined
     if (src.kind === 'zip' && !zips) throw new ValidationError('Choose the zip again.')
@@ -1170,7 +1203,7 @@ function registerIpc(): void {
       const remote = src.kind !== 'site'
       try {
         const skills = Array.isArray(req.skills) ? req.skills.filter((x): x is string => typeof x === 'string' && /^(own|mine|pack):[\w:.-]{1,120}$/.test(x)).slice(0, 200) : undefined
-        if (om) return await omega.runOmega({ root, name, reviewer: reviewer as 'claude' | 'claude-local', modelName: st.llm.model, models: cleanModelChoice(st.claudeModels), local: reviewer === 'claude' ? undefined : server, remote, scanners: req.scanners !== false, downloads: om.downloads === true, retest: om.retest, decided: om.retest ? review.listReviews().find((x) => x.id === om.retest)?.triage : undefined, claudeRechecks: om.claudeRechecks === true && reviewer === 'claude-local' }, update)
+        if (om) return await omega.runOmega({ root, name, reviewer: reviewer as 'claude' | 'claude-local', modelName: picked?.model ?? st.llm.model, models: cleanModelChoice(st.claudeModels), local: reviewer === 'claude' ? undefined : server, remote, scanners: req.scanners !== false, downloads: om.downloads === true, retest: om.retest, decided: om.retest ? review.listReviews().find((x) => x.id === om.retest)?.triage : undefined, claudeRechecks: om.claudeRechecks === true && reviewer === 'claude-local' }, update)
         return await review.runReview({ root, name, reviewer, focus, modelName: st.llm.model, local: server, remote, scanners: req.scanners !== false, second: req.second !== false, skills, models: cleanModelChoice(st.claudeModels) }, update)
       } finally {
         // The downloaded code exists only for this review: it vanishes as soon as the review ends.
@@ -1247,8 +1280,8 @@ function registerIpc(): void {
     const depth = (['passive', 'standard', 'deep'] as const).includes(r.depth as never) ? (r.depth as ReconRequest['depth']) : 'standard'
     const reviewer = (['none', 'claude', 'claude-local', 'codex', 'gemini', 'model'] as const).includes(r.reviewer as never) ? (r.reviewer as ReconRequest['reviewer']) : 'none'
     try {
-      const info = recon.startRecon({ target: r.target, depth, reviewer, authorized: r.authorized === true }, (i) => send('recon:changed', i), (id, text) => send('recon:line', { id, text: text.slice(0, 300) }))
-      activity.push('info', `Recon of ${info.domain} started`, depth === 'passive' ? 'Passive: nothing is sent to the site itself.' : 'Read-only: ordinary requests at a gentle rate.')
+      const info = recon.startRecon({ target: r.target, depth, reviewer, ai: r.ai ? pickThinker(r.ai) : undefined, sites: r.sites !== false, authorized: r.authorized === true }, (i) => send('recon:changed', i), (id, text) => send('recon:line', { id, text: text.slice(0, 300) }))
+      activity.push('info', `Recon of ${info.domain} started`, depth === 'passive' ? 'Passive: nothing is sent to the site itself.' : 'Ordinary requests at a gentle rate, nothing is sent or changed.')
       return info
     } catch (e) {
       throw new ValidationError((e as Error).message)
@@ -1814,6 +1847,19 @@ function registerIpc(): void {
       }
     }
   }
+  const mysqlLine = async (): Promise<HealthBoard['mysql']> => {
+    const current = activeMysql()
+    if (!current) return null
+    const running = services.list().find((x) => x.id === 'mysql')?.status === 'running'
+    const databases = running ? await dbadmin.listDatabases(dbTarget('mysql')).then((d) => d.length).catch(() => 0) : 0
+    let previous: string | null = null
+    try {
+      previous = readdirSync(backupsRoot()).filter((n) => n.startsWith('mysql-')).sort().pop() ?? null
+    } catch {
+      previous = null
+    }
+    return { current, next: minorOf(current) === '8.4' ? await mysqlNext() : null, databases, previous }
+  }
   const boardNow = async (): Promise<HealthBoard> => {
     let free: number | null = null
     let total: number | null = null
@@ -1842,27 +1888,20 @@ function registerIpc(): void {
       composerReady: !!composerCmd(),
       nodeVersions: nodes.installedNodes().length
     })
-    const current = activeMysql()
-    let databases = 0
-    if (current && services.list().find((x) => x.id === 'mysql')?.status === 'running') {
-      databases = await dbadmin.listDatabases(dbTarget('mysql')).then((d) => d.length).catch(() => 0)
-    }
-    let previous: string | null = null
-    try {
-      previous = readdirSync(backupsRoot()).filter((n) => n.startsWith('mysql-')).sort().pop() ?? null
-    } catch {
-      previous = null
-    }
-    const next = current && minorOf(current) === '8.4' ? await mysqlNext() : null
     return {
       rows,
       headline: boardHeadline(rows),
       schedule,
       lastBackupAt: backups[0]?.createdAt ?? null,
       backups: backups.slice(0, 12),
-      mysql: current ? { current, next, databases, previous } : null
+      mysql: await mysqlLine()
     }
   }
+  handle('db:versions', async (fresh) => {
+    if (fresh === true) nextMysqlLine = null
+    const found = await checkDatabases().catch(() => ({ items: [], notes: ['Could not look for newer versions. Check your internet connection.'] }))
+    return { mysql: await mysqlLine(), ...found }
+  })
   handle('health:board', () => boardNow())
   handle('backups:now', async () => {
     await jobs.run('Backing up your sites', async (update) => {
@@ -1968,6 +2007,14 @@ function registerIpc(): void {
   handle('db:tables', async (engine, name) => {
     const r = await dbadmin.readOnlyQuery(dbTarget(dbEngine(engine)), dbadmin.checkName(String(name)), `SELECT table_name, table_rows FROM information_schema.tables WHERE table_schema = '${dbadmin.checkName(String(name))}' ORDER BY table_name`, 500)
     return r.rows.map((x) => ({ name: x[0], rows: x[1] }))
+  })
+  handle('db:check-up', async (engine, name) => dbcheck.adviseDb(await dbcheck.readShape(dbTarget(dbEngine(engine)), dbadmin.checkName(String(name)))))
+  handle('db:question', async (engine, name, question, ai) => {
+    if (typeof question !== 'string' || question.trim().length < 3) throw new ValidationError('Write your question first.')
+    const e = dbEngine(engine)
+    const db = dbadmin.checkName(String(name))
+    const shape = await dbcheck.readShape(dbTarget(e), db)
+    return dbcheck.parseAnswer(await think(dbcheck.questionPrompt(e, db, shape, question), pickThinker(ai), cleanModelChoice(getSettings().claudeModels), undefined, 5))
   })
   handle('db:query', (engine, name, sql) => {
     if (typeof sql !== 'string' || sql.length > 20000) throw new ValidationError('Write one query.')
@@ -2347,7 +2394,8 @@ function registerIpc(): void {
         people,
         marker: typeof req.marker === 'string' ? req.marker.slice(0, 200) : undefined,
         models: cleanModelChoice(getSettings().claudeModels),
-        ai: req.ai === true,
+        ai: !!req.ai,
+        ask: ((c) => (prompt: string, m: ModelChoice, onChild?: (x: ChildProcess) => void) => think(prompt, c, m, onChild, c.kind === 'claude' ? 6 : 15))(req.ai ? pickThinker(req.ai) : { kind: 'claude' as const }),
         known: req.known
           ? async (line) => {
               const tell = (_p: number | null, l?: string): void => void (l && line(l))
@@ -2387,6 +2435,27 @@ function registerIpc(): void {
     return to.filePath
   })
   handle('scan:status', async () => ({ installed: existsSync(scan.nucleiBinary()), version: await scan.nucleiVersion() }))
+  const thinkerState = async (): Promise<{ list: AiThinker[]; current: AiChoice }> => ({ list: await thinkers(), current: defaultThinker() })
+  handle('ai:thinkers', thinkerState)
+  handle('ai:add-deepseek', async (key) => {
+    if (typeof key !== 'string') throw new ValidationError('Paste your DeepSeek key.')
+    try {
+      addDeepSeek(key)
+    } catch (e) {
+      throw new ValidationError((e as Error).message)
+    }
+    return thinkerState()
+  })
+  /** The AI a page asked for, checked, and remembered for next time. */
+  const pickThinker = (v: unknown): AiChoice => {
+    try {
+      const c = checkChoice(v)
+      setSettings({ thinker: c })
+      return c
+    } catch (e) {
+      throw new ValidationError((e as Error).message)
+    }
+  }
   handle('llm:servers', () => models.listServers())
   handle('llm:save', (input) => {
     if (!input || typeof input !== 'object') throw new ValidationError('That server is not valid.')
@@ -2400,6 +2469,7 @@ function registerIpc(): void {
   handle('ssh:list', () => ssh.listServers())
   handle('ssh:save', (input) => ssh.saveServer(input as SshServerInput, keychain))
   handle('ssh:delete', (id) => {
+    serverscans.forgetServer(ssh.serverById(String(id)).id)
     for (const x of ['md', 'advice.json']) rmSync(join(dirs.root(), 'server-reports', `${ssh.serverById(String(id)).id}.${x}`), { force: true })
     return ssh.deleteServer(String(id))
   })
@@ -2538,44 +2608,44 @@ function registerIpc(): void {
     serverLog.record(srv.name, 'Check-up', 'Read only')
     return { status: 'ok' as const, ...(r.windows ? parseWindows(r.out) : parseCheckup(r.out, srv.port)) }
   })
-  const adviceFile = (id: string): string => join(dirs.root(), 'server-reports', `${ssh.serverById(id).id}.advice.json`)
-  handle('ssh:advice', async (id, pass) => {
-    if (!getSettings().serversClaude) throw new ValidationError('Switch on "Help from Claude on servers" in Settings first.')
-    if (!findCli(['claude'])) throw new ValidationError('Claude Code is not installed on this Mac. Add it on the AI tools page.')
-    const srv = ssh.serverById(String(id))
+  const scanServer = (id: unknown): SshServer => ssh.serverById(String(id))
+  handle('server:scan', async (id, pass, ai) => {
+    const srv = scanServer(id)
     const phrase = typeof pass === 'string' ? pass : null
-    return jobs.run(`Asking Claude about ${srv.name}`, async (u) => {
-      u(10, 'Reading the server')
-      const r = await readServer(srv.id, phrase)
-      if (r.status !== 'ok') return r
-      const seen = r.windows ? parseWindows(r.out) : parseCheckup(r.out, srv.port)
-      let facts = `What Laramac concluded:\n${seen.items.map((i) => `- [${i.level}] ${i.title}. ${i.text}`).join('\n')}`
-      if (r.windows) facts += `\n\nRaw facts:\n${r.out}`
-      else
-        for (const c of [SECURITY_COMMAND, DIAG_COMMAND]) {
-          const more = await ssh.runScript(srv.id, phrase, keychain, c, 90_000)
-          if (more.status === 'ok') facts += `\n\n${more.out}`
-        }
-      serverLog.record(srv.name, 'claude', 'Asked Claude what to change (read only facts, no access)')
-      u(45, 'Claude is reading the facts')
-      const advice = { at: new Date().toISOString(), os: seen.os, ...parseAdvice(await webruns.askClaude(advicePrompt(srv, seen.os, facts), cleanModelChoice(getSettings().claudeModels), () => undefined, 10)) }
-      const file = adviceFile(srv.id)
-      mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
-      writeFileSync(file, JSON.stringify(advice), { mode: 0o600 })
-      return { status: 'ok' as const, advice }
+    const choice = ai ? pickThinker(ai) : null
+    const first = await jobs.run(`Connecting to ${srv.name}`, () => readServer(srv.id, phrase))
+    if (first.status !== 'ok') return first
+    serverLog.record(srv.name, 'Security scan', `Read only${choice ? `, read by ${thinkerName(choice)}` : ''}`)
+    const { info, done } = serverscans.startScan(srv, first, {
+      run: async (command, ms) => {
+        const x = await ssh.runScript(srv.id, phrase, keychain, command, ms)
+        if (x.status !== 'ok') throw new Error('The server’s identity changed during the scan, so it stopped.')
+        return x.out
+      },
+      ask: choice ? (p) => think(p, choice, cleanModelChoice(getSettings().claudeModels), undefined, choice.kind === 'claude' ? 12 : 25) : null,
+      aiName: choice ? thinkerName(choice) : undefined,
+      emit: (i) => send('server:scan-changed', i)
     })
+    void done.then((x) => {
+      const n = x.counts.critical + x.counts.high
+      activity.push(x.status === 'done' ? 'success' : 'error', x.status === 'done' ? `${srv.name} is scanned` : `The scan of ${srv.name} did not finish`, x.error ?? `${x.findings.filter((f) => f.source !== 'system packages').length} to look at, ${x.findings.filter((f) => f.source === 'system packages').length} programs to update, ${n} of them serious${x.fixed ? `, ${x.fixed} fixed since last time` : ''}. Open Remote servers, ${srv.name}, Security.`)
+    })
+    return { status: 'started' as const, info }
   })
-  handle('ssh:advice-last', (id) => {
-    const f = adviceFile(String(id))
-    return existsSync(f) ? (JSON.parse(readFileSync(f, 'utf8')) as ServerAdvice) : null
+  handle('server:scans', (id) => serverscans.listScans(scanServer(id).id))
+  handle('server:scan-get', (id, scanId) => serverscans.getScan(scanServer(id).id, String(scanId)))
+  handle('server:scan-delete', (id, scanId) => {
+    serverscans.deleteScan(scanServer(id).id, String(scanId))
+    return serverscans.listScans(scanServer(id).id)
   })
-  handle('ssh:advice-save', async (id) => {
-    const srv = ssh.serverById(String(id))
-    const f = adviceFile(srv.id)
-    if (!existsSync(f)) throw new ValidationError('Ask Claude first.')
-    const to = await dialog.showSaveDialog(mainWindow!, { title: 'Save the advice', defaultPath: join(app.getPath('downloads'), `${srv.name.replace(/[^\p{L}\p{N} ._-]+/gu, ' ').trim() || 'server'} advice.md`) })
+  handle('server:scan-export', async (id, scanId, kind) => {
+    const srv = scanServer(id)
+    const html = serverscans.scanReportFile(srv.id, String(scanId))
+    const ext = kind === 'docx' ? 'docx' : 'pdf'
+    const to = await dialog.showSaveDialog(mainWindow!, { title: 'Save the report', defaultPath: join(app.getPath('downloads'), `${srv.name.replace(/[^\p{L}\p{N} ._-]+/gu, ' ').trim() || 'server'} security scan.${ext}`) })
     if (to.canceled || !to.filePath) return null
-    writeFileSync(to.filePath, adviceMarkdown(srv.name, JSON.parse(readFileSync(f, 'utf8')) as ServerAdvice), { mode: 0o600 })
+    if (ext === 'docx') await omega.htmlToDocx(html, to.filePath)
+    else await htmlToPdf(html, to.filePath)
     shell.showItemInFolder(to.filePath)
     return to.filePath
   })

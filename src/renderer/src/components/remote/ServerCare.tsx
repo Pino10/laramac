@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, Bot, Cable, Check, Copy, GitCompareArrows, Info, OctagonAlert, RefreshCw, X } from 'lucide-react'
-import type { CheckupItem, CompareResult, ServerAdvice, SshServer, TunnelInfo } from '@shared/types'
+import { AlertTriangle, Cable, Check, Copy, GitCompareArrows, Info, OctagonAlert, RefreshCw, X } from 'lucide-react'
+import type { CheckupItem, CompareResult, SshServer, TunnelInfo } from '@shared/types'
 import { useApp } from '../../store'
 
 const api = (): Window['laramac'] => window.laramac
@@ -69,90 +69,7 @@ export function Checkup({ server, passphrase, onUnknownHost }: Props): React.JSX
           </div>
         </details>
       )}
-      <Advice server={server} passphrase={passphrase} onUnknownHost={onUnknownHost} />
     </div>
-  )
-}
-
-const WHEN = { now: 'Do this now', soon: 'Soon', later: 'When you have time' }
-
-/** Claude reads the facts and says what to change. It never gets into the server. */
-function Advice({ server, passphrase, onUnknownHost }: Props): React.JSX.Element {
-  const { act, busy, notify, settings, updateSettings } = useApp()
-  const [a, setA] = useState<ServerAdvice | null>(null)
-  useEffect(() => {
-    setA(null)
-    void api().invoke('ssh:advice-last', server.id).then(setA).catch(() => undefined)
-  }, [server.id])
-  const on = settings?.serversClaude === true
-  const ask = async (): Promise<void> => {
-    if (!on) await updateSettings({ serversClaude: true })
-    const r = await act('ssh-advice', () => api().invoke('ssh:advice', server.id, passphrase))
-    if (!r) return
-    if (r.status === 'unknown-host') return onUnknownHost(r.fingerprint, () => void ask())
-    setA(r.advice)
-  }
-  const copy = (t: string): void => void navigator.clipboard.writeText(t).then(() => notify({ kind: 'info', text: 'Copied. Read it, then paste it in the Terminal tab.' }))
-  return (
-    <>
-      <div className="ck-top glass" style={{ marginTop: 10 }}>
-        <Bot size={18} />
-        <div>
-          <strong>Ask Claude what to change</strong>
-          <span className="hint">
-            Laramac reads more facts (accounts, sign-in rules, firewall, programs, backups), takes passwords and keys out, and sends them to Claude. Claude gets no way into the server and nothing is installed there. You get a list with the command for each step, how to check it, and how to undo it.
-          </span>
-        </div>
-        {a && (
-          <button className="btn btn-sm" onClick={() => void act('advice-save', () => api().invoke('ssh:advice-save', server.id))}>
-            Save
-          </button>
-        )}
-        <button className="btn btn-sm btn-primary" disabled={busy.has('ssh-advice')} onClick={() => void ask()}>
-          {busy.has('ssh-advice') ? 'Reading and thinking…' : a ? 'Ask again' : on ? 'Ask Claude' : 'Allow and ask'}
-        </button>
-      </div>
-      {a && (
-        <div className="ck-advice">
-          <p>{a.overall}</p>
-          <span className="hint">{new Date(a.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}. Claude can be wrong: read each command before you run it.</span>
-          {a.items.map((i, x) => (
-            <div key={x} className="pd-note" data-level={i.level === 'now' ? 'stop' : i.level === 'soon' ? 'care' : 'info'}>
-              {i.level === 'now' ? <OctagonAlert size={16} /> : i.level === 'soon' ? <AlertTriangle size={16} /> : <Info size={16} />}
-              <div>
-                <strong>{i.title}</strong>
-                <span>
-                  {WHEN[i.level]}. {i.why}
-                </span>
-                {i.seen && <span className="hint">Seen on the server: {i.seen}</span>}
-                {i.careful && (
-                  <span>
-                    <b>Careful:</b> {i.careful}
-                  </span>
-                )}
-                {i.command && (
-                  <span className="ck-fix">
-                    <code style={{ whiteSpace: 'pre-wrap' }}>{i.command}</code>
-                    <button className="icon-btn" aria-label="Copy the command" onClick={() => copy(i.command)}>
-                      <Copy />
-                    </button>
-                  </span>
-                )}
-                {(i.check || i.undo) && (
-                  <details className="om-log">
-                    <summary>Check it, or undo it</summary>
-                    {i.check && <p>Check: {i.check}</p>}
-                    {i.undo && <p>Undo: {i.undo}</p>}
-                  </details>
-                )}
-              </div>
-            </div>
-          ))}
-          {a.good.length > 0 && <p className="hint">Already right: {a.good.join('. ')}.</p>}
-          {a.unknown.length > 0 && <p className="hint">Could not be seen: {a.unknown.join('. ')}.</p>}
-        </div>
-      )}
-    </>
   )
 }
 

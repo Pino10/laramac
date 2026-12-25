@@ -232,6 +232,8 @@ export interface WebOptions {
   /** Something only person A should see: an e-mail address, a customer number. */
   marker?: string
   depth: 'quick' | 'full'
+  /** Addresses found another way that a stranger should look at too. */
+  seeds?: string[]
 }
 export interface WebContext {
   step: (id: string, label: string, status: 'running' | 'done' | 'failed' | 'skipped', detail?: string) => void
@@ -340,7 +342,7 @@ export async function runWebCheck(target: WebTarget, o: WebOptions, ctx: WebCont
   }
 
   await step('stranger', 'Look around as a stranger', async () => {
-    await walk('out', L.out, [])
+    await walk('out', L.out + (o.seeds?.length ? 60 : 0), o.seeds ?? [])
     const ok = [...read.out.values()].filter((r) => r.status === 200).length
     if (!ok && read.out.size <= 1) notes.push('Only the first address answered, and it showed no page. The rest of this check has little to work with.')
     return `${read.out.size} addresses, ${ok} pages opened`
@@ -596,9 +598,9 @@ export async function runTries(tries: Try[], w: WebOutcome): Promise<{ findings:
     if (leak) {
       const again = await w.client.get(t.url, t.as)
       if (!holds(again, w.marks)) continue
-      findings.push({ id: fid('try', shapeOf(t.url), t.as), kind: 'access', severity: 'high', title: `${t.as === 'out' ? 'A stranger' : 'Person B'} can open person A’s details at ${pathOf(t.url)}`, url: cleanUrl(t.url), description: `Nothing links to this address. Claude suggested it (${t.why || 'it follows the pattern of the others'}), Laramac opened it, and it shows person A’s details to somebody else.`, fix: 'Load the record through the signed-in person, and check it on the server for every way to reach the same data.', confidence: 'confirmed', proof: showing(again, ['Person A’s details are in the answer', 'Asked twice with the same result'], t.as) })
+      findings.push({ id: fid('try', shapeOf(t.url), t.as), kind: 'access', severity: 'high', title: `${t.as === 'out' ? 'A stranger' : 'Person B'} can open person A’s details at ${pathOf(t.url)}`, url: cleanUrl(t.url), description: `Nothing links to this address. The AI suggested it (${t.why || 'it follows the pattern of the others'}), Laramac opened it, and it shows person A’s details to somebody else.`, fix: 'Load the record through the signed-in person, and check it on the server for every way to reach the same data.', confidence: 'confirmed', proof: showing(again, ['Person A’s details are in the answer', 'Asked twice with the same result'], t.as) })
     } else if (/admin|manage|internal|debug|backup|export|users|api\/|config|report|log/i.test(new URL(t.url).pathname) && t.as !== 'a')
-      findings.push({ id: fid('try', shapeOf(t.url), t.as), kind: 'access', severity: 'low', title: `${pathOf(t.url)} opens for ${WHO_WORDS[t.as]}, and nothing links to it`, url: cleanUrl(t.url), description: `Claude suggested this address (${t.why || 'it follows the pattern of the others'}) and it answered with a page. Whether that is meant to be open is for you to judge.`, fix: 'If it is not meant for everyone, check the sign-in and the role on the server.', confidence: 'possible', proof: showing(r, [`Answer ${r.status} with ${r.body.length} characters`], t.as) })
+      findings.push({ id: fid('try', shapeOf(t.url), t.as), kind: 'access', severity: 'low', title: `${pathOf(t.url)} opens for ${WHO_WORDS[t.as]}, and nothing links to it`, url: cleanUrl(t.url), description: `The AI suggested this address (${t.why || 'it follows the pattern of the others'}) and it answered with a page. Whether that is meant to be open is for you to judge.`, fix: 'If it is not meant for everyone, check the sign-in and the role on the server.', confidence: 'possible', proof: showing(r, [`Answer ${r.status} with ${r.body.length} characters`], t.as) })
   }
   return { findings, rows }
 }

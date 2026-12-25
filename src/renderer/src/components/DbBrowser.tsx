@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Play, Table2 } from 'lucide-react'
+import { Play, Sparkles, Table2 } from 'lucide-react'
+import type { AiChoice } from '@shared/types'
 import { useApp } from '../store'
+import AiPicker from './AiPicker'
 
 type Result = { columns: string[]; rows: string[][]; truncated: boolean }
 
@@ -12,7 +14,25 @@ export default function DbBrowser({ engine, name }: { engine: 'mysql' | 'mariadb
   const [sql, setSql] = useState('')
   const [res, setRes] = useState<Result | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const [question, setQuestion] = useState('')
+  const [says, setSays] = useState<string | null>(null)
+  const [ai, setAi] = useState<AiChoice | null>(null)
+  const [choosing, setChoosing] = useState(false)
+  const askIt = async (): Promise<void> => {
+    if (!ai) return setChoosing(true)
+    setErr(null)
+    const r = await act('dbq-ai', () => api.invoke('db:question', engine, name, question, ai))
+    if (!r) return
+    setSays(r.says || null)
+    setRes(null)
+    // It lands in the query box, so you see what runs. It can only read.
+    if (r.sql) {
+      setSql(r.sql)
+      await run(r.sql)
+    }
+  }
   useEffect(() => {
+    setSays(null)
     setTables(null)
     setRes(null)
     void api
@@ -46,8 +66,24 @@ export default function DbBrowser({ engine, name }: { engine: 'mysql' | 'mariadb
         ))}
       </div>
       <div className="dbb-main">
+        <form style={{ display: 'flex', gap: 8, marginBottom: 6 }} onSubmit={(e) => { e.preventDefault(); void askIt() }}>
+          <input className="input" style={{ flex: 1, width: 'auto', maxWidth: 'none' }} placeholder="Ask in plain words: which customers ordered nothing this year?" value={question} onChange={(e) => setQuestion(e.target.value)} aria-label="Ask this database" />
+          <button className="btn" disabled={question.trim().length < 3 || busy.has('dbq-ai')}>
+            <Sparkles size={13} /> {busy.has('dbq-ai') ? 'Thinking…' : 'Ask'}
+          </button>
+        </form>
+        <div className="hint" style={{ margin: '0 2px 10px' }}>
+          The AI sees the names of tables and columns, never your rows. It writes the query, and Laramac runs it read-only.{' '}
+          <button className="link" onClick={() => setChoosing(!choosing)}>
+            {choosing ? 'Done' : 'Choose the AI'}
+          </button>
+        </div>
+        <div hidden={!choosing}>
+          <AiPicker value={ai} onChange={setAi} label="Who writes the query" />
+        </div>
+        {says && <p style={{ margin: '0 2px 10px' }}>{says}</p>}
         <div style={{ display: 'flex', gap: 8 }}>
-          <input className="input mono" placeholder={`SELECT * FROM users LIMIT 20`} value={sql} onChange={(e) => setSql(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void act('dbq', () => run())} aria-label="Query" />
+          <input className="input mono" style={{ flex: 1, width: 'auto', maxWidth: 'none' }} placeholder={`SELECT * FROM users LIMIT 20`} value={sql} onChange={(e) => setSql(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void act('dbq', () => run())} aria-label="Query" />
           <button className="btn btn-primary" disabled={!sql.trim() || busy.has('dbq')} onClick={() => void act('dbq', () => run())}>
             <Play size={13} /> Run
           </button>

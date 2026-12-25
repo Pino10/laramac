@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Check, ChevronRight, Download, ExternalLink, Globe2, Laptop, Radar, Square, Trash2, UserRound } from 'lucide-react'
-import type { ReconSeverity, WebCheckDetail, WebCheckInfo, WebSignIns } from '@shared/types'
+import type { AiChoice, ReconSeverity, WebCheckDetail, WebCheckInfo, WebSignIns } from '@shared/types'
 import { useApp } from '../store'
 import { SevCounts, StepIcon } from '../pages/Recon'
+import AiPicker from './AiPicker'
 import { OwaspList } from './OwaspList'
 import ProofBlock, { ConfidenceTag } from './ProofBlock'
 
@@ -19,7 +20,8 @@ export default function WebCheck(): React.JSX.Element {
   const [depth, setDepth] = useState<'quick' | 'full'>('full')
   const [marker, setMarker] = useState('')
   const [known, setKnown] = useState(true)
-  const [ai, setAi] = useState(true)
+  const [ai, setAi] = useState<AiChoice | null>(null)
+  const [useAi, setUseAi] = useState(true)
   const [ok, setOk] = useState(false)
   const [people, setPeople] = useState<WebSignIns>({ a: null, b: null })
   const [list, setList] = useState<WebCheckInfo[]>([])
@@ -136,8 +138,9 @@ export default function WebCheck(): React.JSX.Element {
           </div>
         </div>
         <label className="check-row">
-          <input type="checkbox" checked={ai} onChange={(e) => setAi(e.target.checked)} /> Let Claude suggest more pages to try, the way a curious tester would. It sees addresses and form fields, never what is on the pages or who signed in.
+          <input type="checkbox" checked={useAi} onChange={(e) => setUseAi(e.target.checked)} /> Let an AI suggest more pages to try, the way a curious tester would. It sees addresses and form fields, never what is on the pages or who signed in.
         </label>
+        {useAi && <AiPicker value={ai} onChange={setAi} />}
         <label className="check-row">
           <input type="checkbox" checked={known} onChange={(e) => setKnown(e.target.checked)} /> Also compare with thousands of published problems (Nuclei). Adds several minutes.
         </label>
@@ -147,7 +150,7 @@ export default function WebCheck(): React.JSX.Element {
             className="btn btn-primary"
             disabled={!!why || busy.has('web-start') || list.some((x) => x.status === 'running')}
             onClick={async () => {
-              const r = await act('web-start', () => api.invoke('web:start', { target, depth, marker: marker.trim() || undefined, known, ai, authorized: ok }))
+              const r = await act('web-start', () => api.invoke('web:start', { target, depth, marker: marker.trim() || undefined, known, ai: useAi ? ai : null, authorized: ok }))
               if (r) {
                 setList((l) => [r, ...l.filter((x) => x.id !== r.id)])
                 setOpen(r.id)

@@ -92,8 +92,28 @@ export const DEEPSEEK_MODELS = ['deepseek-v4-pro', 'deepseek-v4-flash']
 /** The model chosen in the Assistant, as Claude Code needs it: with the key of a saved server, read from the Keychain here and never sent to the window. */
 export function chosenLocal(): { baseUrl: string; model: string; token?: string } {
   const { baseUrl, model } = getSettings().llm
+  return serverFor(baseUrl, model)
+}
+export function serverFor(baseUrl: string, model: string): { baseUrl: string; model: string; token?: string } {
   const key = lookup(baseUrl)?.key
   return { baseUrl, model, ...(key ? { token: key } : {}) }
+}
+
+/**
+ * Claude Code talks Anthropic's format. Many servers speak it next to OpenAI's: LM Studio, Ollama,
+ * llama.cpp, vLLM, OpenRouter. An empty question tells which, without sending anything of yours.
+ */
+export async function speaksAnthropic(baseUrl: string): Promise<boolean> {
+  const l = lookup(baseUrl)
+  if (l?.api === 'anthropic') return true
+  try {
+    const r = await fetch(`${baseUrl.replace(/\/+$/, '').replace(/\/v1$/, '')}/v1/messages`, { method: 'POST', headers: { ...headers('anthropic', l?.key ?? null), ...(l?.key ? { Authorization: `Bearer ${l.key}` } : {}) }, body: '{}', signal: AbortSignal.timeout(4000), redirect: 'manual' })
+    const text = (await r.text()).slice(0, 600)
+    // A server without it says "no such page". One with it complains about the empty question.
+    return r.status !== 404 && r.status !== 405 && (r.status === 400 || r.status === 422) && !/unexpected endpoint|not found|unknown (route|path)/i.test(text)
+  } catch {
+    return false
+  }
 }
 
 /** The saved server behind an address, so its key and format are used. */
@@ -310,6 +330,14 @@ export async function testLlm(baseUrl: string, model: string): Promise<LlmTest> 
   const r = await complete(baseUrl, model, [{ role: 'user', content: 'Reply with the single word: ready' }], 16, 120000)
   const ms = Date.now() - started
   return r.ok ? { ok: true, ms, reply: r.text.trim().slice(0, 120) } : { ok: false, ms, error: r.error }
+}
+
+/** Sends a chat to a named server and model. A cloud model gets room for a long answer. */
+export async function chatWith(baseUrl: string, model: string, messages: ChatMessage[], timeoutMs: number): Promise<string> {
+  const saved = lookup(baseUrl)
+  const r = await complete(baseUrl, model, messages, saved?.api === 'anthropic' ? 16_000 : null, timeoutMs)
+  if (!r.ok) throw new Error(r.error)
+  return r.text
 }
 
 /** Sends a chat to the model chosen in the Assistant. */

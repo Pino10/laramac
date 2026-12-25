@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, CheckCircle2, ChevronRight, Circle, CircleSlash, Download, ExternalLink, Loader2, Radar, Square, Trash2, XCircle } from 'lucide-react'
-import type { ReconDiff, ReconDepth, ReconDetail, ReconInfo, ReconSeverity, ReviewerKind, ReviewerOption } from '@shared/types'
+import type { ReconDiff, ReconDepth, ReconDetail, ReconInfo, ReconSeverity, SiteDetail, AiChoice } from '@shared/types'
 import { useApp } from '../store'
 import { PageHead } from '../ui'
+import AiPicker from '../components/AiPicker'
 import ProofBlock, { ConfidenceTag } from '../components/ProofBlock'
 
 const SEV: ReconSeverity[] = ['critical', 'high', 'medium', 'low', 'info']
@@ -15,20 +16,21 @@ function clock(ms: number): string {
 
 /** The domain check. Embedded, the page around it already has the title. */
 export default function Recon({ embedded = false }: { embedded?: boolean }): React.JSX.Element {
-  const { act, busy, settings, updateSettings } = useApp()
+  const { act, busy } = useApp()
   const api = window.laramac
   const [list, setList] = useState<ReconInfo[]>([])
   const [open, setOpen] = useState<string | null>(null)
   const [target, setTarget] = useState('')
   const [depth, setDepth] = useState<ReconDepth>('standard')
-  const [reviewer, setReviewer] = useState<ReviewerKind | 'none'>('none')
-  const [reviewers, setReviewers] = useState<ReviewerOption[]>([])
+  const [ai, setAi] = useState<AiChoice | null>(null)
+  const [sites, setSites] = useState(true)
   const [ok, setOk] = useState(false)
   const [sub, setSub] = useState<boolean | null>(null)
 
   useEffect(() => {
     void api.invoke('recon:list').then(setList)
-    void api.invoke('review:reviewers').then((r) => setReviewers(r.filter((x) => x.id !== 'coderabbit')))
+    // Whoever did it last time does it again, unless you choose otherwise.
+    void api.invoke('ai:thinkers').then((r) => setAi(r.list.find((t) => t.ready && t.choice.kind === r.current.kind) ? r.current : null))
     void api.invoke('recon:tools').then((t) => setSub(t.subfinder))
     return api.on('recon:changed', (info) => setList((l) => [info, ...l.filter((x) => x.id !== info.id)].sort((a, b) => b.createdAt.localeCompare(a.createdAt))))
   }, [api])
@@ -62,30 +64,15 @@ export default function Recon({ embedded = false }: { embedded?: boolean }): Rea
             ))}
           </div>
         </div>
-        <div className="field">
-          <label>AI write-up</label>
-          <div className="seg" role="radiogroup" aria-label="AI" style={{ flexWrap: 'wrap' }}>
-            <button role="radio" aria-checked={reviewer === 'none'} onClick={() => setReviewer('none')}>
-              None
-            </button>
-            {reviewers.map((r) => (
-              <button
-                key={`${r.id}-${r.llm?.baseUrl ?? ''}`}
-                role="radio"
-                aria-checked={reviewer === r.id && (!r.llm || settings?.llm.baseUrl === r.llm.baseUrl)}
-                disabled={!r.installed}
-                title={r.note}
-                onClick={async () => {
-                  if (r.llm) await updateSettings({ llm: r.llm })
-                  setReviewer(r.id)
-                }}
-              >
-                {r.name}
-              </button>
-            ))}
-          </div>
-          <span className="hint">The AI reads the recon (never the site) with Laramac’s recon skills, and writes the attack surface map and where to look first.</span>
-        </div>
+        {depth !== 'passive' && (
+          <label className="check-row">
+            <input type="checkbox" checked={sites} onChange={(e) => setSites(e.target.checked)} />
+            <span>
+              <strong>Go into each site.</strong> Tries hundreds of names for hidden pages, backups and tools (fuzzing), asks the API as a stranger, looks for hidden parameters, and tests every page that needs no sign-in. {depth === 'deep' ? 'Up to 25 sites. Allow an hour or more.' : 'Up to 8 sites. Allow 10 to 25 minutes.'}
+            </span>
+          </label>
+        )}
+        <AiPicker value={ai} onChange={setAi} label="Who writes it up" off="Findings only." note="The AI reads the results, never the site, and says what matters most and what to look at by hand." />
         {sub === false && (
           <div className="hint">
             Add subfinder for many more subdomains from public sources.{' '}
@@ -107,7 +94,7 @@ export default function Recon({ embedded = false }: { embedded?: boolean }): Rea
             className="btn btn-primary"
             disabled={!valid || (needsOk && !ok) || busy.has('recon')}
             onClick={async () => {
-              const r = await act('recon', () => api.invoke('recon:start', { target: target.trim(), depth, reviewer, authorized: ok }))
+              const r = await act('recon', () => api.invoke('recon:start', { target: target.trim(), depth, reviewer: 'none', ai, sites, authorized: ok }))
               if (r) {
                 setList((l) => [r, ...l])
                 setOpen(r.id)
@@ -169,7 +156,7 @@ function ReconView({ id, info, onBack }: { id: string; info?: ReconInfo; onBack:
   const { act } = useApp()
   const api = window.laramac
   const [d, setD] = useState<ReconDetail | null>(null)
-  const [tab, setTab] = useState<'findings' | 'hosts' | 'js' | 'endpoints' | 'report'>('findings')
+  const [tab, setTab] = useState<'findings' | 'sites' | 'hosts' | 'js' | 'endpoints' | 'report'>('findings')
   const [lines, setLines] = useState<string[]>([])
   const [diff, setDiff] = useState<ReconDiff | null>(null)
   const [now, setNow] = useState(Date.now())
@@ -196,7 +183,7 @@ function ReconView({ id, info, onBack }: { id: string; info?: ReconInfo; onBack:
   const findings = onlyProven ? allFindings.filter((f) => f.confidence === 'confirmed') : allFindings
   if (!d) return <div className="empty dim">Opening…</div>
   const done = s.steps.filter((x) => x.status !== 'waiting' && x.status !== 'running').length
-  const total = Math.max(s.steps.length, s.depth === 'passive' ? 6 : 12)
+  const total = Math.max(s.steps.length, s.depth === 'passive' ? 6 : 13)
 
   return (
     <>
@@ -271,6 +258,7 @@ function ReconView({ id, info, onBack }: { id: string; info?: ReconInfo; onBack:
         {(
           [
             ['findings', `Findings ${findings.length}`],
+            ['sites', `Site by site ${d.sites?.length ?? 0}`],
             ['hosts', `Hosts ${d.hosts.length}`],
             ['js', `JavaScript ${d.js.length}`],
             ['endpoints', `Endpoints ${d.endpoints.length}`],
@@ -321,6 +309,8 @@ function ReconView({ id, info, onBack }: { id: string; info?: ReconInfo; onBack:
           ))}
         </div>
       )}
+
+      {tab === 'sites' && <SiteBySite sites={d.sites ?? []} running={running} />}
 
       {tab === 'hosts' && (
         <div className="panel">
@@ -393,7 +383,7 @@ function ReconView({ id, info, onBack }: { id: string; info?: ReconInfo; onBack:
 
       {tab === 'report' && (
         <div className="panel" style={{ padding: 18 }}>
-          {d.report ? <pre className="report-md">{d.report.replace(/```json[\s\S]*?```\s*$/, '')}</pre> : <div className="empty dim">{s.reviewer === 'none' ? 'No AI write-up was asked for. Start another check with an AI chosen.' : running ? 'The AI writes this at the end.' : 'The AI write-up did not finish (see the steps).'}</div>}
+          {d.report ? <pre className="report-md">{d.report.replace(/```json[\s\S]*?```\s*$/, '')}</pre> : <div className="empty dim">{s.reviewer === 'none' && !s.steps.some((x) => x.id === 'ai') ? 'No AI write-up was asked for. Start another check with an AI chosen.' : running ? 'The AI writes this at the end.' : 'The AI write-up did not finish (see the steps).'}</div>}
         </div>
       )}
     </>
@@ -430,6 +420,73 @@ function Changes({ d }: { d: ReconDiff }): React.JSX.Element {
             </div>
           ))}
       </div>
+    </div>
+  )
+}
+
+/** Each site of the domain, with everything a stranger could learn about it. */
+function SiteBySite({ sites, running }: { sites: SiteDetail[]; running: boolean }): React.JSX.Element {
+  if (!sites.length) return <div className="panel"><div className="empty dim">{running ? 'Each site appears here when that step is done.' : 'The sites were not looked into. Start another check with “Go into each site” ticked.'}</div></div>
+  return (
+    <div className="panel">
+      {sites.map((s) => (
+        <details key={s.host} className="rc-finding">
+          <summary>
+            <span className="row-title">{s.host}</span>
+            <span className="hint">
+              {s.title ? `“${s.title.slice(0, 60)}” · ` : ''}
+              {s.paths.length} found, {s.pages} pages read
+            </span>
+            {!!s.findings && <span className="tag tag-warn">{s.findings} to look at</span>}
+          </summary>
+          <dl className="proof-meta">
+            {(
+              [
+                ['Runs', s.tech.join(', ')],
+                ['Address', [s.ip, s.network].filter(Boolean).join(', ')],
+                ['Certificate', s.certificate ? `${s.certificate.issuer}, ${s.certificate.days < 0 ? 'expired' : `${s.certificate.days} days left`}, ${s.certificate.protocol}${s.certificate.valid ? '' : ', not trusted by browsers'}` : ''],
+                ['API', s.api ? `${s.api.open} of ${s.api.asked} addresses answer without a sign-in` : ''],
+                ['Hidden parameters', s.params.join(', ')],
+                ['Forms', s.forms.map((f) => `${f.to}: ${f.fields.join(', ')}`).join(' · ')],
+                ['Requests', s.requests.toLocaleString()],
+                ['Notes', s.notes.join(' ')]
+              ] as const
+            )
+              .filter(([, v]) => v)
+              .map(([k, v]) => (
+                <div key={k} style={{ display: 'contents' }}>
+                  <dt>{k}</dt>
+                  <dd>{v}</dd>
+                </div>
+              ))}
+          </dl>
+          {s.paths.length > 0 && (
+            <div className="wc-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Page or file</th>
+                    <th>Answer</th>
+                    <th>What it does</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {s.paths.map((p) => (
+                    <tr key={p.path}>
+                      <td>{p.path}</td>
+                      <td>{p.status}</td>
+                      <td data-v={p.kind === 'opens' ? 'open' : 'shut'}>
+                        {p.kind}
+                        {p.title ? `: ${p.title.slice(0, 80)}` : ''}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </details>
+      ))}
     </div>
   )
 }
