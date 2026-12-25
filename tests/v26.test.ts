@@ -102,7 +102,7 @@ describe('Laramac Code setup', () => {
     const p = checksPackage('1.0.7') as { main: string; contributes: { commands: { command: string }[]; configuration: { properties: Record<string, { enum?: string[] }> } } }
     expect(p.main).toBe('./extension.js')
     expect(p.contributes.commands.map((c) => c.command)).toEqual(expect.arrayContaining(['laramac.checkFile', 'laramac.reviewFile', 'laramac.reviewProject']))
-    expect(p.contributes.configuration.properties['laramac.ai'].enum).toEqual(['ask', 'claude', 'claudelm', 'claudefree'])
+    expect(p.contributes.configuration.properties['laramac.ai'].enum).toEqual(['ask', 'claude', 'claudelm'])
     expect(vsixManifest('1.0.7', { id: 'laramac-checks', name: 'Laramac Checks', description: 'x', category: 'Linters' })).toMatch(/Id="laramac-checks" Version="1.0.7"/)
   })
   it('gives the editor Laramac’s look, with Poppins only when chosen', () => {

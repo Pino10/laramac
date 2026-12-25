@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import SkillPicker from '../components/SkillPicker'
 import DeepAudit from '../components/DeepAudit'
+import Omega, { OmegaFiles } from '../components/Omega'
 import { Bot, Download, FileText, FolderOpen, GitBranch, Globe2, KeyRound, Laptop, ListChecks, Microscope, Package, Radar, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
 import type { ReviewFinding, ReviewerKind, ReviewerOption, AuditResult, GitHubRepo, ReviewFocus, ReviewInfo, ReviewResult, ScanResult } from '@shared/types'
 import { OwaspList, ReviewOwasp } from '../components/OwaspList'
@@ -43,7 +44,6 @@ function Counts({ counts, secrets }: { counts: ReviewInfo['counts']; secrets: nu
 const REVIEWER_ABOUT: Record<string, string> = {
   claude: 'Your Claude account. The strongest choice.',
   'claude-local': 'Claude Code on your own model: on this Mac (private, slower) or an online one such as DeepSeek (the code is sent to it).',
-  'claude-free': 'Claude Code on your free keys, behind one address.',
   codex: 'OpenAI’s agent, in read-only mode.',
   gemini: 'Google’s agent, in read-only mode.',
   coderabbit: 'A second opinion on your changes only.',
@@ -68,7 +68,7 @@ export default function Security(): React.JSX.Element {
   const [focus, setFocus] = useState<ReviewFocus>('security')
   const [skills, setSkills] = useState<string[] | undefined>(undefined)
   const [result, setResult] = useState<ReviewResult | null>(null)
-  const [mode, setMode] = useState<'standard' | 'deep'>('standard')
+  const [mode, setMode] = useState<'standard' | 'deep' | 'omega'>('standard')
   // Arriving from "Review its code" on a repository you just cloned.
   useEffect(() => {
     if (!reviewSite) return
@@ -81,6 +81,8 @@ export default function Security(): React.JSX.Element {
 
   useEffect(() => {
     void api.invoke('review:list').then(setHistory)
+    // Come back to an Omega review that is still running.
+    void api.invoke('omega:state').then((o) => o?.status === 'running' && setMode('omega'))
     void api.invoke('review:reviewers').then(setReviewers)
     void api
       .invoke('github:repos')
@@ -275,9 +277,12 @@ export default function Security(): React.JSX.Element {
                 <button role="radio" aria-checked={mode === 'deep'} onClick={() => setMode('deep')}>
                   <Microscope size={13} /> Deep audit
                 </button>
+                <button role="radio" aria-checked={mode === 'omega'} onClick={() => setMode('omega')}>
+                  <span className="om-glyph" aria-hidden>Ω</span> Omega review
+                </button>
               </div>
               <div className="hint">
-                {mode === 'standard' ? 'One careful read by the AI you pick, with Laramac’s security skills. Minutes.' : 'Cloudflare’s and Anthropic’s published security reviews. Slower and far more thorough: 5 minutes to a few hours.'}
+                {mode === 'omega' ? 'Runs a private copy of the project, attacks it, then has a second reviewer repeat every test. The most trustworthy, and the slowest.' : mode === 'standard' ? 'One careful read by the AI you pick, with Laramac’s security skills. Minutes.' : 'Cloudflare’s and Anthropic’s published security reviews. Slower and far more thorough: 5 minutes to a few hours.'}
               </div>
             </div>
             {mode === 'standard' && (
@@ -335,6 +340,18 @@ export default function Security(): React.JSX.Element {
                 </div>
               </div>
             </div>
+            {reviewer === 'claude' && (
+              <div className="field">
+                <label htmlFor="claude-models">Claude model</label>
+                <select id="claude-models" className="input" style={{ maxWidth: 420 }} value={settings?.claudeModels ?? 'auto'} onChange={(e) => void updateSettings({ claudeModels: e.target.value as 'auto' })}>
+                  <option value="auto">The right one for each job (Sonnet reads, Opus attacks)</option>
+                  <option value="opus">Always Opus: strongest, uses the most of your limit</option>
+                  <option value="sonnet">Always Sonnet: quick and strong</option>
+                  <option value="haiku">Always Haiku: fastest and lightest</option>
+                  <option value="default">Whatever Claude Code is set to</option>
+                </select>
+              </div>
+            )}
             {reviewer.startsWith('claude') && <SkillPicker site={kind === 'site' ? site || null : null} reviewer={reviewer} onChange={setSkills} />}
               </>
             )}
@@ -350,9 +367,7 @@ export default function Security(): React.JSX.Element {
               Run MacSec’s scanners first (Semgrep, Gitleaks, OSV-Scanner), when MacSec is installed, and have the reviewer check each result
             </label>
             <div className="hint">
-              {reviewer === 'claude-free'
-                ? 'Claude Code does the review with all its tools and Laramac’s security skills, through Free LLM API: your free keys (Google AI Studio, Groq, NVIDIA, OpenRouter and more) behind one address. The code goes to whichever provider your Free LLM API chain picks.'
-                : reviewer === 'claude-local'
+              {reviewer === 'claude-local'
                 ? 'Claude Code does the review with all its tools and Laramac’s security skills, but every request goes to the model you chose in the Assistant. In LM Studio nothing leaves this Mac (load the model with a context length of 32,000 or more). If you chose an online one, such as DeepSeek with the “DeepSeek for Claude Code” server, the code it reads is sent to that provider.'
                 : reviewer === 'codex' || reviewer === 'gemini'
                   ? `${reviewer === 'codex' ? 'Codex' : 'Gemini CLI'} reads the project in its read-only mode, with Laramac’s review method in the prompt.`
@@ -382,6 +397,7 @@ export default function Security(): React.JSX.Element {
           </section>
           )}
           </div>
+            {mode !== 'omega' && (
             <div className="while-coding">
               <span>
                 <strong>While you code</strong> Laramac Code checks PHP when you save (PHPStan, Psalm) and reviews one file with these same skills, from the editor.
@@ -390,7 +406,22 @@ export default function Security(): React.JSX.Element {
                 Open Laramac Code
               </button>
             </div>
+            )}
 
+          {mode === 'omega' && (
+          <Omega
+            source={sourceNow()}
+            canRun={canRun}
+            site={kind === 'site' ? site || null : null}
+            history={history}
+            onResult={async (r) => {
+              setResult(r)
+              setOpened(null)
+              setToken('')
+              setHistory(await api.invoke('review:list'))
+            }}
+          />
+          )}
           {mode === 'deep' && (
           <DeepAudit
             source={sourceNow()}
@@ -411,6 +442,7 @@ export default function Security(): React.JSX.Element {
               md={result && !opened ? result.markdown : opened!.md}
               id={result && !opened ? result.id : opened!.info.id}
               remote={result && !opened ? result.remote : opened!.info.remote}
+              omega={!!(result && !opened ? result.omega : opened!.info.omega)}
               onAgent={() => {
                 const id = result && !opened ? result.id : opened!.info.id
                 void act('review-open', () => api.invoke('review:open', id, 'agent')).then(() => notify({ kind: 'info', text: 'Your AI tool is open in the project, and the fix request is copied. Paste it in.' }))
@@ -448,6 +480,7 @@ export default function Security(): React.JSX.Element {
                       <div className="row-sub">
                         {reviewers.find((r) => r.id === h.reviewer)?.name ?? h.reviewer} · {h.focus}
                         {h.skills?.length ? ` · ${h.skills.length} skills` : ''}
+                        {h.omega ? ` · Omega: ${h.omega.proven} proven, ${h.omega.ruledOut} ruled out${h.omega.fixed ? `, ${h.omega.fixed} fixed` : ''}` : ''}
                       </div>
                     </button>
                     <Counts counts={h.counts} secrets={h.secrets} />
@@ -487,7 +520,7 @@ export default function Security(): React.JSX.Element {
   )
 }
 
-function ReportView({ title, md, id, onAgent, remote }: { title: string; md: string; id: string; onAgent: () => void; remote?: boolean }): React.JSX.Element {
+function ReportView({ title, md, id, onAgent, remote, omega }: { title: string; md: string; id: string; onAgent: () => void; remote?: boolean; omega?: boolean }): React.JSX.Element {
   const { act } = useApp()
   const counts = { critical: 0, high: 0, medium: 0, low: 0 }
   for (const m of md.matchAll(/^#{2,4}\s*\[(CRITICAL|HIGH|MEDIUM|LOW)\]/gim)) counts[m[1].toLowerCase() as keyof typeof counts]++
@@ -514,6 +547,7 @@ function ReportView({ title, md, id, onAgent, remote }: { title: string; md: str
           )}
         </span>
       </div>
+      {omega && <OmegaFiles id={id} />}
       <ReviewFindings id={id} remote={remote} />
       <ReviewOwasp id={id} />
       <details className="report-full">

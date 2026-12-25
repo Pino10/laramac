@@ -27,7 +27,6 @@ import { defaultMinor, phpBinary } from './php'
 import { IDE_EXTENSIONS, extensionsFor, aiLaunch, checksPackage, codeAppAsset, folderFor, ideSettings, launchEnv, macAsset, mergeSettings, openRequestUrl, serverArgs, sha256Of, workbenchCss, type ReleaseAsset } from './idecore'
 import { ensurePlugins } from './review'
 import { listServers } from './models'
-import { FREELLM_DEFAULT_URL, FREELLM_MODELS, freeLlmUrl } from './seckit/freellm'
 import { openAsset, releasesApi } from './distribution'
 import { hashFor } from './versions'
 import checksSource from './idext/extension.cjs?raw'
@@ -382,7 +381,7 @@ export function writeLaunch(): void {
     fonts: currentLook() === 'hound' ? outfitFonts() : (getSettings().uiFont ?? 'poppins') === 'poppins' ? poppinsFonts() : [],
     home: getSettings().wwwPath,
     background: LOOK_BACKGROUND[currentLook()],
-    ai: aiLaunch({ llm: getSettings().llm, servers: safeServers(), freellm: { baseUrl: freeLlmUrl(getSettings().freellm?.baseUrl ?? FREELLM_DEFAULT_URL) }, freeModels: FREELLM_MODELS })
+    ai: aiLaunch({ llm: getSettings().llm, servers: safeServers(), freellm: null, freeModels: [] })
   }
   mkdirSync(home(), { recursive: true })
   writeFileSync(join(home(), 'launch.json'), JSON.stringify(launch), { mode: 0o600 })

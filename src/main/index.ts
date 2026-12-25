@@ -36,8 +36,7 @@ import { checkHookUrl, hookBody, raycastScripts, sendHook, type HookKind } from 
 import { startWorker, stopAllWorkers, stopWorker, workerLogs, workerRunning } from './workers'
 import { cleanSaved, findCommands, isDue, joinCommand, listFolders, splitCommand } from './commands'
 import { inputRun, isRunning, lastRuns, onRunEvent, runOutput, siteRuns, startRun, stopAllRuns, stopRun } from './cmdrun'
-import { claudeFreeConfigFor, claudeFreeInstalled, claudeLmConfigFor, claudeLmInstalled, installClaudeFree, installClaudeLm, readFreeKey, removeClaudeFree, storeFreeKey, storeLmToken } from './claudesetup'
-import { checkFreeLlm, checkFreeLlmKey, FREELLM_DEFAULT_URL, FREELLM_MODELS, freeLlmModel, freeLlmUrl } from './seckit/freellm'
+import { claudeLmConfigFor, claudeLmInstalled, installClaudeLm, removeClaudeFree, storeLmToken } from './claudesetup'
 import { ensureLmContext } from './seckit/lmstudio'
 import { brewPrefix } from './platform'
 import * as snapshots from './snapshots'
@@ -47,7 +46,16 @@ import { execFile } from 'child_process'
 import { readdirSync } from 'fs'
 import { dirs } from './paths'
 import { homedir } from 'os'
-import { checkForUpdate, installUpdate, releaseNotes } from './updater'
+import { checkForUpdate, installUpdate, prepareUpdate, releaseNotes, updateReady } from './updater'
+import * as omega from './omega'
+import * as patchdrop from './patchdrop'
+import * as trial from './trial'
+import { packageRisk } from './pkgrisk'
+import { runLanes } from './lanes'
+import * as lab from './apilab'
+import { CHECKUP_COMMAND, parseCheckup } from './remote/checkup'
+import { compareCommand, compareSums, localSums, parseSums } from './remote/compare'
+import { cleanModelChoice } from './seckit/modelplan'
 import { ensurePython, installRuntime, latestVersions, listRuntimes, refreshRuntimeShims, RUNTIME_IDS } from './runtimes'
 import { createFromStarter, prepareWeb, starterReadiness } from './starterrun'
 import { backendStatus, setupFirebase, setupSupabase, startBackend, stopAllBackends, stopBackend } from './backends'
@@ -91,13 +99,13 @@ import { installAiTool, launchAiTool, listAiTools, refreshLoginShellPaths } from
 import * as ssh from './ssh'
 import { customIniPath, ensureCustomIni, ensureXdebug, importPhp, xdebugPath } from './php'
 import { safeStorage } from 'electron'
-import type { CommandsInfo, ProfilerInfo, SiteInfo as SiteInfoT, OverviewPulse, FreeLlmInfo, PhpQuick, PhpToolInfo, IntegrationsInfo, HostingConfig, WorkerConfig, SkillPackInfo, ApiEnvironment, AzureAccount, AzureRepo, ClaudeSetupStatus, UpdateItem, UpdatesReport, SwapChoice, PackageInfo, RuntimeId, NodeVersionsInfo, SiteNodeInfo, HealthIssue, ReviewFinding, ReviewInfo, ReconRequest, ReviewerKind, ReviewFocus, ApiRequest, ApiRunResult, ApiStore, GitPushOptions, KV, DatabaseInfo, McpStatus, ResetOptions, ServiceId, ServerCommand, SshClaudeRequest, SshServerInput, TransferInfo, UpdateInfo } from '../shared/types'
+import type { ProjectPackages, CommandsInfo, ProfilerInfo, SiteInfo as SiteInfoT, OverviewPulse, PhpQuick, PhpToolInfo, IntegrationsInfo, HostingConfig, WorkerConfig, SkillPackInfo, ApiEnvironment, AzureAccount, AzureRepo, ClaudeSetupStatus, UpdateItem, UpdatesReport, SwapChoice, PackageInfo, RuntimeId, NodeVersionsInfo, SiteNodeInfo, HealthIssue, ReviewFinding, ReviewInfo, ReconRequest, ReviewerKind, ReviewFocus, ApiRequest, ApiRunResult, ApiStore, GitPushOptions, KV, DatabaseInfo, McpStatus, ResetOptions, ServiceId, ServerCommand, SshClaudeRequest, SshServerInput, TransferInfo, UpdateInfo } from '../shared/types'
 import { activeMysql, installedMysqlVersions, installMysqlBuild, mysqlClientPath, createDatabase as createMysqlDb } from './svc/mysql'
 import { mariadbClient } from './svc/mariadb'
 import { runStreaming } from './creator'
 import type { ImportAnswers, HealthBoard, SafetyCopy } from '../shared/types'
 import { watch, type FSWatcher } from 'fs'
-import { dirname, join, resolve, sep } from 'path'
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'path'
 import { pathToFileURL } from 'url'
 import type { ChannelName, Channels, ChatMessage, Events, Material, ProjectKind, SiteConfig, SiteInfo } from '../shared/types'
 import { ensureDirs } from './paths'
@@ -1078,27 +1086,25 @@ function registerIpc(): void {
   handle('mail:test', (to) => mailrelay.sendTestMail(String(to)))
 
   // ---- Code review and web scans. Everything stays read-only on your code.
-  /** The server Claude Code talks to: LM Studio for claude-local, Free LLM API for claude-free. */
-  const reviewServer = async (reviewer: ReviewerKind): Promise<{ baseUrl: string; model: string; token?: string }> => {
-    const st = getSettings()
-    if (reviewer !== 'claude-free') return models.chosenLocal()
-    const key = await readFreeKey()
-    if (!key) throw new ValidationError('Paste your Free LLM API key on the AI tools page first.')
-    return { baseUrl: freeLlmUrl(st.freellm?.baseUrl ?? FREELLM_DEFAULT_URL), model: st.freellm?.model || 'auto', token: key }
-  }
   handle('review:run', async (req) => {
     if (!req || typeof req !== 'object' || !req.source) throw new ValidationError('That review request is not valid.')
     const deepEngine = req.deep && (['cloudflare', 'anthropic', 'both'] as const).includes(req.deep.engine) ? req.deep.engine : null
+    const om = req.omega
+    if (om) {
+      if (om.consent !== true) throw new ValidationError('Omega runs a copy of the project’s own code. Tick the box to agree first.')
+      if (req.reviewer !== 'claude' && req.reviewer !== 'claude-local') throw new ValidationError('Omega runs on Claude, or on Claude Code with DeepSeek.')
+      if (om.retest !== undefined && !(typeof om.retest === 'string' && review.listReviews().some((x) => x.id === om.retest && x.omega))) throw new ValidationError('That earlier Omega review is gone.')
+    }
     if (req.deep && !deepEngine) throw new ValidationError('Pick which deep audit to run.')
-    if (deepEngine && !(['claude', 'claude-local', 'claude-free'] as const).includes(req.reviewer as 'claude')) throw new ValidationError('A deep audit runs through Claude Code: pick Claude Code, Claude Code on your model or Claude Code on Free LLM API.')
-    const reviewer = (['claude', 'claude-local', 'claude-free', 'codex', 'gemini', 'coderabbit', 'model'] as const).includes(req.reviewer) ? req.reviewer : 'claude'
+    if (deepEngine && !(['claude', 'claude-local'] as const).includes(req.reviewer as 'claude')) throw new ValidationError('A deep audit runs through Claude Code: pick Claude Code or Claude Code on your model.')
+    const reviewer = (['claude', 'claude-local', 'codex', 'gemini', 'coderabbit', 'model'] as const).includes(req.reviewer) ? req.reviewer : 'claude'
     const focus = (['security', 'bugs', 'all'] as const).includes(req.focus) ? req.focus : 'security'
     const st = getSettings()
     if ((reviewer === 'model' || reviewer === 'claude-local') && !st.llm.model) throw new ValidationError('Pick a model (LM Studio) in the Assistant first.')
-    const server = await reviewServer(reviewer)
+    const server = models.chosenLocal()
     const src = req.source
     const label = src.kind === 'site' ? src.site : src.kind === 'github' ? src.repo : src.url.replace(/^https:\/\//, '').replace(/\.git$/, '')
-    const result = await jobs.run(`Reviewing ${label}`, async (update) => {
+    const result = await jobs.run(`${om ? 'Omega review of' : 'Reviewing'} ${label}`, async (update) => {
       let root: string
       let name: string
       if (src.kind === 'site') {
@@ -1126,22 +1132,60 @@ function registerIpc(): void {
       const remote = src.kind !== 'site'
       try {
         const skills = Array.isArray(req.skills) ? req.skills.filter((x): x is string => typeof x === 'string' && /^(own|mine|pack):[\w:.-]{1,120}$/.test(x)).slice(0, 200) : undefined
-        if (deepEngine) return await runDeepAudit({ root, name, engine: deepEngine, reviewer: reviewer as 'claude' | 'claude-local' | 'claude-free', modelName: st.llm.model, local: reviewer === 'claude' ? undefined : server, remote }, update)
-        return await review.runReview({ root, name, reviewer, focus, modelName: st.llm.model, local: server, remote, scanners: req.scanners !== false, skills }, update)
+        if (om) return await omega.runOmega({ root, name, reviewer: reviewer as 'claude' | 'claude-local', modelName: st.llm.model, models: cleanModelChoice(st.claudeModels), local: reviewer === 'claude' ? undefined : server, remote, scanners: req.scanners !== false, downloads: om.downloads === true, retest: om.retest }, update)
+        if (deepEngine) return await runDeepAudit({ root, name, engine: deepEngine, reviewer: reviewer as 'claude' | 'claude-local', modelName: st.llm.model, local: reviewer === 'claude' ? undefined : server, remote }, update)
+        return await review.runReview({ root, name, reviewer, focus, modelName: st.llm.model, local: server, remote, scanners: req.scanners !== false, skills, models: cleanModelChoice(st.claudeModels) }, update)
       } finally {
         // The downloaded code exists only for this review: it vanishes as soon as the review ends.
         if (remote) review.endReviewSession(root)
       }
     })
-    activity.push('success', `${deepEngine ? 'Deep audit of' : 'Reviewed'} ${label}`, `${Object.values(result.counts).reduce((a, b) => a + b, 0)} findings${deepEngine ? '' : `, ${result.secrets.length} keys in files`}. Open Code review, Past reviews to read it.`)
+    activity.push('success', `${om ? 'Omega finished' : deepEngine ? 'Deep audit of' : 'Reviewed'} ${label}`, result.omega ? `${result.omega.proven} proven, ${result.omega.read} clear in the code, ${result.omega.possible} possible, ${result.omega.ruledOut} ruled out. Open Code review, Past reviews to read it.` : `${Object.values(result.counts).reduce((a, b) => a + b, 0)} findings${deepEngine ? '' : `, ${result.secrets.length} keys in files`}. Open Code review, Past reviews to read it.`)
     return result
+  })
+  // ---- Omega: its progress, stopping it, and the reports it leaves
+  omega.onOmega((p) => send('omega:changed', p))
+  handle('omega:state', () => omega.omegaState())
+  handle('omega:cancel', () => omega.cancelOmega())
+  handle('omega:ready', () => {
+    const bin = findCli(['claude'])
+    if (!bin) return { ok: false, note: 'Omega runs on Claude Code. Install it on the AI tools page first.' }
+    const v = omega.claudeVersion(bin)
+    if (v && compareVersions(v, omega.OMEGA_MIN_CLAUDE) < 0) return { ok: false, note: `Omega needs Claude Code ${omega.OMEGA_MIN_CLAUDE} or newer. You have ${v}: update it on the Updates page.` }
+    return { ok: true, note: v ? `Claude Code ${v}` : '' }
+  })
+  handle('omega:export', async (id, what) => {
+    const info = review.listReviews().find((r) => r.id === id && r.omega)
+    if (!info || !['pdf', 'docx', 'fix-pdf', 'fix-docx', 'pack'].includes(String(what))) throw new ValidationError('That Omega review is gone.')
+    const fix = what.startsWith('fix')
+    const ext = what === 'pack' ? 'zip' : what.endsWith('pdf') ? 'pdf' : 'docx'
+    const base = info.title.split(', Omega')[0].replace(/[^\p{L}\p{N} ._-]+/gu, ' ').trim() || 'project'
+    const res = await dialog.showSaveDialog(mainWindow!, { title: 'Save', defaultPath: join(app.getPath('downloads'), `${base} ${what === 'pack' ? 'test pack' : fix ? 'fix guide' : 'security review'}.${ext}`) })
+    if (res.canceled || !res.filePath) return null
+    if (what === 'pack') await omega.omegaPack(info.id, res.filePath)
+    else {
+      const html = omega.omegaFile(info.id, fix ? 'fix-guide' : 'report')
+      if (ext === 'docx') await omega.htmlToDocx(html, res.filePath)
+      else {
+        // A hidden window with no scripts and no network, only to turn the page into a PDF.
+        const w = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false } })
+        try {
+          await w.loadFile(html)
+          writeFileSync(res.filePath, await w.webContents.printToPDF({ pageSize: 'A4', printBackground: true, margins: { top: 0.8, bottom: 0.8, left: 0.8, right: 0.8 } }))
+        } finally {
+          w.destroy()
+        }
+      }
+    }
+    shell.showItemInFolder(res.filePath)
+    return res.filePath
   })
   handle('review:deep-plan', async (req) => {
     const r = (req ?? {}) as Partial<{ engine: string; reviewer: string }>
     const engine = (['cloudflare', 'anthropic', 'both'] as const).find((e) => e === r.engine)
-    const reviewer = (['claude', 'claude-local', 'claude-free', 'claude-desktop'] as const).find((e) => e === r.reviewer)
+    const reviewer = (['claude', 'claude-local', 'claude-desktop'] as const).find((e) => e === r.reviewer)
     if (!engine || !reviewer) throw new ValidationError('That deep audit request is not valid.')
-    const server = reviewer === 'claude-local' || reviewer === 'claude-free' ? await reviewServer(reviewer).catch(() => undefined) : undefined
+    const server = reviewer === 'claude-local' ? models.chosenLocal() : undefined
     return deepPlanFor({ engine, reviewer, modelName: getSettings().llm.model, local: server })
   })
   // Claude Desktop cannot be driven from here, so the request is copied and the app opened: the person pastes it.
@@ -1164,7 +1208,7 @@ function registerIpc(): void {
     const p = review.skillPlan(root)
     return { stack: p.stack, recommended: p.recommended, files: p.files, items: p.items.map(({ id, name, source, about, guides }) => ({ id, name, source, about, guides })) }
   })
-  handle('review:reviewers', () => review.reviewerOptions(getSettings().llm.model, claudeFreeInstalled(), models.listServers(), getSettings().llm.baseUrl))
+  handle('review:reviewers', () => review.reviewerOptions(getSettings().llm.model, models.listServers(), getSettings().llm.baseUrl))
   handle('review:continue', async (id, where) => {
     const info = review.listReviews().find((r) => r.id === id)
     if (!info) throw new ValidationError('That review is gone.')
@@ -1334,7 +1378,79 @@ function registerIpc(): void {
   )
   handle('projects:check', async (name) => {
     const site = siteByName(name)
-    return jobs.run(`Checking ${site.name}'s packages`, () => hub.checkPackages(site, composerCmd()))
+    return jobs.run(`Checking ${site.name}'s packages`, () => checkedPackages(site))
+  })
+  /** The packages of a site, each newer one with what it would mean for this project. */
+  const checkedPackages = async (site: SiteInfo): Promise<ProjectPackages> => {
+    const r = await hub.checkPackages(site, composerCmd())
+    return { ...r, packages: r.packages.map((p) => (p.status === 'update' || p.status === 'major' ? { ...p, risk: packageRisk(site.path, { name: p.name, manager: p.manager, jump: p.status === 'major' ? 'major' : 'minor', dev: p.dev, warned: p.advisories.length > 0 }) } : p)) }
+  }
+  const sitePhp = (site: SiteInfo): string | null => {
+    const minor = getSettings().siteConfig[site.name]?.php ?? defaultMinor()
+    return minor && existsSync(phpBinary(minor)) ? phpBinary(minor) : null
+  }
+  handle('projects:try', async (name, names) => {
+    const site = siteByName(name)
+    if (!Array.isArray(names) || !names.length || names.length > 50 || names.some((n) => typeof n !== 'string')) throw new ValidationError('Choose packages by name.')
+    return jobs.run(`Trying an update on a copy of ${site.name}`, (update) =>
+      trial.startTrial(
+        site.path,
+        names,
+        {
+          php: sitePhp(site),
+          install: (path, line) => installSitePackages({ ...site, path }, { names, latest: true }, (_p, l) => l && line(l)),
+          build: (path, line) => runQuiet(['npm', 'run', 'build'], path, nodes.siteRuntimeEnv(path, getSettings().siteConfig[site.name]?.node), (l) => line(l.slice(0, 80)), 15 * 60_000).then(() => undefined)
+        },
+        (l) => update(null, l)
+      )
+    )
+  })
+  handle('projects:try-keep', async (id) => {
+    const t = trial.trialFor(String(id))
+    const site = siteByName(t.site)
+    await jobs.run(`Keeping the update of ${site.name}`, async (u) => {
+      u(null, 'Saving a snapshot first')
+      await snapshots.createSnapshot(site.path, 'Before keeping a tried update', snapDeps)
+      trial.keepTrial(String(id))
+    })
+    activity.push('success', `${site.name} is updated`, 'These are the exact packages you tried on the copy. A snapshot from before is on its page.')
+    return checkedPackages(site)
+  })
+  handle('projects:try-drop', (id) => trial.dropTrial(String(id)))
+  trial.clearTrials()
+  // ---- Safe patch drop
+  handle('patch:look', async (name, file) => {
+    const site = siteByName(name)
+    let zip = typeof file === 'string' && file ? file : null
+    if (!zip) {
+      const res = await dialog.showOpenDialog(mainWindow!, { title: `Choose a patch for ${site.name}`, properties: ['openFile'], filters: [{ name: 'Patch', extensions: ['zip'] }] })
+      if (res.canceled || !res.filePaths[0]) return null
+      zip = res.filePaths[0]
+    }
+    if (!isAbsolute(zip)) throw new ValidationError('Drop a .zip file.')
+    return jobs.run(`Looking inside ${basename(zip)}`, () => patchdrop.inspectPatch(zip!, site.path, sitePhp(site)))
+  })
+  handle('patch:diff', (id, file) => patchdrop.patchDiff(String(id), String(file)))
+  handle('patch:discard', (id) => patchdrop.discardPatch(String(id)))
+  handle('patch:apply', async (id, o) => {
+    const plan = patchdrop.planOf(String(id))
+    const site = siteByName(plan.site)
+    const c = { keepPackages: o?.keepPackages !== false, replaceSettings: o?.replaceSettings === true, skip: Array.isArray(o?.skip) ? o.skip.filter((x): x is string => typeof x === 'string').slice(0, 5000) : [] }
+    const webUp = services.list().some((s) => (s.id === 'apache' || s.id === 'nginx') && s.status === 'running')
+    const answer = async (): Promise<number | null> => (webUp ? hub.probeSite(getSettings().httpPort, site.domain) : null)
+    return jobs.run(`Applying ${plan.name} to ${site.name}`, async (u) => {
+      const before = await answer()
+      u(null, 'Saving a snapshot first')
+      const snap = await snapshots.createSnapshot(site.path, `Before the patch ${plan.name}`, snapDeps)
+      u(null, 'Copying the files')
+      const r = patchdrop.applyPatch(String(id), site.path, c)
+      u(null, 'Checking that the site still answers')
+      const after = await answer()
+      const broke = after !== null && after >= 500 && (before === null || before < 500)
+      activity.push(broke ? 'error' : 'success', broke ? `${site.name} stopped answering after ${plan.name}` : `${plan.name} is applied to ${site.name}`, broke ? 'Press Put it back, or go back under Snapshots on its page.' : `${r.written} files. A snapshot from before is on its page.`)
+      notifySitesChanged()
+      return { ...r, snapshot: snap.id, before, after, broke }
+    })
   })
   // ---- Updates for everything
   const composerCmd = (): string[] | null => {
@@ -1352,7 +1468,7 @@ function registerIpc(): void {
     tasks.push(
       checkForUpdate()
         .then((u) => {
-          if (u) items.push({ id: 'laramac', group: 'laramac', name: 'Laramac', current: app.getVersion(), latest: u.version, detail: 'The app itself. It restarts to finish.', jump: upd.jumpOf(app.getVersion(), u.version) })
+          if (u) items.push({ id: 'laramac', group: 'laramac', name: 'Laramac', current: app.getVersion(), latest: u.version, detail: updateReady() === u.version ? 'Already downloaded and checked: it only has to restart.' : 'The app itself. It restarts to finish.', jump: upd.jumpOf(app.getVersion(), u.version) })
         })
         .catch(() => void notes.push('Laramac could not check for its own update.'))
     )
@@ -1502,10 +1618,14 @@ function registerIpc(): void {
     return lastReport
   }
   const updateSitePackages = async (site: SiteInfo, o: { names?: string[]; latest?: boolean }, update: (p: number | null, l?: string) => void): Promise<void> => {
-    const env = nodes.siteRuntimeEnv(site.path, getSettings().siteConfig[site.name]?.node)
-    const names = (o.names ?? []).filter((n) => /^(@[a-z0-9._-]+\/)?[a-z0-9._-]+$/i.test(n) || /^[a-z0-9._-]+\/[a-z0-9._-]+$/i.test(n)).slice(0, 200)
     update(null, `Saving a snapshot of ${site.name} first`)
     await snapshots.createSnapshot(site.path, 'Before updating packages', snapDeps)
+    await installSitePackages(site, o, update)
+  }
+  /** Updates the packages in one folder: the site itself, or a copy of it that is being tried. */
+  const installSitePackages = async (site: SiteInfo, o: { names?: string[]; latest?: boolean }, update: (p: number | null, l?: string) => void): Promise<void> => {
+    const env = nodes.siteRuntimeEnv(site.path, getSettings().siteConfig[site.name]?.node)
+    const names = (o.names ?? []).filter((n) => /^(@[a-z0-9._-]+\/)?[a-z0-9._-]+$/i.test(n) || /^[a-z0-9._-]+\/[a-z0-9._-]+$/i.test(n)).slice(0, 200)
     const pkgs = await hub.outdated(site, composerCmd())
     const npmNames = names.length ? names.filter((n) => pkgs.some((p) => p.name === n && p.manager === 'npm')) : []
     const compNames = names.length ? names.filter((n) => pkgs.some((p) => p.name === n && p.manager === 'composer')) : []
@@ -1606,16 +1726,24 @@ function registerIpc(): void {
       })
     }
     await jobs.run(`Updating ${list.length} ${list.length === 1 ? 'thing' : 'things'}`, async (update) => {
-      for (const [n, id] of list.entries()) {
-        update(Math.round((n / list.length) * 100), `Updating ${lastReport?.items.find((x) => x.id === id)?.name ?? id}`)
+      // Things that do not depend on each other update side by side.
+      const nameOf = (id: string): string => lastReport?.items.find((x) => x.id === id)?.name ?? id
+      const working = new Set<string>()
+      const show = (detail?: string): void => update(Math.round(((done.length + failed.length) / list.length) * 100), detail && working.size === 1 ? detail : `Updating ${[...working].map(nameOf).join(', ')}`.slice(0, 160))
+      await runLanes(list, async (id) => {
+        working.add(id)
+        show()
         try {
-          await applyOne(id, consent === true, update)
+          await applyOne(id, consent === true, (_p, l) => show(l))
           done.push(id)
         } catch (e) {
           failed.push({ id, error: friendlyUpdateError((e as Error).message) })
-          logError({ source: 'update', what: `Updating ${lastReport?.items.find((x) => x.id === id)?.name ?? id}`, message: (e as Error).message, updateId: id })
+          logError({ source: 'update', what: `Updating ${nameOf(id)}`, message: (e as Error).message, updateId: id })
+        } finally {
+          working.delete(id)
+          if (working.size) show()
         }
-      }
+      })
     })
     if (done.length) activity.push('success', `Updated ${done.length} ${done.length === 1 ? 'thing' : 'things'}`, failed.length ? `${failed.length} could not be updated.` : 'Everything you chose is up to date.')
     if (failed.length) activity.push('error', `${failed.length} ${failed.length === 1 ? 'update' : 'updates'} failed`, failed.map((f) => `${f.id}: ${f.error}`).join('\n').slice(0, 3000))
@@ -1919,6 +2047,12 @@ function registerIpc(): void {
   // Once a day, quietly: new versions are announced once, never installed without a click.
   setTimeout(() => void checkUpdates(true).catch(() => undefined), 60_000)
   setInterval(() => void checkUpdates(true).catch(() => undefined), 24 * 60 * 60_000)
+  // A new Laramac is downloaded and checked quietly, so updating later takes seconds. It installs only when you press Update.
+  const fetchAhead = (): void => {
+    if (getSettings().autoUpdateCheck) void checkForUpdate().then((u) => (u ? prepareUpdate() : null)).catch(() => undefined)
+  }
+  setTimeout(fetchAhead, 3 * 60_000)
+  setInterval(fetchAhead, 6 * 60 * 60_000)
   // Nightly backups: look every 20 minutes, and run once when today's time has passed (a Mac that slept through it catches up).
   let backingUp = false
   const maybeBackup = async (): Promise<void> => {
@@ -2304,6 +2438,37 @@ function registerIpc(): void {
     return parseSshConfig(readFileSync(file, 'utf8')).hosts.filter((h) => !saved.some((s) => s.host === h.host && s.port === h.port && s.user === h.user))
   })
   handle('ssh:audit', (id) => serverLog.read(ssh.serverById(String(id)).name))
+  handle('ssh:checkup', async (id, pass) => {
+    const srv = ssh.serverById(String(id))
+    const r = await jobs.run(`Checking ${srv.name}`, () => ssh.runScript(srv.id, typeof pass === 'string' ? pass : null, keychain, CHECKUP_COMMAND, 90_000))
+    if (r.status !== 'ok') return r
+    serverLog.record(srv.name, 'Check-up', 'Read only')
+    return { status: 'ok' as const, ...parseCheckup(r.out) }
+  })
+  handle('ssh:tunnels', () => ssh.listTunnels())
+  handle('ssh:tunnel-open', async (id, pass, port) => {
+    const srv = ssh.serverById(String(id))
+    const r = await ssh.openTunnel(srv.id, typeof pass === 'string' ? pass : null, keychain, Number(port), () => send('tunnels:changed', ssh.listTunnels()))
+    if (r.status === 'open') {
+      serverLog.record(srv.name, 'Tunnel opened', `Port ${r.tunnel.remotePort} on 127.0.0.1:${r.tunnel.localPort}`)
+      send('tunnels:changed', ssh.listTunnels())
+    }
+    return r
+  })
+  handle('ssh:tunnel-close', (tid) => {
+    ssh.closeTunnel(String(tid))
+    send('tunnels:changed', ssh.listTunnels())
+    return ssh.listTunnels()
+  })
+  handle('ssh:compare', async (id, pass, name, folder) => {
+    const srv = ssh.serverById(String(id))
+    const site = siteByName(name)
+    const command = compareCommand(String(folder))
+    const r = await jobs.run(`Comparing ${site.name} with ${srv.name}`, () => ssh.runScript(srv.id, typeof pass === 'string' ? pass : null, keychain, command, 180_000))
+    if (r.status !== 'ok') return r
+    serverLog.record(srv.name, 'Compared', `${site.name} with ${String(folder)}`)
+    return { status: 'ok' as const, result: compareSums(localSums(site.path), parseSums(r.out)) }
+  })
   handle('ssh:commands', (id, list) => ssh.setCommands(String(id), Array.isArray(list) ? (list as ServerCommand[]) : []))
   handle('ssh:save-log', async (name, text) => {
     if (!mainWindow || typeof text !== 'string') return false
@@ -2597,6 +2762,34 @@ function registerIpc(): void {
     api.saveStore(store)
     return res
   })
+  handle('api:speed', async (req, envId, colId, n) => {
+    const vars = apiVars(api.loadStore(), envId, colId)
+    return jobs.run(`Timing ${(req as ApiRequest).name}`, (u) => lab.speedRun(api.sendRequest, req as ApiRequest, vars, api.buildUrl(req as ApiRequest, vars), Number(n), (d, of) => u(Math.round((d / of) * 100), `${d} of ${of} sent`)))
+  })
+  handle('api:safety', async (req, envId, colId) => {
+    const r = req as ApiRequest
+    if (!lab.readsOnly(r)) throw new ValidationError('The safety look repeats the request a few times, so it only works on GET requests.')
+    return jobs.run(`Looking at ${r.name}`, () => lab.safetyCheck(api.sendRequest, r, apiVars(api.loadStore(), envId, colId)))
+  })
+  handle('api:suggest', (res) => lab.suggestTests(res))
+  handle('api:changes', (before, after) => {
+    const parse = (t: unknown): unknown => {
+      try {
+        return JSON.parse(String(t))
+      } catch {
+        return String(t).slice(0, 200_000)
+      }
+    }
+    return lab.diffJson(parse(before), parse(after))
+  })
+  handle('api:docs', async (colId) => {
+    const col = api.loadStore().collections.find((c) => c.id === colId)
+    if (!col) throw new ValidationError('That collection is no longer there.')
+    const res = await dialog.showSaveDialog(mainWindow!, { title: `Documentation for ${col.name}`, defaultPath: join(app.getPath('downloads'), `${col.name.replace(/[^\w .-]/g, '')}.md`), filters: [{ name: 'Markdown', extensions: ['md'] }] })
+    if (res.canceled || !res.filePath) return null
+    writeFileSync(res.filePath, lab.docsMarkdown(col))
+    return res.filePath
+  })
   handle('api:run', async (colId, envId, folder) => {
     const store = api.loadStore()
     const col = store.collections.find((c) => c.id === colId)
@@ -2708,15 +2901,15 @@ function registerIpc(): void {
   const mcpTools: McpTool[] = [
     {
       name: 'start_code_review',
-      description: 'Starts a read-only security code review of a local site with Laramac (Claude Code, Claude Code on the local model, Claude Code on Free LLM API, Codex, Gemini CLI, CodeRabbit or the local model), with MacSec scanners when installed. Returns when the report is ready; read it with read_code_review.',
-      inputSchema: { type: 'object', properties: { site: { type: 'string' }, reviewer: { type: 'string', enum: ['claude', 'claude-local', 'claude-free', 'codex', 'gemini', 'coderabbit', 'model'] }, focus: { type: 'string', enum: ['security', 'bugs', 'all'] } }, required: ['site'] },
+      description: 'Starts a read-only security code review of a local site with Laramac (Claude Code, Claude Code on the local model, Codex, Gemini CLI, CodeRabbit or the local model), with MacSec scanners when installed. Returns when the report is ready; read it with read_code_review.',
+      inputSchema: { type: 'object', properties: { site: { type: 'string' }, reviewer: { type: 'string', enum: ['claude', 'claude-local', 'codex', 'gemini', 'coderabbit', 'model'] }, focus: { type: 'string', enum: ['security', 'bugs', 'all'] } }, required: ['site'] },
       writes: true,
       run: async (a) => {
         const site = siteByName(String(a.site))
         const st = getSettings()
-        const reviewer = (['claude', 'claude-local', 'claude-free', 'codex', 'gemini', 'coderabbit', 'model'] as const).includes(a.reviewer as never) ? (a.reviewer as ReviewerKind) : 'claude-local'
+        const reviewer = (['claude', 'claude-local', 'codex', 'gemini', 'coderabbit', 'model'] as const).includes(a.reviewer as never) ? (a.reviewer as ReviewerKind) : 'claude-local'
         const focus = (['security', 'bugs', 'all'] as const).includes(a.focus as never) ? (a.focus as ReviewFocus) : 'security'
-        const server = await reviewServer(reviewer)
+        const server = models.chosenLocal()
         const r = await jobs.run(`Reviewing ${site.name}`, (u) => review.runReview({ root: site.path, name: site.name, reviewer, focus, modelName: st.llm.model, local: server, scanners: true }, u))
         return { id: r.id, counts: r.counts, keysInFiles: r.secrets.length, report: r.markdown.slice(0, 60000) }
       }
@@ -3035,62 +3228,14 @@ function registerIpc(): void {
     const dir = typeof name === 'string' && name ? siteByName(name).path : getSettings().wwwPath
     await openTerminal(dir, 'claudelm')
   })
-  // ---- Free LLM API: your free keys behind one address, for claudefree, reviews and the Assistant
-  let freeCheck: { ok: boolean | null; note: string; models: string[] } = { ok: null, note: '', models: [...FREELLM_MODELS] }
-  const freeInfo = async (): Promise<FreeLlmInfo> => {
-    const st = getSettings()
-    return { baseUrl: st.freellm?.baseUrl ?? FREELLM_DEFAULT_URL, model: st.freellm?.model ?? 'auto', hasKey: !!(await readFreeKey()), claudefree: claudeFreeInstalled(), claudeCode: !!findCli(['claude']), ...freeCheck }
-  }
-  const writeClaudeFree = (): void => {
-    const claude = findCli(['claude'])
-    const st = getSettings()
-    if (claude) installClaudeFree(claudeFreeConfigFor({ claude, baseUrl: st.freellm?.baseUrl ?? FREELLM_DEFAULT_URL, model: st.freellm?.model ?? 'auto', plugins: review.ensurePlugins() }), process.execPath, true)
-  }
-  const runFreeCheck = async (): Promise<void> => {
-    const key = await readFreeKey()
-    if (!key) {
-      freeCheck = { ok: false, note: 'Paste the unified key from Free LLM API’s Keys page.', models: [...FREELLM_MODELS] }
-      return
+  // Free LLM API was removed in 1.9.0: clear what older versions set up, and stop pointing at it.
+  if (removeClaudeFree() || models.listServers().some((x) => x.name === 'Free LLM API')) {
+    const old = models.listServers().find((x) => x.name === 'Free LLM API')
+    if (old) {
+      if (getSettings().llm.baseUrl === old.baseUrl) setSettings({ llm: { ...getSettings().llm, model: '' } })
+      models.deleteServer(old.id)
     }
-    const r = await checkFreeLlm(getSettings().freellm?.baseUrl ?? FREELLM_DEFAULT_URL, key)
-    freeCheck = { ok: r.ok, note: r.note, models: r.ok ? r.models : [...FREELLM_MODELS] }
   }
-  handle('freellm:get', () => freeInfo())
-  handle('freellm:check', async () => {
-    await runFreeCheck()
-    return freeInfo()
-  })
-  handle('freellm:save', async (o) => {
-    if (!o || typeof o !== 'object') throw new ValidationError('That is not a Free LLM API setting.')
-    let baseUrl: string
-    let model: string
-    let key: string | null | undefined
-    try {
-      baseUrl = freeLlmUrl(String(o.baseUrl ?? ''))
-      model = freeLlmModel(String(o.model ?? ''))
-      key = o.key === null ? null : typeof o.key === 'string' && o.key.trim() ? checkFreeLlmKey(o.key) : undefined
-    } catch (e) {
-      throw new ValidationError((e as Error).message)
-    }
-    if (key === null) await storeFreeKey('')
-    else if (key) await storeFreeKey(key)
-    setSettings({ freellm: { baseUrl, model } })
-    const saved = await readFreeKey()
-    // The Assistant and "Your model" reviews can use it as a saved server too.
-    const existing = models.listServers().find((x) => x.name === 'Free LLM API')
-    if (saved) models.saveServer({ id: existing?.id, name: 'Free LLM API', baseUrl, api: 'openai', key: saved })
-    else if (existing) models.deleteServer(existing.id)
-    if (saved) writeClaudeFree()
-    else removeClaudeFree()
-    await runFreeCheck()
-    if (freeCheck.ok) activity.push('success', 'Free LLM API is connected', 'claudefree, code reviews and the Assistant can use it.')
-    return freeInfo()
-  })
-  handle('claude:open-free', async (name) => {
-    if (!claudeFreeInstalled()) throw new ValidationError('Connect Free LLM API first, on the AI tools page.')
-    const dir = typeof name === 'string' && name ? siteByName(name).path : getSettings().wwwPath
-    await openTerminal(dir, 'claudefree')
-  })
   // ---- Site tools: requests, workers, tests, Compose, debugging, other devices, hosting
   const siteCmdEnv = (site: SiteInfo): NodeJS.ProcessEnv => {
     const minor = site.php ?? defaultMinor()

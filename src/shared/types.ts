@@ -838,18 +838,6 @@ export interface IdeStatus {
   extensions: { id: string; name: string; why: string; group: 'core' | 'python' | 'go' | 'rust' | 'extra'; state: 'installed' | 'failed' | 'missing' }[]
 }
 
-export interface FreeLlmInfo {
-  baseUrl: string
-  model: string
-  hasKey: boolean
-  /** Whether the claudefree command is written. */
-  claudefree: boolean
-  claudeCode: boolean
-  models: string[]
-  ok: boolean | null
-  note: string
-}
-
 export interface ClaudeSetupStatus {
   claudeCode: boolean
   /** Laramac's tools in Claude Code (claude and claudelm). */
@@ -917,6 +905,8 @@ export interface LlmConfig {
 }
 
 export interface AppSettings {
+  /** Which Claude model reviews run on: auto picks the right one for each job. */
+  claudeModels?: 'auto' | 'default' | 'haiku' | 'sonnet' | 'opus'
   wwwPath: string
   tld: string
   glass: boolean
@@ -993,8 +983,6 @@ export interface AppSettings {
   webhook?: { kind: 'slack' | 'teams' | 'discord' | 'generic'; events: 'errors' | 'all' }
   /** The release whose look was last applied, so a new default look reaches everyone once. */
   lookVersion?: number
-  /** Free LLM API's address and model. The key is in the Keychain. */
-  freellm?: { baseUrl: string; model: string }
   /** Databases backed up once a day. */
   dbBackups?: { engine: 'mysql' | 'mariadb'; name: string }[]
   /** How many daily backups to keep per database. */
@@ -1073,15 +1061,148 @@ export interface DumpItem {
   at: number
 }
 
+/** An Omega review as it runs: which step, what it is doing, and how it ended. */
+export interface OmegaProgress {
+  id: string
+  name: string
+  reviewer: string
+  status: 'running' | 'done' | 'failed' | 'stopped'
+  phase: 'copy' | 'hunt' | 'prove' | 'recheck' | 'report'
+  startedAt: number
+  lines: { at: number; text: string }[]
+  /** The model that did each step, as Claude Code reports it. */
+  models: Partial<Record<'hunt' | 'prove' | 'recheck', string>>
+  retest: boolean
+  error?: string
+}
+
+export interface OmegaCounts {
+  proven: number
+  read: number
+  possible: number
+  ruledOut: number
+  fixed: number
+  tests: number
+  /** The review this one tested again. */
+  retestOf?: string
+}
+
+/** What a package update means for the project's own code. */
+export interface PackageRisk {
+  level: 'safe' | 'care' | 'risk'
+  title: string
+  text: string
+  files: string[]
+}
+
+export interface TrialCheck {
+  /** Null: it could not be decided. */
+  ok: boolean | null
+  title: string
+  text: string
+}
+export interface TrialResult {
+  /** Null when the update did not even install, so there is nothing to keep. */
+  id: string | null
+  site: string
+  names: string[]
+  ok: boolean
+  checks: TrialCheck[]
+}
+
+export interface PatchFile {
+  path: string
+  /** blocked: a folder or link is in the way, so it is never written. */
+  state: 'new' | 'changed' | 'same' | 'blocked'
+  size: number
+  protected: boolean
+}
+export interface PatchWarning {
+  level: 'stop' | 'care' | 'info'
+  kind: 'packages' | 'settings' | 'yours' | 'broken' | 'odd' | 'database'
+  title: string
+  text: string
+  files: string[]
+}
+export interface PatchPlan {
+  id: string
+  site: string
+  name: string
+  /** Read-me files next to the project folder in the zip: not copied. */
+  notes: string[]
+  files: PatchFile[]
+  counts: { new: number; changed: number; same: number }
+  warnings: PatchWarning[]
+  /** Laramac suggests leaving the packages as they are. */
+  keepPackages: boolean
+}
+export interface PatchApplied {
+  written: number
+  left: number
+  snapshot: string
+  /** How the site answered before and after, when the web server is on. */
+  before: number | null
+  after: number | null
+  broke: boolean
+}
+
+export interface TunnelInfo {
+  id: string
+  serverId: string
+  server: string
+  remotePort: number
+  localPort: number
+  since: number
+}
+export interface CheckupItem {
+  level: 'bad' | 'care' | 'info' | 'good'
+  title: string
+  text: string
+  /** A command to run yourself. Laramac never runs it. */
+  fix?: string
+}
+export interface CompareResult {
+  same: number
+  different: string[]
+  onlyHere: string[]
+  onlyThere: string[]
+  /** Settings and keys, which are meant to differ. */
+  settings: string[]
+}
+
+export interface ApiSpeed {
+  sent: number
+  failed: number
+  /** Answers of 500 and up, or "too many requests". */
+  errors: number
+  fastest: number
+  typical: number
+  slow: number
+  slowest: number
+  times: number[]
+  stopped?: boolean
+}
+export interface ApiChange {
+  path: string
+  kind: 'added' | 'removed' | 'changed' | 'type'
+  before: string
+  after: string
+}
+export interface ApiSafetyItem {
+  level: 'bad' | 'care' | 'good'
+  title: string
+  text: string
+}
+
 export type ReviewFocus = 'security' | 'bugs' | 'all'
 
 export type ReviewSource = { kind: 'site'; site: string } | { kind: 'github'; repo: string } | { kind: 'git'; url: string; token?: string }
 
 /** Who reviews: Claude Code (your sign-in or your own model), Codex, Gemini CLI, CodeRabbit, or a model directly. */
-export type ReviewerKind = 'claude' | 'claude-local' | 'claude-free' | 'codex' | 'gemini' | 'coderabbit' | 'model'
+export type ReviewerKind = 'claude' | 'claude-local' | 'codex' | 'gemini' | 'coderabbit' | 'model'
 
 export type DeepEngine = 'cloudflare' | 'anthropic' | 'both'
-export type DeepReviewerKind = 'claude' | 'claude-local' | 'claude-free' | 'claude-desktop'
+export type DeepReviewerKind = 'claude' | 'claude-local' | 'claude-desktop'
 
 export interface DeepPlanRequest {
   engine: DeepEngine
@@ -1110,6 +1231,8 @@ export interface ReviewRequest {
   reviewer: ReviewerKind
   /** A deep audit with Cloudflare's and Anthropic's security reviews, through the Claude Code reviewer chosen. */
   deep?: { engine: DeepEngine }
+  /** Omega: tests a private copy of the project. Retest names an earlier Omega review. */
+  omega?: { consent: boolean; downloads: boolean; retest?: string }
   focus: ReviewFocus
   /** Run MacSec's scanners first (Semgrep, Gitleaks, OSV-Scanner) when MacSec is installed. */
   scanners?: boolean
@@ -1166,6 +1289,7 @@ export interface ReviewInfo {
   secrets: number
   /** A deep audit: which method, and what it found. */
   deep?: { engine: DeepEngine; confirmed: number; leads: number; rejected: number }
+  omega?: OmegaCounts
   /** Downloaded for this review only; the copy was deleted when it finished. */
   remote?: boolean
 }
@@ -1184,6 +1308,7 @@ export interface ReviewResult {
   reportPath: string
   counts: Record<'critical' | 'high' | 'medium' | 'low', number>
   remote?: boolean
+  omega?: OmegaCounts
 }
 
 export interface AuditFinding {
@@ -1438,6 +1563,10 @@ export interface Channels {
   'llm:servers': { args: []; result: ModelServer[] }
   'mail:relay': { args: []; result: MailRelay }
   'review:run': { args: [ReviewRequest]; result: ReviewResult }
+  'omega:state': { args: []; result: OmegaProgress | null }
+  'omega:cancel': { args: []; result: boolean }
+  'omega:ready': { args: []; result: { ok: boolean; note: string } }
+  'omega:export': { args: [string, 'pdf' | 'docx' | 'fix-pdf' | 'fix-docx' | 'pack']; result: string | null }
   'review:deep-plan': { args: [DeepPlanRequest]; result: DeepPlanLine[] }
   'review:deep-handoff': { args: [{ engine: DeepEngine; site: string }]; result: { copied: boolean; opened: boolean } }
   'packs:updates': { args: []; result: PackUpdateInfo[] }
@@ -1513,10 +1642,6 @@ export interface Channels {
   'claude:setup': { args: [{ lmToken?: string }]; result: ClaudeSetupStatus }
   'claude:lm-context': { args: []; result: ClaudeSetupStatus }
   'claude:open-lm': { args: [string | null]; result: void }
-  'claude:open-free': { args: [string | null]; result: void }
-  'freellm:get': { args: []; result: FreeLlmInfo }
-  'freellm:check': { args: []; result: FreeLlmInfo }
-  'freellm:save': { args: [{ baseUrl: string; model: string; key?: string | null }]; result: FreeLlmInfo }
   'updates:check': { args: [boolean]; result: UpdatesReport }
   'updates:last': { args: []; result: UpdatesReport | null }
   'updates:apply': { args: [string[], boolean]; result: UpdatesApplied }
@@ -1535,6 +1660,13 @@ export interface Channels {
   'site:env-write': { args: [string, string, string]; result: void }
   'site:outdated': { args: [string]; result: OutdatedPackage[] }
   'projects:packages': { args: []; result: ProjectPackages[] }
+  'projects:try': { args: [string, string[]]; result: TrialResult }
+  'projects:try-keep': { args: [string]; result: ProjectPackages }
+  'projects:try-drop': { args: [string]; result: void }
+  'patch:look': { args: [string, string | null]; result: PatchPlan | null }
+  'patch:diff': { args: [string, string]; result: string }
+  'patch:apply': { args: [string, { keepPackages: boolean; replaceSettings: boolean; skip: string[] }]; result: PatchApplied }
+  'patch:discard': { args: [string]; result: void }
   'projects:check': { args: [string]; result: ProjectPackages }
   'db:tables': { args: ['mysql' | 'mariadb', string]; result: { name: string; rows: string }[] }
   'db:query': { args: ['mysql' | 'mariadb', string, string]; result: { columns: string[]; rows: string[][]; truncated: boolean } }
@@ -1635,6 +1767,11 @@ export interface Channels {
   'sftp:install-key': { args: [string, string]; result: string }
   'ssh:config-import': { args: []; result: SshConfigHost[] }
   'ssh:audit': { args: [string]; result: ServerAuditEntry[] }
+  'ssh:checkup': { args: [string, string | null]; result: { status: 'ok'; os: string; items: CheckupItem[] } | { status: 'unknown-host'; fingerprint: string } }
+  'ssh:tunnels': { args: []; result: TunnelInfo[] }
+  'ssh:tunnel-open': { args: [string, string | null, number]; result: { status: 'open'; tunnel: TunnelInfo } | { status: 'unknown-host'; fingerprint: string } }
+  'ssh:tunnel-close': { args: [string]; result: TunnelInfo[] }
+  'ssh:compare': { args: [string, string | null, string, string]; result: { status: 'ok'; result: CompareResult } | { status: 'unknown-host'; fingerprint: string } }
   'ssh:commands': { args: [string, ServerCommand[]]; result: SshServer[] }
   'ssh:save-log': { args: [string, string]; result: boolean }
   'remote:touchid': { args: []; result: 'unavailable' | 'ok' | 'denied' }
@@ -1648,6 +1785,11 @@ export interface Channels {
   'api:load': { args: []; result: ApiStore }
   'api:save': { args: [ApiStore]; result: void }
   'api:send': { args: [ApiRequest, string | null, string | null]; result: ApiResponse }
+  'api:speed': { args: [ApiRequest, string | null, string | null, number]; result: ApiSpeed }
+  'api:safety': { args: [ApiRequest, string | null, string | null]; result: ApiSafetyItem[] }
+  'api:suggest': { args: [ApiResponse]; result: ApiAssertion[] }
+  'api:changes': { args: [string, string]; result: ApiChange[] }
+  'api:docs': { args: [string]; result: string | null }
   'api:run': { args: [string, string | null, string | null]; result: ApiRunResult[] }
   'api:import': { args: [string]; result: ApiImportResult }
   'api:import-file': { args: []; result: ApiImportResult | null }
@@ -1714,6 +1856,8 @@ export interface Events {
   'jobs:changed': JobInfo[]
   'sites:changed': SiteInfo[]
   'updates:changed': UpdatesReport
+  'omega:changed': OmegaProgress | null
+  'tunnels:changed': TunnelInfo[]
   'activity:changed': ActivityItem[]
   'transfers:changed': TransferInfo[]
   'update:available': UpdateInfo
@@ -1759,6 +1903,8 @@ export interface ProjectPackage {
   dev: boolean
   abandoned: boolean
   advisories: PackageAdvisory[]
+  /** Set when there is something newer. */
+  risk?: PackageRisk
 }
 
 export interface ProjectPackages {

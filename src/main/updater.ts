@@ -39,6 +39,35 @@ function currentBundle(): string {
   return resolve(dirname(app.getPath('exe')), '..', '..')
 }
 
+const dmgFile = (version: string): string => join(dirs.downloads(), `Laramac-${version}-${dmgArch()}.dmg`)
+
+/** Is this download exactly what the release published? */
+async function verified(file: string, name: string, sums: string): Promise<boolean> {
+  const expected = hashFor(await (await openAsset(sums)).text(), name)
+  return !!expected && (await sha256File(file)) === expected
+}
+
+let readyVersion: string | null = null
+/** The version already downloaded and checked, so pressing Update only has to install it. */
+export const updateReady = (): string | null => readyVersion
+
+/** Quietly downloads a new version ahead of time. Nothing is installed until you press Update. */
+export async function prepareUpdate(): Promise<string | null> {
+  if (!pending) return null
+  const { info, dmg, sums } = pending
+  if (readyVersion === info.version && existsSync(dmgFile(info.version))) return readyVersion
+  const file = dmgFile(info.version)
+  const part = `${file}.ahead`
+  await downloadFile(dmg, part, () => undefined)
+  if (!(await verified(part, `Laramac-${info.version}-${dmgArch()}.dmg`, sums))) {
+    rmSync(part, { force: true })
+    return null
+  }
+  renameSync(part, file)
+  readyVersion = info.version
+  return readyVersion
+}
+
 /**
  * Downloads the new DMG, checks it against the release's SHA256SUMS.txt, checks the app inside is
  * a correctly signed Laramac, swaps it in place of the running copy and restarts. Your settings,
@@ -54,15 +83,15 @@ export async function installUpdate(update: (pct: number | null, label?: string)
     throw new Error('Move Laramac to your Applications folder first, then update.')
   }
 
-  const file = join(dirs.downloads(), `Laramac-${info.version}-${dmgArch()}.dmg`)
-  await downloadFile(dmg, file, (p) => update(p, `Downloading Laramac ${info.version}`))
+  const file = dmgFile(info.version)
+  // Already here from the background: still checked again below before anything is installed.
+  if (!(readyVersion === info.version && existsSync(file))) await downloadFile(dmg, file, (p) => update(p, `Downloading Laramac ${info.version}`))
 
   update(null, 'Checking the download')
-  const list = await (await openAsset(sums)).text()
-  const expected = hashFor(list, `Laramac-${info.version}-${dmgArch()}.dmg`)
-  if (!expected || (await sha256File(file)) !== expected) {
+  if (!(await verified(file, `Laramac-${info.version}-${dmgArch()}.dmg`, sums))) {
     rmSync(file, { force: true })
-    throw new Error('The update did not match its published checksum and was deleted.')
+    readyVersion = null
+    throw new Error('The update did not match its published checksum and was deleted. Press Update again to download a fresh copy.')
   }
 
   const mount = mkdtempSync(join(tmpdir(), 'laramac-update-'))

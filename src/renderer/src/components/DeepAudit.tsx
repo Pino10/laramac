@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Eye, FileCheck2, FolderLock, Layers, Microscope, MonitorUp, Network, Sparkles, Timer, Cpu } from 'lucide-react'
+import { Eye, FileCheck2, FolderLock, Layers, Microscope, MonitorUp, Sparkles, Timer, Cpu } from 'lucide-react'
 import type { DeepEngine, DeepPlanLine, DeepReviewerKind, ReviewerOption, ReviewResult } from '@shared/types'
 import { useApp } from '../store'
 
@@ -34,13 +34,11 @@ export default function DeepAudit({ source, canRun, site, onResult }: { source: 
       .catch(() => setPlan([]))
   }, [api, engine, ai, site, settings?.llm.model])
   const ok = (id: string): boolean => options.find((o) => o.id === id)?.installed ?? false
-  const note = (id: string): string | undefined => options.find((o) => o.id === id)?.note
   const model = settings?.llm.model
   const choices: { id: DeepReviewerKind; title: string; text: string; icon: React.ReactNode; ok: boolean }[] = [
     { id: 'claude', title: 'Claude Code', text: 'Your Claude account. The strongest choice for the long audit.', icon: <Sparkles size={16} />, ok: ok('claude') },
     { id: 'claude-desktop', title: 'Claude Desktop', text: site ? 'Copies the request and opens the Claude app: you paste it in its Code tab.' : 'Needs a site from www: the Claude app reads folders on this Mac.', icon: <MonitorUp size={16} />, ok: desktop && !!site },
-    { id: 'claude-local', title: model ? `claudelm: ${model.split('/').pop()}` : 'claudelm', text: model ? 'Claude Code on the model you chose: private in LM Studio but slower and shallower, or online (such as DeepSeek), where the code is sent to that provider.' : 'Choose a model in the Assistant first.', icon: <Cpu size={16} />, ok: ok('claude-local') },
-    { id: 'claude-free', title: 'claudefree', text: ok('claude-free') ? 'Claude Code on Free LLM API. Free, with the limits of your free keys.' : (note('claude-free') ?? 'Connect Free LLM API first.'), icon: <Network size={16} />, ok: ok('claude-free') }
+    { id: 'claude-local', title: model ? `claudelm: ${model.split('/').pop()}` : 'claudelm', text: model ? 'Claude Code on the model you chose: private in LM Studio but slower and shallower, or online (such as DeepSeek), where the code is sent to that provider.' : 'Choose a model in the Assistant first.', icon: <Cpu size={16} />, ok: ok('claude-local') }
   ]
   // DeepSeek: its own card sets the server and the model in the same click.
   const dsClaude = options.find((o) => o.id === 'claude-local' && o.llm)
@@ -80,7 +78,7 @@ export default function DeepAudit({ source, canRun, site, onResult }: { source: 
         ))}
       </div>
       <div className="deep-label">Run it with</div>
-      <div className="deep-grid deep-grid-4" role="radiogroup" aria-label="AI">
+      <div className="deep-grid" role="radiogroup" aria-label="AI">
         {choices.map((c) => (
           <button
             key={`${c.id}-${(c as { llm?: { baseUrl: string } }).llm?.baseUrl ?? ''}`}

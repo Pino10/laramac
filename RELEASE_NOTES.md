@@ -1,3 +1,19 @@
+## New in 1.9.0: the Christmas edition
+
+- **Omega review (Code review, Omega review).** The most careful review Laramac has. It copies your project, swaps your real passwords and keys for made-up ones, reads everything, runs the copy with made-up data and attacks it. Then a second, separate reviewer gets a fresh copy, repeats every test and tries to prove the first one wrong. Laramac itself checks the evidence: a finding is only called Proven when both runs left output. You get a report and a fix guide (PDF or Word) and a test pack you can run again.
+  - Reviewed by Claude, or by DeepSeek if you choose it. Claude is the default.
+  - Retest: run it again later and it says what is fixed, partly fixed or still open. Fixed needs a test that shows it.
+  - Commands run in macOS's sandbox: they can write only in the copy, cannot read the rest of your home folder and cannot reach the internet. They can reach programs on this Mac's own address, and are told to leave yours alone. Needs Claude Code 2.1.341 or newer.
+- **Apply a patch safely (Project packages).** Drop a patch zip. Before anything changes, Laramac shows what it would replace and warns when it would put a package back to an older version, replace your settings, undo your own changes, or bring PHP that does not parse. A snapshot is saved first, and one button puts everything back.
+- **Try it first.** Any package update can be tried on a private copy. Laramac looks for code of yours that uses something the new version no longer has, opens the home page and runs the build. Keep it, or throw the copy away.
+- **Plain warnings.** Every newer package now says Safe, Probably fine or, for example, Might break your PDFs, worked out from where your own files use it.
+- **Faster updates.** Updates that do not depend on each other now run side by side, and a new Laramac is downloaded and checked ahead of time, so installing it only takes the restart.
+- **The right Claude model for each job.** Standard reviews use Sonnet and Omega uses Opus, always the newest your account has. You can choose one for everything on the review page.
+- **Remote servers: three new tabs.** Check-up looks at updates, certificates, open ports, disk space, sign-in settings and debug mode, and gives the command for each fix (it only reads). Tunnels open a database that is only reachable inside the server. Compare shows which files differ between your Mac and the server, without copying anything.
+- **API client.** How fast is it (typical and slowest times), Is it safe (does it answer without signing in, private fields, open to other websites), what changed since the last answer, tests written from a real answer, and documentation for a whole collection.
+- **Free LLM API is gone.** It was slow and often failed. Laramac removes its claudefree command, its saved server and its own copy of the key. The Free LLM API app itself is not touched.
+- **Fixed:** the rows on the Health page were stacked instead of side by side.
+
 ## New in 1.8.0
 
 - **Project packages (new page).** Every project's PHP and JavaScript packages in one place: the version installed, the newest one, and any published security warning, with a link to read about it.

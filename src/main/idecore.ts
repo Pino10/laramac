@@ -19,7 +19,7 @@ export interface IdeExtension {
 export const IDE_EXTENSIONS: IdeExtension[] = [
   { id: 'bmewburn.vscode-intelephense-client', group: 'core', name: 'PHP Intelephense', why: 'PHP completion, go to definition, find references, errors and formatting' },
   { id: 'anthropic.claude-code', group: 'core', name: 'Claude Code', why: 'Claude in the side panel: ask, plan and edit with your Claude account' },
-  { id: 'saoudrizwan.claude-dev', group: 'core', name: 'Cline', why: 'An AI coding agent for any model: your local model, Free LLM API or an API key (open source)' },
+  { id: 'saoudrizwan.claude-dev', group: 'core', name: 'Cline', why: 'An AI coding agent for any model: your local model or an API key (open source)' },
   { id: 'phpactor.vscode-phpactor', group: 'core', name: 'Phpactor', why: 'PHP refactoring: rename, extract, import classes, generate methods (open source)' },
   { id: 'xdebug.php-debug', group: 'core', name: 'PHP Debug', why: 'Breakpoints and stepping through PHP with Xdebug' },
   { id: 'onecentlin.laravel-blade', group: 'core', name: 'Laravel Blade', why: 'Blade templates with snippets' },
@@ -30,7 +30,7 @@ export const IDE_EXTENSIONS: IdeExtension[] = [
   { id: 'bradlc.vscode-tailwindcss', group: 'core', name: 'Tailwind CSS IntelliSense', why: 'Class name completion and previews' },
   { id: 'vue.volar', group: 'core', name: 'Vue', why: 'Vue single-file components' },
   { id: 'redhat.vscode-yaml', group: 'core', name: 'YAML', why: 'YAML with schema checks (Docker Compose, CI files)' },
-  { id: 'continue.continue', group: 'extra', name: 'Continue', why: 'AI chat and agent with LM Studio, Ollama or the Free LLM API: it reads your project and edits many files at once (open source)' },
+  { id: 'continue.continue', group: 'extra', name: 'Continue', why: 'AI chat and agent with LM Studio or Ollama: it reads your project and edits many files at once (open source)' },
   { id: 'laravel.vscode-laravel', group: 'core', name: 'Laravel', why: 'The Laravel team’s own: routes, views, config and translations with completion and links. It runs your app’s PHP to learn them' },
   { id: 'recca0120.vscode-phpunit', group: 'core', name: 'PHPUnit and Pest', why: 'Run one test from its line with the ▶ next to it, or all of them from the Testing panel' },
   { id: 'vitest.explorer', group: 'extra', name: 'Vitest', why: 'Run JavaScript and TypeScript tests from their line' },
@@ -285,7 +285,7 @@ export function checksPackage(version: string): Record<string, unknown> {
           'laramac.checkOnSave': { type: 'boolean', default: true, description: 'Check PHP files when you save them (PHP syntax, PHPStan, and Psalm when the project has psalm.xml).' },
           'laramac.phpstan': { type: 'boolean', default: true, description: 'Use PHPStan (the project’s own, or the one installed on Laramac’s PHP page).' },
           'laramac.phpstanLevel': { type: 'number', default: 5, minimum: 0, maximum: 10, description: 'PHPStan level for projects without their own phpstan.neon.' },
-          'laramac.ai': { type: 'string', enum: ['ask', 'claude', 'claudelm', 'claudefree'], enumDescriptions: ['Ask each time', 'Claude Code with your Claude account', 'Claude Code on your local model (LM Studio or Ollama)', 'Claude Code on Free LLM API'], default: 'ask', description: 'Who reviews code when you choose Review with AI. Reviews only read: they never change files.' }
+          'laramac.ai': { type: 'string', enum: ['ask', 'claude', 'claudelm'], enumDescriptions: ['Ask each time', 'Claude Code with your Claude account', 'Claude Code on your local model (LM Studio or Ollama)'], default: 'ask', description: 'Who reviews code when you choose Review with AI. Reviews only read: they never change files.' }
         }
       }
     }

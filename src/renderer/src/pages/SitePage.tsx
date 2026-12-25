@@ -108,9 +108,6 @@ export default function SitePage({ site, tab: first, onBack }: { site: SiteInfo;
           <button className="btn btn-sm" title="Claude Code on a model on this Mac (claudelm)" onClick={() => act('open-lm', () => api.invoke('claude:open-lm', site.name))}>
             <Bot size={14} /> My model
           </button>
-          <button className="btn btn-sm" title="Claude Code on your free keys (claudefree)" onClick={() => act('open-free', () => api.invoke('claude:open-free', site.name))}>
-            <Network size={14} /> Free keys
-          </button>
           <button className="btn btn-sm" title="Terminal in this folder, with this site's PHP and Composer" onClick={() => act(`term-${site.name}`, () => api.invoke('sites:open-terminal', site.path))}>
             <SquareTerminal size={14} /> Terminal
           </button>
