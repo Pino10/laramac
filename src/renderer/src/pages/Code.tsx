@@ -8,10 +8,10 @@ import CodeLooks from '../components/CodeLooks'
 import codeIcon from '../assets/code-icon.png'
 
 const FEATURES: { icon: React.ReactNode; title: string; text: string }[] = [
-  { icon: <Sparkles size={16} />, title: 'AI in the side panel', text: 'Claude Code with your Claude account, and Cline with your local model or a key. Show or hide the panel from the title bar.' },
-  { icon: <Wand2 size={16} />, title: 'PHP that understands your code', text: 'Intelephense for completion and errors as you type, Phpactor for rename, extract and generate. Both free.' },
-  { icon: <ShieldCheck size={16} />, title: 'Checks when you save', text: 'PHP’s own check, PHPStan and Psalm, with Laravel’s skills for AI reviews. “Check the project” adds Opengrep, for risky patterns across files.' },
-  { icon: <Bug size={16} />, title: 'Breakpoints', text: 'Xdebug, Blade, .env, Tailwind, Vue, ESLint and Prettier are set up for you.' },
+  { icon: <Sparkles size={16} />, title: 'AI in the side panel', text: 'Claude Code with your Claude account. Cline and Continue, for your own model, are one click away under the tools below.' },
+  { icon: <Wand2 size={16} />, title: 'The right tools for each project', text: 'PHP and Laravel, JavaScript, Vue, Python, Go, Rust, Java, C# and Docker. They come in when you open a project that needs them, so the editor stays quick.' },
+  { icon: <ShieldCheck size={16} />, title: 'Checks, and Omega on the line', text: 'What Omega found stands at the line it is about, and says when that code has changed. PHP’s own check, PHPStan and Psalm, with Laravel’s skills for AI reviews. “Check the project” adds Opengrep, for risky patterns across files.' },
+  { icon: <Bug size={16} />, title: 'Breakpoints', text: 'Stop on a line and step through it: PHP with Xdebug, Python, Go, Java and C#.' },
   { icon: <Terminal size={16} />, title: 'A terminal that knows Laramac', text: 'php, composer, node, artisan and claude just work, with each site’s own versions.' }
 ]
 
@@ -33,7 +33,7 @@ export default function Code(): React.JSX.Element {
         <img className="code-hero-icon" src={codeIcon} alt="" width={112} height={112} />
         <div className="code-hero-text">
           <h1>Laramac Code</h1>
-          <p>A code editor of its own, with its own icon in the Dock, set up for PHP and Laravel first and for JavaScript, Vue and React right after. Built on the open-source VS Code.</p>
+          <p>A code editor of its own, with its own icon in the Dock, with the tools for whatever you build. Built on the open-source VS Code.</p>
           <div className="code-hero-actions">
             {s.installed ? (
               <button className="btn btn-primary btn-lg" disabled={busy.has('ide-open-app') || !!job} onClick={() => open(null)}>

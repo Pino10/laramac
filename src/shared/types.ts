@@ -614,6 +614,20 @@ export interface GitSiteStatus {
   lastTag: string | null
 }
 
+/** A project with Git, for "what you are working on". */
+export interface GitWorking {
+  site: string
+  branch: string | null
+  remote: string | null
+  host: 'github' | 'azure' | 'other' | null
+  /** Files changed since the last commit. */
+  changed: number
+  /** Commits that are not on the server yet. */
+  ahead: number
+  /** The last time anything happened: a commit, or a change. */
+  at: number
+}
+
 export interface GitPushOptions {
   /** main: update the main branch. branch: a new branch. tag: main plus a version tag. release: tag plus a GitHub release. */
   mode: 'main' | 'branch' | 'tag' | 'release'
@@ -835,7 +849,7 @@ export interface IdeStatus {
   /** The Laramac Code app is in ~/Applications, and its version. */
   appInstalled: boolean
   appVersion: string | null
-  extensions: { id: string; name: string; why: string; group: 'core' | 'python' | 'go' | 'rust' | 'extra'; state: 'installed' | 'failed' | 'missing' }[]
+  extensions: { id: string; name: string; why: string; group: string; state: 'installed' | 'failed' | 'missing' }[]
 }
 
 export interface ClaudeSetupStatus {
@@ -1161,6 +1175,15 @@ export interface CheckupItem {
   /** A command to run yourself. Laramac never runs it. */
   fix?: string
 }
+/** Claude's advice about a server: what to change, with the command for each. A person runs them. */
+export interface ServerAdvice {
+  at: string
+  os: string
+  overall: string
+  items: { level: 'now' | 'soon' | 'later'; title: string; why: string; seen: string; command: string; check: string; undo: string; careful: string }[]
+  good: string[]
+  unknown: string[]
+}
 export interface CompareResult {
   same: number
   different: string[]
@@ -1196,25 +1219,18 @@ export interface ApiSafetyItem {
 
 export type ReviewFocus = 'security' | 'bugs' | 'all'
 
-export type ReviewSource = { kind: 'site'; site: string } | { kind: 'github'; repo: string } | { kind: 'git'; url: string; token?: string }
+export type ReviewSource = { kind: 'site'; site: string } | { kind: 'github'; repo: string } | { kind: 'git'; url: string; token?: string } | { kind: 'zip'; id: string }
+
+/** Zips of code you picked for a review. The main process keeps where they are. */
+export interface PickedZip {
+  id: string
+  name: string
+  files: string[]
+  bytes: number
+}
 
 /** Who reviews: Claude Code (your sign-in or your own model), Codex, Gemini CLI, CodeRabbit, or a model directly. */
 export type ReviewerKind = 'claude' | 'claude-local' | 'codex' | 'gemini' | 'coderabbit' | 'model'
-
-export type DeepEngine = 'cloudflare' | 'anthropic' | 'both'
-export type DeepReviewerKind = 'claude' | 'claude-local' | 'claude-desktop'
-
-export interface DeepPlanRequest {
-  engine: DeepEngine
-  reviewer: DeepReviewerKind
-  /** A site name, to say where the notes go and estimate size. */
-  site?: string | null
-}
-
-export interface DeepPlanLine {
-  label: string
-  text: string
-}
 
 export interface PackUpdateInfo {
   id: string
@@ -1229,13 +1245,13 @@ export interface PackUpdateInfo {
 export interface ReviewRequest {
   source: ReviewSource
   reviewer: ReviewerKind
-  /** A deep audit with Cloudflare's and Anthropic's security reviews, through the Claude Code reviewer chosen. */
-  deep?: { engine: DeepEngine }
   /** Omega: tests a private copy of the project. Retest names an earlier Omega review. */
-  omega?: { consent: boolean; downloads: boolean; retest?: string }
+  omega?: { consent: boolean; downloads: boolean; retest?: string; claudeRechecks?: boolean }
   focus: ReviewFocus
   /** Run Laramac's own scanners first (Opengrep, Betterleaks, OSV-Scanner). */
   scanners?: boolean
+  /** A second reviewer checks the findings of a quick review. On unless false. */
+  second?: boolean
   /** The skills to load (ids from review:skill-plan). Left out: the recommended ones. */
   skills?: string[]
 }
@@ -1287,8 +1303,6 @@ export interface ReviewInfo {
   at: string
   counts: Record<'critical' | 'high' | 'medium' | 'low', number>
   secrets: number
-  /** A deep audit: which method, and what it found. */
-  deep?: { engine: DeepEngine; confirmed: number; leads: number; rejected: number }
   omega?: OmegaCounts
   /** Downloaded for this review only; the copy was deleted when it finished. */
   remote?: boolean
@@ -1535,6 +1549,7 @@ export interface Channels {
   'ide:install': { args: []; result: IdeStatus }
   'ide:extensions': { args: []; result: IdeStatus }
   'ide:add-extension': { args: [string]; result: IdeStatus }
+  'ide:remove-extension': { args: [string]; result: IdeStatus }
   'ide:open': { args: [string | null]; result: void }
   /** Installs or updates the Laramac Code app from this version's release. */
   'ide:install-app': { args: []; result: IdeStatus }
@@ -1567,8 +1582,7 @@ export interface Channels {
   'omega:cancel': { args: []; result: boolean }
   'omega:ready': { args: []; result: { ok: boolean; note: string } }
   'omega:export': { args: [string, 'pdf' | 'docx' | 'fix-pdf' | 'fix-docx' | 'pack']; result: string | null }
-  'review:deep-plan': { args: [DeepPlanRequest]; result: DeepPlanLine[] }
-  'review:deep-handoff': { args: [{ engine: DeepEngine; site: string }]; result: { copied: boolean; opened: boolean } }
+  'review:pick-zip': { args: [string[] | null]; result: PickedZip | null }
   'packs:updates': { args: []; result: PackUpdateInfo[] }
   'packs:check-updates': { args: []; result: PackUpdateInfo[] }
   'review:skill-plan': { args: [string | null]; result: SkillPlan }
@@ -1688,7 +1702,15 @@ export interface Channels {
   'review:read': { args: [string]; result: string }
   'review:delete': { args: [string]; result: ReviewInfo[] }
   'review:open': { args: [string, 'report' | 'folder' | 'agent']; result: void }
-  'scan:run': { args: [string, string | null]; result: ScanResult }
+  'web:people': { args: [WebCheckRequest['target']]; result: WebSignIns }
+  'web:signin': { args: [WebCheckRequest['target'], 'a' | 'b', boolean]; result: WebSignIns }
+  'web:forget': { args: []; result: void }
+  'web:start': { args: [WebCheckRequest]; result: WebCheckInfo }
+  'web:list': { args: []; result: WebCheckInfo[] }
+  'web:get': { args: [string]; result: WebCheckDetail }
+  'web:cancel': { args: [string]; result: void }
+  'web:delete': { args: [string]; result: WebCheckInfo[] }
+  'web:export': { args: [string, 'pdf' | 'docx']; result: string | null }
   'audit:run': { args: [string]; result: AuditResult }
   'review:repos': { args: ['github' | 'azure', string, string]; result: { name: string; url: string; private: boolean; project?: string }[] }
   'sites:secret-check': { args: [string]; result: SecretHit[] }
@@ -1768,6 +1790,9 @@ export interface Channels {
   'ssh:config-import': { args: []; result: SshConfigHost[] }
   'ssh:audit': { args: [string]; result: ServerAuditEntry[] }
   'ssh:checkup': { args: [string, string | null]; result: { status: 'ok'; os: string; items: CheckupItem[] } | { status: 'unknown-host'; fingerprint: string } }
+  'ssh:advice': { args: [string, string | null]; result: { status: 'ok'; advice: ServerAdvice } | { status: 'unknown-host'; fingerprint: string } }
+  'ssh:advice-last': { args: [string]; result: ServerAdvice | null }
+  'ssh:advice-save': { args: [string]; result: string | null }
   'ssh:tunnels': { args: []; result: TunnelInfo[] }
   'ssh:tunnel-open': { args: [string, string | null, number]; result: { status: 'open'; tunnel: TunnelInfo } | { status: 'unknown-host'; fingerprint: string } }
   'ssh:tunnel-close': { args: [string]; result: TunnelInfo[] }
@@ -1799,6 +1824,7 @@ export interface Channels {
   'api:from-site': { args: [string]; result: ApiCollection }
   'api:cookies': { args: []; result: { host: string; names: string[] }[] }
   'api:clear-cookies': { args: []; result: void }
+  'git:working': { args: []; result: GitWorking[] }
   'github:account': { args: []; result: { account: GitHubAccount | null; cli: boolean } }
   'azure:account': { args: []; result: AzureAccount | null }
   'azure:sign-in': { args: [string, string]; result: AzureAccount }
@@ -1867,6 +1893,8 @@ export interface Events {
   'app:navigate': string
   'dumps:new': DumpItem
   'recon:changed': ReconInfo
+  'web:changed': WebCheckInfo
+  'web:line': { id: string; text: string }
   'recon:line': { id: string; text: string }
 }
 
@@ -2135,6 +2163,56 @@ export interface ReconDetail extends Omit<ReconInfo, 'hosts' | 'endpoints'> {
   params: string[]
   urls: number
   report?: string
+}
+
+/** One address of a web scan, and what each visitor got there. */
+export interface WebPageRow {
+  url: string
+  title?: string
+  out?: string
+  a?: string
+  b?: string
+}
+
+export interface WebCheckRequest {
+  target: { kind: 'site'; site: string } | { kind: 'url'; url: string }
+  depth: 'quick' | 'full'
+  /** Text only person A should see. Used during the check, never saved. */
+  marker?: string
+  /** Also run Nuclei's library of known problems. */
+  known: boolean
+  /** Let Claude suggest more pages to open. It sees addresses and results, never page text or sign-ins. */
+  ai: boolean
+  authorized: boolean
+}
+
+export interface WebCheckInfo {
+  id: string
+  target: string
+  depth: 'quick' | 'full'
+  createdAt: string
+  finishedAt?: string
+  status: 'running' | 'done' | 'failed' | 'cancelled'
+  steps: ReconStep[]
+  people: ('a' | 'b')[]
+  counts: Record<ReconSeverity, number>
+  requests?: number
+  error?: string
+}
+
+export interface WebCheckDetail extends WebCheckInfo {
+  findings: ReconFindingInfo[]
+  pages: WebPageRow[]
+  notes: string[]
+  /** What Claude's suggestions turned up, one line each. */
+  tries?: string[]
+  owasp?: OwaspChecklistInfo
+}
+
+/** Who has signed in for the next check of a site. */
+export interface WebSignIns {
+  a: { cookies: number; seen: number } | null
+  b: { cookies: number; seen: number } | null
 }
 
 export interface ReconRequest {

@@ -286,6 +286,11 @@ export default function Servers(): React.JSX.Element {
                     <Activity size={14} /> Health
                   </button>
                 )}
+                {s.protocol === 'sftp' && (
+                  <button className="btn" onClick={() => openWorkspace(s, 'checkup')}>
+                    <Stethoscope size={14} /> Check-up
+                  </button>
+                )}
                 <button className="btn btn-primary" onClick={() => openWorkspace(s, 'files')}>
                   <Folder size={14} /> Files
                 </button>

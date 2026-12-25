@@ -1,7 +1,7 @@
 import { execFile } from 'child_process'
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
 import { join } from 'path'
-import type { GitHubAccount, GitHubRepo, GitHubRepoDetails, GitPushOptions, GitPushResult, GitSiteStatus } from '../shared/types'
+import type { GitHubAccount, GitHubRepo, GitHubRepoDetails, GitPushOptions, GitPushResult, GitSiteStatus, GitWorking } from '../shared/types'
 import { dirs } from './paths'
 import type { Crypto } from './ssh'
 
@@ -229,6 +229,24 @@ export async function siteStatus(path: string): Promise<GitSiteStatus> {
   const changed = (await git(path, ['status', '--porcelain']).catch(() => '')).split('\n').filter(Boolean).length
   const lastTag = await git(path, ['describe', '--tags', '--abbrev=0']).catch(() => null)
   return { isRepo: true, branch: branch === 'HEAD' ? null : branch, remote: m ? m[1] : url, changed, lastTag }
+}
+
+/** Where a project stands, for "what you are working on". Looks only at this Mac: nothing is fetched. */
+export async function working(site: string, path: string): Promise<GitWorking> {
+  const st = await siteStatus(path)
+  const url = await git(path, ['remote', 'get-url', 'origin']).catch(() => '')
+  const ahead = Number(await git(path, ['rev-list', '--count', '@{upstream}..HEAD']).catch(() => '0')) || 0
+  const commit = Number(await git(path, ['log', '-1', '--format=%ct']).catch(() => '0')) * 1000
+  // The newest of the changed files says when you last worked on it.
+  const files = (await git(path, ['status', '--porcelain', '-z']).catch(() => '')).split('\0').map((l) => l.slice(3)).filter(Boolean).slice(0, 200)
+  const touched = files.reduce((n, f) => {
+    try {
+      return Math.max(n, statSync(join(path, f)).mtimeMs)
+    } catch {
+      return n
+    }
+  }, 0)
+  return { site, branch: st.branch, remote: st.remote ? st.remote.replace(/\/\/[^@/]*@/, '//') : null, host: !url ? null : /github\.com[/:]/i.test(url) ? 'github' : /dev\.azure\.com|visualstudio\.com/i.test(url) ? 'azure' : 'other', changed: st.changed, ahead, at: Math.max(commit, touched) }
 }
 
 /** Suggests the next version after the last tag: v1.2.3 becomes v1.2.4. */

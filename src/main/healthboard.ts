@@ -15,6 +15,8 @@ export interface BoardInput {
   lastBackupAt: number | null
   scheduleOn: boolean
   sites: number
+  /** What the Overview says needs attention, so the two pages always agree. */
+  issues?: { level: string; title: string; detail: string; site?: string }[]
   composerReady: boolean
   nodeVersions: number
   now?: number
@@ -60,6 +62,16 @@ export function buildBoard(i: BoardInput): BoardRow[] {
     title: broken.length ? `${broken.map((s) => s.name).join(', ')} ${broken.length === 1 ? 'has' : 'have'} a problem` : running.length ? `${running.length} running` : 'Nothing is running',
     detail: broken.length ? 'Open Services to see why and restart it.' : stopped.length ? `${stopped.map((s) => s.name).join(', ')} ${stopped.length === 1 ? 'is' : 'are'} off. That is fine if you do not need ${stopped.length === 1 ? 'it' : 'them'}.` : 'Everything you turned on is running.',
     action: broken.length ? { kind: 'page', page: 'services', label: 'Open Services' } : undefined
+  })
+
+  const wrong = (i.issues ?? []).filter((x) => x.level !== 'info')
+  rows.push({
+    id: 'sites',
+    area: 'Sites',
+    status: wrong.some((x) => x.level === 'error') ? 'bad' : wrong.length ? 'warn' : 'ok',
+    title: wrong.length ? (wrong.length === 1 ? wrong[0].title : `${wrong.length} things need attention`) : i.sites ? 'Every site answers' : 'No sites yet',
+    detail: wrong.length === 1 ? wrong[0].detail : wrong.length ? `${wrong.slice(0, 4).map((x) => x.title).join('. ')}.` : 'Each site was asked for its first page.',
+    action: wrong.length ? { kind: 'page', page: 'dashboard', label: 'See and fix' } : undefined
   })
 
   rows.push({

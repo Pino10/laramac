@@ -5,7 +5,7 @@
  */
 import { randomUUID } from 'crypto'
 import { execFile, execFileSync, spawn, type ChildProcess } from 'child_process'
-import { chmodSync, constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'fs'
+import { chmodSync, constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'fs'
 import { homedir } from 'os'
 import { dirname, join, resolve, sep } from 'path'
 import type { OmegaProgress, ReviewInfo, ReviewResult } from '../shared/types'
@@ -20,7 +20,9 @@ import { detectStack } from './seckit/skillplan'
 import { skillText } from './seckit/skills'
 import { compareVersions } from './versions'
 import { scanCode } from './scanners'
-import { copyRule, huntPrompt, liveLine, maskable, maskText, mergeOmega, omegaArgs, omegaEnv, omegaSettings, provePrompt, readJson, recheckPrompt, type OmegaResult } from './omegacore'
+import { guideFor, HUNT_PASSES, joinPasses, repairPrompt } from './omegaguide'
+import { carryForward, changesLine, copyMissing, fingerprint, placeMemory, readMemory, type Decision, type Memory } from './omegamemory'
+import { copyRule, huntPrompt, liveLine, maskable, maskText, mergeOmega, omegaArgs, omegaEnv, omegaSettings, provePrompt, readJson, recheckPrompt } from './omegacore'
 import { omegaCounts, omegaFixGuideHtml, omegaMarkdown, omegaReportHtml, testPackReadme } from './omegareport'
 
 /** The first Claude Code whose sandbox hides sign-in files from commands on its own. */
@@ -40,6 +42,10 @@ export interface OmegaRun {
   downloads?: boolean
   /** The id of an earlier Omega review of the same project. */
   retest?: string
+  /** What the owner decided about the earlier review's findings, by their place in its report. */
+  decided?: Record<number, Decision>
+  /** Another model tests, and Claude is the second reviewer. */
+  claudeRechecks?: boolean
 }
 
 let state: OmegaProgress | null = null
@@ -273,39 +279,44 @@ export async function runOmega(o: OmegaRun, update: (p: number | null, l?: strin
     }
     place()
     for (const d of ['tests', 'evidence', 'evidence/recheck']) mkdirSync(join(work, d), { recursive: true })
+    const files0 = fingerprint(o.root, files)
+    let memory: Memory | undefined
     let retestOf: string | undefined
     if (o.retest) {
       const old = omegaDir(o.retest)
-      const list = readJson(join(old, 'findings.json')) as OmegaResult | null
-      if (!list?.findings) throw new Error('The earlier Omega review is not on this Mac any more, so there is nothing to compare with.')
-      mkdirSync(join(work, 'previous'), { recursive: true })
-      writeFileSync(join(work, 'previous', 'findings.json'), JSON.stringify(list.findings, null, 2))
-      if (existsSync(join(old, 'tests'))) cpSync(join(old, 'tests'), join(work, 'previous', 'tests'), { recursive: true })
-      retestOf = list.findings.length || list.fixed ? new Date(statSync(join(old, 'findings.json')).mtimeMs).toLocaleDateString('en-GB', { dateStyle: 'long' }) : undefined
+      memory = readMemory(old, files0, o.decided)
+      placeMemory(memory, old, work)
+      retestOf = memory.when.toLocaleDateString('en-GB', { dateStyle: 'long' })
+      push({}, `Remembering last time: ${memory.findings.length} findings and their tests. ${changesLine(memory.changes)}`)
     }
     const scan = o.scanners === false ? null : await scanCode(o.root, (l) => push({}, l))
 
     const rt = runtimeEnv()
     const extra = databasePath()
-    const { env, secretVars } = omegaEnv(process.env, { ...rt, PATH: `${rt.PATH}${extra ? `:${extra}` : ''}` }, o.reviewer === 'claude-local' && o.local ? { ...localModelEnv(o.local), CLAUDE_CODE_MAX_OUTPUT_TOKENS: '32000' } : {})
+    const other = o.reviewer === 'claude-local' && !!o.local
+    const base = { ...rt, PATH: `${rt.PATH}${extra ? `:${extra}` : ''}` }
+    const { env, secretVars } = omegaEnv(process.env, base, other ? { ...localModelEnv(o.local!), CLAUDE_CODE_MAX_OUTPUT_TOKENS: '32000' } : {})
+    // Claude as the second reviewer of another model's work uses your own Claude sign-in, never that model's key.
+    const claudeEnv = other && o.claudeRechecks ? omegaEnv(process.env, base, {}).env : env
     const settingsFile = join(out, 'claude-settings.json')
     writeFileSync(settingsFile, JSON.stringify(omegaSettings({ work, home: homedir(), programs: programFolders(), downloads: !!o.downloads, secretVars }), null, 2))
     const problems: string[] = []
     let last = ''
-    const phase = async (p: 'hunt' | 'prove' | 'recheck', pct: number, label: string, prompt: string): Promise<boolean> => {
+    const phase = async (p: 'hunt' | 'prove' | 'recheck', pct: number, label: string, prompt: string, minutes: number = MINUTES[p]): Promise<boolean> => {
       if (cancelled) throw new Error('Stopped.')
       step(p, pct, label)
       last = randomUUID()
-      const model = o.reviewer === 'claude-local' && o.local ? ['--model', o.local.model] : modelArgs('deep', o.models)
+      const local = other && !(p === 'recheck' && o.claudeRechecks)
+      const model = local ? ['--model', o.local!.model] : modelArgs('deep', o.models)
       try {
-        await runPhase(bin, omegaArgs({ prompt, settingsFile, session: last, name: `Laramac Omega ${p}: ${o.name}`, model, effort: o.reviewer === 'claude' ? 'high' : undefined }), env, work, MINUTES[p], (l) => {
+        await runPhase(bin, omegaArgs({ prompt, settingsFile, session: last, name: `Laramac Omega ${p}: ${o.name}`, model, effort: local ? undefined : 'high' }), local ? env : claudeEnv, work, minutes, (l) => {
           push({}, l)
           update(null, `Omega: ${l.slice(0, 80)}`)
         }, (m) => push({ models: { ...(state?.models ?? {}), [p]: m } }))
         return true
       } catch (e) {
         if (cancelled) throw e
-        const why = explainFailure(o.reviewer, (e as Error).message)
+        const why = explainFailure(local ? 'claude-local' : 'claude', (e as Error).message)
         if (p === 'hunt') throw new Error(why)
         problems.push(`The ${p === 'prove' ? 'testing' : 'second review'} step did not finish: ${why}`)
         push({}, why)
@@ -315,26 +326,52 @@ export async function runOmega(o: OmegaRun, update: (p: number | null, l?: strin
       }
     }
     const names = { name: o.name, previous: !!o.retest }
+    const repair = async (file: string): Promise<void> => {
+      if (!existsSync(join(work, file)) || readJson(join(work, file)) !== null) return
+      push({}, `Repairing the form of ${file}`)
+      const p = file.startsWith('candidates') ? 'hunt' : file.startsWith('findings') ? 'prove' : 'recheck'
+      await phase(p, p === 'hunt' ? 33 : p === 'prove' ? 68 : 92, 'Tidying up the list', repairPrompt(file), 10).catch((e) => {
+        if (cancelled) throw e
+      })
+    }
     const method = `Method notes to follow:\n${skillText(['untrusted-content-guard', 'review-vectors', 'security-code-review', 'false-positive-check'], [join(mySkillsDir(), 'skills')])}`
-    await phase('hunt', 12, 'Reading everything and listing what could be wrong', huntPrompt({ ...names, stack: detectStack(o.root), scanners: scan?.lines ?? [], skills: method }))
+    const asked = huntPrompt({ ...names, stack: detectStack(o.root), scanners: scan?.lines ?? [], skills: method })
+    if (other) {
+      for (const [i, pass] of HUNT_PASSES.entries())
+        await phase('hunt', 12 + i * 7, pass.label, asked + guideFor('hunt', pass), 45).catch((e) => {
+          // One pass that fails costs its part, not the whole review.
+          if (cancelled) throw e
+          problems.push(`One reading pass (${pass.label.toLowerCase()}) did not finish: ${(e as Error).message}`)
+        })
+      for (const pass of HUNT_PASSES) await repair(`candidates-${pass.id}.json`)
+      joinPasses(work, memory?.findings.map((f) => f.id))
+    } else await phase('hunt', 12, 'Reading everything and listing what could be wrong', asked)
+    await repair('candidates.json')
     if (!Array.isArray(readJson(join(work, 'candidates.json')))) throw new Error(`${who} read the project but left no list to test. Start it again; if it keeps happening, choose Claude as the reviewer.`)
-    const proved = await phase('prove', 35, 'Running the copy and attacking it', provePrompt(names))
+    const proved = await phase('prove', 35, 'Running the copy and attacking it', provePrompt(names) + (other ? guideFor('prove') : ''))
+    await repair('findings.json')
     if (!Array.isArray(readJson(join(work, 'findings.json')))) copyFileSync(join(work, 'candidates.json'), join(work, 'findings.json'))
     // A fresh, untouched copy, so nothing the first tester changed can fool the second.
     push({}, 'Putting a fresh copy in place for the second reviewer')
     place()
     rmSync(join(work, 'tests', 'db'), { recursive: true, force: true })
-    if (proved || !cancelled) await phase('recheck', 70, 'A second reviewer repeats every test and tries to prove it wrong', recheckPrompt(names))
+    if (proved || !cancelled) await phase('recheck', 70, 'A second reviewer repeats every test and tries to prove it wrong', recheckPrompt(names) + (other && !o.claudeRechecks ? guideFor('recheck') : ''))
+    await repair('recheck.json')
 
     step('report', 94, 'Checking the evidence and writing the report')
     const r = mergeOmega(work, o.root, !!o.retest, scan ?? undefined)
+    if (memory) {
+      carryForward(r, memory)
+      // The tests travel on, so the next retest can run them all again.
+      copyMissing(join(work, 'previous', 'tests'), join(work, 'tests'))
+    }
     r.problems.unshift(...problems)
     const changed = changedFiles(before, treeSignature(o.root))
     if (changed.length) r.problems.unshift(`These files in your project changed while the review ran: ${changed.slice(0, 8).join(', ')}${changed.length > 8 ? ` and ${changed.length - 8} more` : ''}. Omega cannot write there, so this is usually you or another program at work; the review covers how they were at the start.`)
     if (copy.left.length) r.limits.push(`Left out of the test copy: ${copy.left.slice(0, 10).join(', ')}${copy.left.length > 10 ? ` and ${copy.left.length - 10} more` : ''}.`)
     const usedModels = [...new Set(Object.values(state?.models ?? {}))].filter(Boolean)
-    const reviewer = o.reviewer === 'claude' ? `Claude Code${usedModels.length ? ` (${usedModels.join(', ')})` : ''}` : `Claude Code on ${o.local?.model ?? o.modelName}`
-    const meta = { name: o.name, when, reviewer, files: files.length, retestOf, secrets, swapped: copy.swapped }
+    const reviewer = o.reviewer === 'claude' ? `Claude Code${usedModels.length ? ` (${usedModels.join(', ')})` : ''}` : `Claude Code on ${o.local?.model ?? o.modelName}${o.claudeRechecks ? ', checked by Claude' : ''}`
+    const meta = { name: o.name, when, reviewer, files: files.length, retestOf, changes: memory ? changesLine(memory.changes) : undefined, secrets, swapped: copy.swapped }
     const markdown = omegaMarkdown(r, meta)
     // What stays: the reports, the tests and their output. The copies of your code are deleted.
     for (const d of ['tests', 'evidence']) {
@@ -343,6 +380,7 @@ export async function runOmega(o: OmegaRun, update: (p: number | null, l?: strin
       renameSync(join(work, d), join(out, d))
     }
     writeFileSync(join(out, 'findings.json'), JSON.stringify(r, null, 2))
+    writeFileSync(join(out, 'files.json'), JSON.stringify(files0))
     writeFileSync(join(out, 'report.html'), omegaReportHtml(r, meta))
     writeFileSync(join(out, 'fix-guide.html'), omegaFixGuideHtml(r, meta))
     writeFileSync(join(out, 'READ-ME.txt'), testPackReadme(r, meta))

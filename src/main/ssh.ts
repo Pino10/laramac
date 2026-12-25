@@ -241,8 +241,8 @@ async function openClient(id: string, passphrase: string | null, crypto: Crypto)
 }
 
 /** Runs one command on a server over an open SSH connection and collects what it prints. */
-function clientExec(client: Client): NonNullable<RemoteFs['exec']> {
-  return (command, timeoutMs = 60_000) =>
+function clientExec(client: Client): (command: string, timeoutMs?: number, input?: string) => Promise<ExecResult> {
+  return (command, timeoutMs = 60_000, input) =>
     new Promise<ExecResult>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('The server took too long to answer.')), timeoutMs)
       client.exec(command, (err, stream) => {
@@ -262,6 +262,7 @@ function clientExec(client: Client): NonNullable<RemoteFs['exec']> {
           clearTimeout(timer)
           resolve({ out, err: errOut, code: code ?? 0 })
         })
+        if (input !== undefined) stream.end(input)
       })
     })
 }
@@ -336,12 +337,12 @@ export function closeHealth(sid: string): void {
 }
 
 /** Runs one fixed read only script on a server and closes the connection again. */
-export async function runScript(id: string, passphrase: string | null, crypto: Crypto, script: string, timeoutMs = 45_000): Promise<{ status: 'ok'; out: string } | { status: 'unknown-host'; fingerprint: string }> {
+export async function runScript(id: string, passphrase: string | null, crypto: Crypto, script: string, timeoutMs = 45_000, input?: string): Promise<{ status: 'ok'; out: string } | { status: 'unknown-host'; fingerprint: string }> {
   if ((server(id).protocol ?? 'sftp') !== 'sftp') throw new Error('This needs a server you connect to with SSH.')
   const opened = await openClient(id, passphrase, crypto)
   if (!('client' in opened)) return opened
   try {
-    const r = await clientExec(opened.client)(script, timeoutMs)
+    const r = await clientExec(opened.client)(script, timeoutMs, input)
     return { status: 'ok', out: r.out + (r.err ? `\n#stderr\n${r.err}` : '') }
   } finally {
     opened.client.end()

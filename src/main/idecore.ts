@@ -6,42 +6,44 @@
  * password only Laramac knows, shown in a Laramac window. Extensions come from Open VSX.
  */
 import { lookCss, type CodeLook } from './idelooks'
+import type { Pack } from './idepacks'
 
 export interface IdeExtension {
   id: string
   name: string
   why: string
-  /** core: always installed. python, go, rust: when you have a project in that language. extra: only when you add it. */
-  group: 'core' | 'python' | 'go' | 'rust' | 'extra'
+  /** core: always installed. A language or tool: when one of your projects uses it. extra: only when you add it. */
+  group: 'core' | Pack | 'extra'
 }
 
-/** Installed with Laramac Code, for PHP first and the front end next to it. */
+/** A small core for everybody, and a set for each language, added when a project needs it. */
 export const IDE_EXTENSIONS: IdeExtension[] = [
-  { id: 'bmewburn.vscode-intelephense-client', group: 'core', name: 'PHP Intelephense', why: 'PHP completion, go to definition, find references, errors and formatting' },
+  { id: 'bmewburn.vscode-intelephense-client', group: 'php', name: 'PHP Intelephense', why: 'PHP completion, go to definition, find references, errors and formatting' },
   { id: 'anthropic.claude-code', group: 'core', name: 'Claude Code', why: 'Claude in the side panel: ask, plan and edit with your Claude account' },
-  { id: 'saoudrizwan.claude-dev', group: 'core', name: 'Cline', why: 'An AI coding agent for any model: your local model or an API key (open source)' },
-  { id: 'phpactor.vscode-phpactor', group: 'core', name: 'Phpactor', why: 'PHP refactoring: rename, extract, import classes, generate methods (open source)' },
-  { id: 'xdebug.php-debug', group: 'core', name: 'PHP Debug', why: 'Breakpoints and stepping through PHP with Xdebug' },
-  { id: 'onecentlin.laravel-blade', group: 'core', name: 'Laravel Blade', why: 'Blade templates with snippets' },
+  { id: 'saoudrizwan.claude-dev', group: 'extra', name: 'Cline', why: 'An AI coding agent for any model: your local model or an API key (open source)' },
+  { id: 'phpactor.vscode-phpactor', group: 'extra', name: 'Phpactor', why: 'PHP refactoring: rename, extract, import classes, generate methods (open source)' },
+  { id: 'xdebug.php-debug', group: 'php', name: 'PHP Debug', why: 'Breakpoints and stepping through PHP with Xdebug' },
+  { id: 'onecentlin.laravel-blade', group: 'laravel', name: 'Laravel Blade', why: 'Blade templates with snippets' },
   { id: 'mikestead.dotenv', group: 'core', name: 'DotENV', why: 'Colours for .env files' },
   { id: 'editorconfig.editorconfig', group: 'core', name: 'EditorConfig', why: 'The project’s own indentation and line endings' },
-  { id: 'esbenp.prettier-vscode', group: 'core', name: 'Prettier', why: 'Formatting for JS, TS, CSS, HTML and more' },
-  { id: 'dbaeumer.vscode-eslint', group: 'core', name: 'ESLint', why: 'JavaScript and TypeScript problems as you type' },
-  { id: 'bradlc.vscode-tailwindcss', group: 'core', name: 'Tailwind CSS IntelliSense', why: 'Class name completion and previews' },
-  { id: 'vue.volar', group: 'core', name: 'Vue', why: 'Vue single-file components' },
+  { id: 'esbenp.prettier-vscode', group: 'js', name: 'Prettier', why: 'Formatting for JS, TS, CSS, HTML and more' },
+  { id: 'dbaeumer.vscode-eslint', group: 'js', name: 'ESLint', why: 'JavaScript and TypeScript problems as you type' },
+  { id: 'bradlc.vscode-tailwindcss', group: 'js', name: 'Tailwind CSS IntelliSense', why: 'Class name completion and previews' },
+  { id: 'vue.volar', group: 'vue', name: 'Vue', why: 'Vue single-file components' },
   { id: 'redhat.vscode-yaml', group: 'core', name: 'YAML', why: 'YAML with schema checks (Docker Compose, CI files)' },
   { id: 'continue.continue', group: 'extra', name: 'Continue', why: 'AI chat and agent with LM Studio or Ollama: it reads your project and edits many files at once (open source)' },
-  { id: 'laravel.vscode-laravel', group: 'core', name: 'Laravel', why: 'The Laravel team’s own: routes, views, config and translations with completion and links. It runs your app’s PHP to learn them' },
-  { id: 'recca0120.vscode-phpunit', group: 'core', name: 'PHPUnit and Pest', why: 'Run one test from its line with the ▶ next to it, or all of them from the Testing panel' },
-  { id: 'vitest.explorer', group: 'extra', name: 'Vitest', why: 'Run JavaScript and TypeScript tests from their line' },
+  { id: 'laravel.vscode-laravel', group: 'laravel', name: 'Laravel', why: 'The Laravel team’s own: routes, views, config and translations with completion and links. It runs your app’s PHP to learn them' },
+  { id: 'recca0120.vscode-phpunit', group: 'php', name: 'PHPUnit and Pest', why: 'Run one test from its line with the ▶ next to it, or all of them from the Testing panel' },
+  { id: 'vitest.explorer', group: 'js', name: 'Vitest', why: 'Run JavaScript and TypeScript tests from their line' },
   { id: 'ms-python.python', group: 'python', name: 'Python', why: 'Python: run, debug, virtual environments and Jupyter' },
   { id: 'detachhead.basedpyright', group: 'python', name: 'basedpyright', why: 'Python completion, types and errors (the open-source Pylance)' },
   { id: 'charliermarsh.ruff', group: 'python', name: 'Ruff', why: 'Fast Python lint and formatting' },
   { id: 'golang.go', group: 'go', name: 'Go', why: 'Go: completion, tests and debugging' },
   { id: 'rust-lang.rust-analyzer', group: 'rust', name: 'rust-analyzer', why: 'Rust: completion, errors and refactoring' },
-  { id: 'redhat.java', group: 'extra', name: 'Java', why: 'Java and Maven or Gradle projects' },
-  { id: 'ms-azuretools.vscode-docker', group: 'extra', name: 'Docker', why: 'Dockerfiles and Compose files with completion' },
+  { id: 'redhat.java', group: 'java', name: 'Java', why: 'Java and Maven or Gradle projects' },
+  { id: 'ms-azuretools.vscode-docker', group: 'docker', name: 'Docker', why: 'Dockerfiles and Compose files with completion' },
   { id: 'mtxr.sqltools', group: 'extra', name: 'SQLTools', why: 'Run SQL against your databases from the editor' },
+  { id: 'muhammad-sammy.csharp', group: 'csharp', name: 'C#', why: 'C# and .NET: completion, errors, debugging and tests (the open-source build)' },
   { id: 'usernamehw.errorlens', group: 'core', name: 'Error Lens', why: 'Problems shown on the line itself, as you type' },
   { id: 'mhutchie.git-graph', group: 'core', name: 'Git Graph', why: 'See branches and history as a graph' },
   { id: 'miguelsolorio.fluent-icons', group: 'core', name: 'Fluent Icons', why: 'Softer, rounder icons for the whole window' },
@@ -53,6 +55,8 @@ export const IDE_EXTENSIONS: IdeExtension[] = [
  * projects is written in it. The rest are offered, not installed, so the editor starts fast.
  */
 export function extensionsFor(kinds: readonly string[]): string[] {
+  // Nothing to go by yet: what most people here start with.
+  if (!kinds.length) kinds = ['php', 'js']
   return IDE_EXTENSIONS.filter((e) => e.group === 'core' || kinds.includes(e.group)).map((e) => e.id)
 }
 
@@ -253,7 +257,7 @@ export function checksPackage(version: string): Record<string, unknown> {
   return {
     name: 'laramac-checks',
     displayName: 'Laramac Checks',
-    description: 'Free checkers on save (PHP, PHPStan, Psalm), Opengrep, and AI reviews with Laramac’s skills.',
+    description: 'Free checkers on save, Opengrep, AI reviews with Laramac’s skills, and Omega’s findings in the code.',
     publisher: 'laramac',
     version,
     engines: { vscode: '^1.70.0' },
@@ -266,6 +270,7 @@ export function checksPackage(version: string): Record<string, unknown> {
         { command: 'laramac.checkProject', title: 'Check the project', category: 'Laramac' },
         { command: 'laramac.reviewFile', title: 'Review this file with AI', category: 'Laramac' },
         { command: 'laramac.reviewProject', title: 'Review the project with AI', category: 'Laramac' },
+        { command: 'laramac.omega', title: 'Show Omega’s findings in the code', category: 'Laramac' },
         { command: 'laramac.clear', title: 'Clear Laramac’s problems', category: 'Laramac' },
         { command: 'laramac.menu', title: 'Laramac', category: 'Laramac' },
         { command: 'laramac.refreshProject', title: 'Refresh', category: 'Laramac', icon: '$(refresh)' },

@@ -7,7 +7,7 @@ import { buildSkillSet, detectStack, recommend, skillCatalog, type SkillItem, ty
 import { ensureLmContext } from './seckit/lmstudio'
 import { packPluginDirs } from './seckit/skillpacks'
 import { execFile, spawn } from 'child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'fs'
 import { dirname, extname, join, relative, sep } from 'path'
 import { randomBytes } from 'crypto'
 import type { ReviewerKind, ReviewFocus, ReviewInfo, ReviewResult, SecretHit } from '../shared/types'
@@ -15,11 +15,13 @@ import { modelArgs, modelLabel, type ModelChoice } from './seckit/modelplan'
 import { reviewerRun, explainFailure, REVIEWER_NAMES, type LocalModel, type ReviewerId } from './seckit/reviewers'
 import { SKILLS, skillNames, skillText, writePlugin } from './seckit/skills'
 import { homedir } from 'os'
+import { extractZip } from './importer'
 import { dirs } from './paths'
 import { chatWithLlm } from './models'
 import { findCli } from './aitools'
 import { runtimeEnv } from './runtimes'
 import { scanCode, type ScanOutcome } from './scanners'
+import { applySecondLook, blocksOf, parseSecondLook, secondLookPrompt } from './secondlook'
 
 export const reviewsDir = (): string => join(dirs.root(), 'reviews')
 export const reviewSourcesDir = (): string => join(reviewsDir(), 'src')
@@ -294,7 +296,7 @@ export function countFindings(md: string): Record<'critical' | 'high' | 'medium'
 
 export const slugOf = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'project'
 
-export async function runReview(o: { models?: ModelChoice; root: string; name: string; reviewer: ReviewerKind; focus: ReviewFocus; modelName: string; local?: LocalModel; remote?: boolean; scanners?: boolean; skills?: string[] }, update: (p: number | null, l?: string) => void): Promise<ReviewResult> {
+export async function runReview(o: { models?: ModelChoice; root: string; name: string; reviewer: ReviewerKind; focus: ReviewFocus; modelName: string; local?: LocalModel; remote?: boolean; scanners?: boolean; skills?: string[]; second?: boolean }, update: (p: number | null, l?: string) => void): Promise<ReviewResult> {
   const started = Date.now()
   update(5, 'Listing the source files')
   const files = listSourceFiles(o.root)
@@ -305,6 +307,7 @@ export async function runReview(o: { models?: ModelChoice; root: string; name: s
   let session: string | undefined
   let skills = skillList()
   let report: string
+  let second = ''
   if (o.reviewer === 'model') report = await runModel(o.root, o.name, o.focus, files, (l, p) => update(p ?? null, l))
   else {
     const id = o.reviewer as ReviewerId
@@ -349,6 +352,22 @@ export async function runReview(o: { models?: ModelChoice; root: string; name: s
       rmSync(outFile, { force: true })
       if (skillDir) rmSync(skillDir, { recursive: true, force: true })
     }
+    if (o.second !== false && id !== 'coderabbit') {
+      const again = `codex-${randomBytes(4).toString('hex')}.md`
+      const outAgain = join(reviewsDir(), again)
+      const r2 = reviewerRun(id, bin, secondLookPrompt(o.name, blocksOf(report).blocks), { name: `Laramac second look: ${o.name}`, local: o.local, outFile: outAgain, cwd: o.root, model: id === 'claude' ? modelArgs('deep', o.models) : undefined })
+      update(70, 'A second reviewer checks each finding')
+      try {
+        const t2 = await runAgent(r2.bin, r2.args, r2.env, o.root, (l) => update(null, `Second look: ${l}`), (id === 'claude-local' ? 45 : 25) * 60_000)
+        const look = parseSecondLook(id === 'codex' && existsSync(outAgain) ? readFileSync(outAgain, 'utf8') : t2)
+        if (look) ({ md: report, note: second } = applySecondLook(report, look, o.root))
+        else second = 'The second reviewer gave no readable answer, so this is one reviewer’s word.'
+      } catch {
+        second = 'The second reviewer did not finish, so this is one reviewer’s word.'
+      } finally {
+        rmSync(outAgain, { force: true })
+      }
+    }
   }
   if (scan) report += `\n\n## What the scanners reported\n${[...scan.ran.map((x) => `- ${x.name}: ${x.result}`), ...scanned.map((s) => `- ${s}`), ...scan.problems.map((p) => `- ${p}`)].join('\n') || '- Nothing.'}`
   const secretMd = secrets.length
@@ -357,7 +376,7 @@ export async function runReview(o: { models?: ModelChoice; root: string; name: s
   const when = new Date()
   const title = `${o.name}, ${when.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}`
   const who = o.reviewer === 'model' ? o.modelName : o.reviewer === 'claude-local' ? `Claude Code on ${o.local?.model ?? o.modelName}` : o.reviewer === 'claude' ? `Claude Code (${modelLabel('review', o.models)})` : REVIEWER_NAMES[o.reviewer as ReviewerId]
-  const markdown = `# Code review: ${o.name}\n\nReviewer: ${who}. Focus: ${o.focus}. ${files.length} files.${o.reviewer === 'claude' || o.reviewer === 'claude-local' ? ` Skills: ${skills.join(', ')}.` : ''}${scanned.length ? ` Scanners: ${scanned.length} results checked.` : ''}\n\n${report}${secretMd}\n`
+  const markdown = `# Code review: ${o.name}\n\nReviewer: ${who}. Focus: ${o.focus}. ${files.length} files.${o.reviewer === 'claude' || o.reviewer === 'claude-local' ? ` Skills: ${skills.join(', ')}.` : ''}${scanned.length ? ` Scanners: ${scanned.length} results checked.` : ''}${second ? ` ${second}` : ''} The code was read, not run: Omega review runs and attacks a copy.\n\n${report}${secretMd}\n`
   mkdirSync(reviewsDir(), { recursive: true })
   const id = `${slugOf(o.name)}-${when.toISOString().toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
   const reportPath = join(reviewsDir(), `${id}.md`)
@@ -394,6 +413,7 @@ export function deleteReview(id: string): void {
   if (!/^[a-z0-9-]+$/.test(id)) throw new Error('Unknown review.')
   rmSync(join(reviewsDir(), `${id}.md`), { force: true })
   rmSync(join(reviewsDir(), `${id}.json`), { force: true })
+  // 'deep' holds what the old deep audit (until 1.10) left.
   for (const x of ['deep', 'omega']) rmSync(join(reviewsDir(), `${id}.${x}`), { recursive: true, force: true })
 }
 
@@ -425,6 +445,42 @@ export function cloneForReview(url: string, token: string | null): Promise<strin
       reject(new Error(/Authentication|403|401|could not read Username|not found/i.test(msg) ? 'The repository could not be read. Check the address, and add a token if it is private.' : `Cloning failed: ${msg.trim().split('\n').pop()}`))
     })
   })
+}
+
+/** Unpacks zips of code into a private session folder, like a clone. Two or more zips each get their own folder. */
+export async function unzipForReview(zips: { path: string; name: string }[]): Promise<string> {
+  mkdirSync(reviewSourcesDir(), { recursive: true, mode: 0o700 })
+  const session = join(reviewSourcesDir(), `session-${randomBytes(8).toString('hex')}`)
+  const target = join(session, 'code')
+  mkdirSync(target, { recursive: true, mode: 0o700 })
+  try {
+    for (const z of zips) {
+      const raw = join(session, `raw-${randomBytes(4).toString('hex')}`)
+      const stats = await extractZip(z.path, raw)
+      if (!stats.files) throw new Error(`${z.name} is empty.`)
+      rmSync(join(raw, '__MACOSX'), { recursive: true, force: true })
+      // Zips often wrap everything in one folder, sometimes two: the project is inside.
+      let top = raw
+      for (let i = 0; i < 3; i++) {
+        const inside = readdirSync(top).filter((n) => n !== '.DS_Store')
+        if (inside.length !== 1 || !statSync(join(top, inside[0])).isDirectory()) break
+        top = join(top, inside[0])
+      }
+      if (zips.length === 1) {
+        rmSync(target, { recursive: true, force: true })
+        renameSync(top, target)
+      } else {
+        let to = join(target, slugOf(z.name.replace(/\.zip$/i, '')))
+        for (let n = 2; existsSync(to); n++) to = join(target, `${slugOf(z.name.replace(/\.zip$/i, ''))}-${n}`)
+        renameSync(top, to)
+      }
+      rmSync(raw, { recursive: true, force: true })
+    }
+    return target
+  } catch (e) {
+    endReviewSession(target)
+    throw e
+  }
 }
 
 /** Deletes a review session folder. Only ever removes folders inside the review sessions area. */

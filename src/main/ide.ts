@@ -26,7 +26,7 @@ import { githubApi } from './seckit/ghapi'
 import { getSettings } from './settings'
 import { defaultMinor, phpBinary } from './php'
 import { IDE_EXTENSIONS, extensionsFor, aiLaunch, checksPackage, codeAppAsset, folderFor, ideSettings, launchEnv, macAsset, mergeSettings, openRequestUrl, serverArgs, sha256Of, workbenchCss, type ReleaseAsset } from './idecore'
-import { ensurePlugins } from './review'
+import { ensurePlugins, reviewsDir } from './review'
 import { listServers } from './models'
 import { openAsset, releasesApi } from './distribution'
 import { hashFor } from './versions'
@@ -52,7 +52,7 @@ interface IdeState {
   checksBuild?: string | null
   /** The look whose arrangement (tool strip, minimap, side bar...) was last written to the editor's settings. */
   layoutLook?: string
-  extensions: Record<string, 'installed' | 'failed'>
+  extensions: Record<string, 'installed' | 'failed' | 'removed'>
 }
 const readState = (): IdeState => {
   try {
@@ -373,7 +373,7 @@ export function writeLaunch(): void {
     laramac: app.getVersion(),
     bin: bin(),
     args: serverArgs({ port: '{port}', dataDir: dataDir(), extDir: extDir() }),
-    env: launchEnv({ ...process.env, ...runtimeEnv() }, { LARAMAC_SKILL_DIRS: skillDirs.join(':'), LARAMAC_COMPOSER_BIN: join(dirs.root(), 'composer', 'vendor', 'bin'), LARAMAC_OPENGREP: scannerPath('opengrep') }),
+    env: launchEnv({ ...process.env, ...runtimeEnv() }, { LARAMAC_SKILL_DIRS: skillDirs.join(':'), LARAMAC_COMPOSER_BIN: join(dirs.root(), 'composer', 'vendor', 'bin'), LARAMAC_OPENGREP: scannerPath('opengrep'), LARAMAC_REVIEWS: reviewsDir() }),
     look: currentLook(),
     appearance: modeSetting(),
     theme: accentBuild(isAccent(getSettings().accent) ? (getSettings().accent as Accent) : 'blue', currentLook()),
@@ -425,7 +425,7 @@ export interface IdeStatus {
   version: string | null
   appInstalled: boolean
   appVersion: string | null
-  extensions: { id: string; name: string; why: string; group: 'core' | 'python' | 'go' | 'rust' | 'extra'; state: 'installed' | 'failed' | 'missing' }[]
+  extensions: { id: string; name: string; why: string; group: string; state: 'installed' | 'failed' | 'missing' }[]
 }
 
 export function ideStatus(): IdeStatus {
@@ -435,7 +435,7 @@ export function ideStatus(): IdeStatus {
     version: ideVersion(),
     appInstalled: existsSync(appPath()),
     appVersion: appVersion(),
-    extensions: IDE_EXTENSIONS.map((e) => ({ ...e, state: st.extensions[e.id] ?? 'missing' }))
+    extensions: IDE_EXTENSIONS.map((e) => ({ ...e, state: ((x) => (!x || x === 'removed' ? 'missing' : x))(st.extensions[e.id]) }))
   }
 }
 
@@ -446,13 +446,26 @@ export async function ideLookChanged(accentChanged: boolean): Promise<void> {
   await prepare()
 }
 
+/** Takes an extension out again. Its settings stay, so adding it back is one click. */
+export async function removeExtension(id: string): Promise<void> {
+  await run(bin(), ['--extensions-dir', extDir(), '--user-data-dir', dataDir(), '--uninstall-extension', id]).catch(() => undefined)
+  const st = readState()
+  st.extensions[id] = 'removed'
+  writeState(st)
+}
+
+/** The extensions a project needs that are not there yet. One you took out stays out. */
+export const missingFor = (kinds: readonly string[]): string[] => {
+  const st = readState()
+  return extensionsFor(kinds).filter((id) => !st.extensions[id])
+}
+export const failedExtensions = (): string[] => Object.entries(readState().extensions).filter(([, v]) => v === 'failed').map(([k]) => k)
+
 /** When Laramac starts: a Laramac Code app from an older Laramac is replaced, and the new extensions are added. */
 export async function ideOnStart(update: (p: number | null, l?: string) => void, kinds: readonly string[] = []): Promise<void> {
   if (!ideInstalled()) return
-  const st = readState()
   // Only what this Mac's projects need. Extras are added from the Laramac Code page, never on their own.
-  const wanted = extensionsFor(kinds)
-  const missing = IDE_EXTENSIONS.filter((e) => wanted.includes(e.id) && !st.extensions[e.id]).map((e) => e.id)
+  const missing = missingFor(kinds)
   if (missing.length) await installExtensions(update, missing)
   if (existsSync(appPath()) && appVersion() !== app.getVersion()) await installApp(update).catch(() => undefined)
   await prepare()

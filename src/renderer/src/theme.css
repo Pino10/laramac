@@ -6665,28 +6665,6 @@ html[data-glass='ion'][data-tone='dark'] .menu {
 .prof-report { overflow-x: auto; }
 .prof-table th:last-child, .prof-table td:last-child { padding-right: 4px; }
 
-/* ---------- Deep audit ---------- */
-.deep { display: grid; gap: 14px; padding: 20px 22px; border-radius: 22px; margin-top: 18px; }
-.deep-head { display: flex; gap: 12px; align-items: flex-start; }
-.deep-head svg { margin-top: 2px; color: var(--accent); flex: none; }
-.deep-head strong { display: block; font-size: 15px; }
-.deep-head span { font-size: 12.5px; color: var(--ink-3); line-height: 1.5; }
-.deep-label { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
-.deep-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.deep-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-@media (max-width: 1100px) { .deep-grid, .deep-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.deep-card { display: grid; gap: 6px; text-align: left; align-content: start; padding: 13px 14px; border-radius: 16px; border: 1px solid var(--line); background: color-mix(in srgb, var(--ink) 4%, transparent); color: var(--ink); cursor: pointer; }
-.deep-card strong { font-size: 13px; display: flex; gap: 6px; align-items: center; }
-.deep-card span { font-size: 12px; color: var(--ink-3); line-height: 1.45; }
-.deep-card small { font-size: 11.5px; color: var(--ink-2); display: flex; gap: 5px; align-items: center; }
-.deep-card[aria-checked='true'] { border-color: color-mix(in srgb, var(--accent) 70%, transparent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
-.deep-card:disabled { opacity: 0.45; cursor: not-allowed; }
-.deep-plan { display: grid; gap: 8px; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--line); background: color-mix(in srgb, var(--ink) 3%, transparent); }
-.deep-line { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; font-size: 12.5px; line-height: 1.5; color: var(--ink-2); }
-.deep-key { display: flex; gap: 6px; align-items: flex-start; color: var(--ink); font-weight: 600; }
-.deep-key svg { margin-top: 2px; color: var(--accent); flex: none; }
-.tag-new { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--ink); }
-
 /* ---------- Notifications: in front of everything, readable in full ---------- */
 .toasts { position: fixed; top: 56px; right: 18px; width: 380px; max-width: calc(100vw - 36px); max-height: calc(100vh - 80px); overflow: hidden; z-index: 9000; display: grid; gap: 10px; pointer-events: none; }
 .toast-mini { pointer-events: auto; position: relative; display: block; padding: 0; border-radius: 18px; box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.7); }
@@ -7494,3 +7472,26 @@ html:root:root .notice-body { color: var(--ink-2); }
 @media (prefers-reduced-motion: reduce) { .om-steps li[data-state='now'] .om-dot { animation: none; } }
 
 html[data-glass='hound'] .update-mark, html[data-glass='hound'] .icon-btn[aria-pressed='true'] { color: var(--accent-ink); }
+
+.tag-new { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--ink); }
+
+/* ---------- Web scan: who looks, and who can open what ---------- */
+.wc-people { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.wc-person { display: grid; gap: 5px; align-content: start; justify-items: start; padding: 13px 14px; border-radius: 14px; border: 1px solid var(--line); background: color-mix(in srgb, var(--ink) 3%, transparent); }
+.wc-person svg { color: var(--ink-3); }
+.wc-person[data-on='true'] { border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); }
+.wc-person[data-on='true'] > svg { color: var(--ok); }
+.wc-person strong { font-size: 13px; }
+.wc-person small { font-size: 12px; line-height: 1.45; color: var(--ink-3); min-height: 34px; }
+.wc-table { overflow-x: auto; }
+.wc-table table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.wc-table th, .wc-table td { text-align: left; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+.wc-table th { color: var(--ink-3); font-weight: 600; }
+.wc-table td:first-child { font-family: var(--mono, ui-monospace, monospace); word-break: break-all; }
+.wc-table td[data-v='open'] { color: var(--ok); }
+.wc-table td[data-v='shut'] { color: var(--ink-3); }
+.ck-advice { display: grid; gap: 10px; margin-top: 4px; }
+.ck-advice > p { margin: 0; line-height: 1.55; }
+
+/* Many buttons next to a title go to a second line instead of making the page scroll sideways. */
+.page-head > .page-actions { flex-wrap: wrap; flex-shrink: 1; min-width: 0; justify-content: flex-end; }

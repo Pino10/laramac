@@ -1,0 +1,47 @@
+[?1h[?1l[?1h[?1l[?1h[?1l[?1h[?1l[?1h[?1l[?1h[?1l[?1h[?1l[?1h[?1l[?1h[?1l[?1h[?1l[?1h[?1l#os
+Microsoft Windows Server 2016 Standard|10.0.14393|90
+[?1h[?1l#admin
+?
+[?1h[?1l#reboot
+False
+[?1h[?1l#updates
+?
+[?1h[?1l#lastfix
+100|KB1
+[?1h[?1l#disks
+C:|95|5
+[?1h[?1l#services
+W3SVC|World Wide Web Publishing Service
+[?1h[?1l#ports
+22
+80
+1433
+3389
+[?1h[?1l#firewall
+Public|False
+Domain|True
+[?1h[?1l#defender
+?
+[?1h[?1l#rdp
+0|1
+[?1h[?1l#smb1
+True
+[?1h[?1l#admins
+User|SRV\u1
+User|SRV\u2
+User|SRV\u3
+User|SRV\u4
+User|SRV\u5
+[?1h[?1l#guest
+False
+[?1h[?1l#certs
+?
+[?1h[?1l#sshd
+PasswordAuthentication yes
+[?1h[?1l#exposed
+[?1h[?1l#failed
+?
+[?1h[?1l#errors
+?
+[?1h[?1l#end
+[?1h[?1l

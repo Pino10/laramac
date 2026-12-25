@@ -12,6 +12,8 @@ export interface OmegaMeta {
   reviewer: string
   files: number
   retestOf?: string
+  /** Retest: what changed in the code since then, in one line. */
+  changes?: string
   secrets: { file: string; line: number; kind: string }[]
   swapped: number
 }
@@ -37,6 +39,7 @@ export function omegaCounts(list: OmegaFinding[]): Record<'critical' | 'high' | 
   return c
 }
 
+const DECIDED = { fixed: 'you marked it as fixed.', accepted: 'you accepted this risk. It stays open in the report.', 'not-a-problem': 'you marked it as not a problem. It is listed because it was found again.' } as const
 const pkgWords = (r: OmegaResult): string => (r.packages?.length ? ` ${r.packages.length} ${r.packages.length === 1 ? 'package has' : 'packages have'} published problems.` : '')
 const leadWords = (f: OmegaFinding): string => (f.lead ? `${f.lead} pointed at it, and the reviewers checked it` : 'By the reviewers themselves, not by a scanner')
 const pkgFix = (p: PackageProblem): string => (p.fixedIn ? `Update to ${p.fixedIn} or newer` : 'No version fixes all of them yet')
@@ -65,13 +68,14 @@ export function omegaMarkdown(r: OmegaResult, m: OmegaMeta): string {
       f.output ? `**What the test showed**\n${fence(f.output)}` : '',
       f.recheckOutput ? `**What the second reviewer saw**\n${fence(f.recheckOutput)}` : '',
       f.reason ? `**Second reviewer:** ${one(f.reason)}` : '',
+      f.decision ? `**Your decision:** ${DECIDED[f.decision]}` : '',
       f.note ? `**Note:** ${one(f.note)}.` : ''
     ]
       .filter(Boolean)
       .join('\n\n')
   return [
     `# Omega review: ${m.name}`,
-    `Reviewer: ${m.reviewer}. ${m.files} files. Tested on a private copy with made-up data; your project was not changed.${m.retestOf ? ` Retest of the review from ${m.retestOf}.` : ''}`,
+    `Reviewer: ${m.reviewer}. ${m.files} files. Tested on a private copy with made-up data; your project was not changed.${m.retestOf ? ` Retest of the review from ${m.retestOf}. ${m.changes ?? ''}` : ''}`,
     `## Summary\n${plain(r.summary) || summaryLine(r)}\n\n${r.summary ? summaryLine(r) : ''}`.trim(),
     r.findings.length ? `## Findings\n${r.findings.map(f1).join('\n\n')}` : '## Findings\nNo open findings.',
     r.packages?.length ? `## Packages with published problems\n${r.packages.slice(0, 60).map((p) => `- ${p.name} ${p.version} (${p.file}): ${one(p.summary || p.ids.join(', '))}${p.score ? `, worst score ${p.score}` : ''}. ${pkgFix(p)}. ${p.ids.slice(0, 6).join(', ')}`).join('\n')}` : '',
@@ -108,12 +112,13 @@ export function omegaReportHtml(r: OmegaResult, m: OmegaMeta): string {
     `<h4>Description</h4>${paras(f.description)}` +
     `<h4>Evidence</h4>${f.code ? `<p>Code in ${esc(where(f))}</p><pre>${esc(f.code)}</pre>` : ''}${f.output ? `<p>Test output</p><pre>${esc(f.output)}</pre>` : '<p>This finding was read in the code. It was not run.</p>'}${f.recheckOutput ? `<p>Second reviewer’s own run</p><pre>${esc(f.recheckOutput)}</pre>` : ''}${f.reason ? `<p>Second reviewer: ${esc(f.reason)}</p>` : ''}${f.note ? `<p>Note: ${esc(f.note)}.</p>` : ''}` +
     `<p><b>How it was found:</b> ${esc(leadWords(f))}.</p>` +
+    (f.decision ? `<p><b>Owner’s decision:</b> ${esc(DECIDED[f.decision].replace(/^you /, 'the owner ').replace('you ', ''))}</p>` : '') +
     `<h4>Impact</h4>${paras(f.impact || 'Not described.')}` +
     `<h4>Recommendation</h4><ol>${f.recommendation.map((x) => `<li>${esc(x)}</li>`).join('') || '<li>Agree the fix with the developer who owns this code.</li>'}</ol>`
   const c = omegaCounts(r.findings)
   return page(
     `Security review: ${m.name}`,
-    `<h1>Security review: ${esc(m.name)}</h1><p class="meta">${day(m.when)}. Reviewed with ${esc(m.reviewer)} in Laramac Omega.${m.retestOf ? ` Retest of the review from ${esc(m.retestOf)}.` : ''}</p>` +
+    `<h1>Security review: ${esc(m.name)}</h1><p class="meta">${day(m.when)}. Reviewed with ${esc(m.reviewer)} in Laramac Omega.${m.retestOf ? ` Retest of the review from ${esc(m.retestOf)}. ${esc(m.changes ?? '')}` : ''}</p>` +
       `<h2>Executive summary</h2>${paras(r.summary)}<p>${esc(summaryLine(r))}</p>` +
       `<table><tr><th>Critical</th><th>High</th><th>Medium</th><th>Low</th></tr><tr><td>${c.critical}</td><td>${c.high}</td><td>${c.medium}</td><td>${c.low}</td></tr></table>` +
       `<h2>Results</h2>${r.findings.length + r.fixed.length ? `<table><tr><th>ID</th><th>Finding</th><th>Severity</th><th>Status</th></tr>${[...r.findings, ...r.fixed].map((f) => `<tr><td>${esc(f.id)}</td><td>${esc(f.title)}</td><td>${sevCell(f.severity)}</td><td>${f.fixState ? FIX_WORDS[f.fixState] : STATUS_WORDS[f.status]}</td></tr>`).join('')}</table>` : '<p>No open findings.</p>'}` +

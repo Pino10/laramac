@@ -144,7 +144,7 @@ export default function Recon({ embedded = false }: { embedded?: boolean }): Rea
   )
 }
 
-function SevCounts({ c }: { c: Record<ReconSeverity, number> }): React.JSX.Element {
+export function SevCounts({ c }: { c: Record<ReconSeverity, number> }): React.JSX.Element {
   return (
     <span style={{ display: 'flex', gap: 6 }}>
       {SEV.filter((k) => c[k] && k !== 'info').map((k) => (
@@ -157,7 +157,7 @@ function SevCounts({ c }: { c: Record<ReconSeverity, number> }): React.JSX.Eleme
   )
 }
 
-function StepIcon({ s }: { s: string }): React.JSX.Element {
+export function StepIcon({ s }: { s: string }): React.JSX.Element {
   if (s === 'running') return <Loader2 size={15} className="spin" />
   if (s === 'done') return <CheckCircle2 size={15} style={{ color: 'var(--ok)' }} />
   if (s === 'failed') return <XCircle size={15} style={{ color: 'var(--bad)' }} />
