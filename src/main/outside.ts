@@ -177,6 +177,14 @@ const VIEW: Record<string, [attacker: string, risk: string]> = {
   errorpage: ['Error details name folders, versions and sometimes queries.', 'It shortens the work of finding a real weakness.'],
   cors: ['A page on another site can ask this one for data in a visitor’s name and read the answer.', 'Data meant for one visitor can reach someone else.'],
   version: ['Known flaws for a known version can be looked up in minutes.', 'If the flaw applies here, ready-made attacks may exist.'],
+  access: ['The address is enough. It can be guessed, found in history or copied from a colleague’s screen.', 'People see or change what belongs to somebody else.'],
+  xss: ['A link in a message is enough to run script as whoever opens it.', 'Someone else can act as a signed-in visitor.'],
+  sql: ['This is one of the first things automated tools look for, and it leads straight to the data.', 'The whole database can be read, and sometimes changed.'],
+  redirect: ['The link starts with your real address, so people trust it.', 'Fake sign-in pages that look like yours.'],
+  hosthdr: ['Someone can ask for another person’s password reset and choose where the link points.', 'An account can be taken over with one click in a real e-mail from you.'],
+  privacy: ['Shared computers, history and logs keep more than people think.', 'Personal pages or sign-ins can be picked up later by somebody else.'],
+  csrf: ['A page on another site can send this form in the name of a signed-in visitor.', 'Changes nobody meant to make.'],
+  known: ['Published problems come with ready-made ways to use them.', 'It depends on the version and the settings: check it first.'],
   subdomain: ['Test and admin systems are often older, less watched and connected to real data.', 'A forgotten system can be the easiest way in.']
 }
 
@@ -192,6 +200,22 @@ export function reportFindings(d: Pick<ReconDetail, 'findings'>): { main: Findin
   return { main: f.filter((x) => x.severity !== 'info'), notes: f.filter((x) => x.severity === 'info') }
 }
 
+const state = (f: Finding): string => (f.confidence === 'confirmed' ? 'Confirmed' : 'Possible')
+const finding = (f: Finding, i: number, place: string): string => {
+  const v = VIEW[f.kind]
+  return (
+    `<h3>F${i + 1}: ${esc(f.title)}</h3><table><tr><th>Severity</th><th>Status</th><th>Where</th></tr><tr><td>${sevCell(f.severity)}</td><td>${state(f)}</td><td>${esc(f.url ?? place)}</td></tr></table>` +
+    `<h4>Observation</h4><p>${esc(f.description ?? f.title)}</p>` +
+    `<h4>Evidence captured</h4>${f.proof ? `<pre>${esc([f.proof.request, f.proof.status ? `Answer: status ${f.proof.status}` : '', ...f.proof.shows, `Seen: ${f.proof.at}`].filter(Boolean).join('\n'))}</pre>` : '<p>No single answer proves this. Treat it as something to check.</p>'}` +
+    (v ? `<h4>Attacker view</h4><p>${esc(v[0])}</p><h4>Risk</h4><p>${esc(v[1])}</p>` : '') +
+    (f.proof ? `<h4>How to reproduce</h4><pre>${esc(f.proof.reproduce)}</pre>` : '') +
+    `<h4>Remediation</h4>${f.fix ? listOrPara(f.fix) : '<p>Check it with the person who runs this system.</p>'}`
+  )
+}
+export const findingSections = (list: Finding[], place: string): string => list.map((f, i) => finding(f, i, place)).join('')
+export const resultsTable = (main: Finding[]): string =>
+  main.length ? `<h2>Results</h2><table><tr><th>ID</th><th>Finding</th><th>Severity</th><th>Status</th></tr>${main.map((f, i) => `<tr><td>F${i + 1}</td><td>${esc(f.title)}</td><td>${sevCell(f.severity)}</td><td>${state(f)}</td></tr>`).join('')}</table><p><b>Confirmed</b>: the answer itself shows it. <b>Possible</b>: the signs point to it, and a person should check.</p>` : ''
+
 export function outsideReportHtml(d: ReconDetail, pages: PageInfo[]): string {
   const { main, notes } = reportFindings(d)
   const n = (s: ReconSeverity): number => main.filter((f) => f.severity === s).length
@@ -199,18 +223,6 @@ export function outsideReportHtml(d: ReconDetail, pages: PageInfo[]): string {
   const live = d.hosts.filter((h) => h.live)
   const skipped = d.steps.filter((s) => s.status === 'failed' || s.status === 'skipped')
   const quiet = d.depth === 'passive'
-  const state = (f: Finding): string => (f.confidence === 'confirmed' ? 'Confirmed' : 'Possible')
-  const finding = (f: Finding, i: number): string => {
-    const v = VIEW[f.kind]
-    return (
-      `<h3>F${i + 1}: ${esc(f.title)}</h3><table><tr><th>Severity</th><th>Status</th><th>Where</th></tr><tr><td>${sevCell(f.severity)}</td><td>${state(f)}</td><td>${esc(f.url ?? d.domain)}</td></tr></table>` +
-      `<h4>Observation</h4><p>${esc(f.description ?? f.title)}</p>` +
-      `<h4>Evidence captured</h4>${f.proof ? `<pre>${esc([f.proof.request, f.proof.status ? `Answer: status ${f.proof.status}` : '', ...f.proof.shows, `Seen: ${f.proof.at}`].filter(Boolean).join('\n'))}</pre>` : '<p>No single answer proves this. Treat it as something to check.</p>'}` +
-      (v ? `<h4>Attacker view</h4><p>${esc(v[0])}</p><h4>Risk</h4><p>${esc(v[1])}</p>` : '') +
-      (f.proof ? `<h4>How to reproduce</h4><pre>${esc(f.proof.reproduce)}</pre>` : '') +
-      `<h4>Remediation</h4>${f.fix ? listOrPara(f.fix) : '<p>Check it with the person who runs this system.</p>'}`
-    )
-  }
   const hosts = realPages(pages)
   const yes = (p: PageInfo, h: string): string => (missingHeaders(p).includes(h) ? 'No' : h === 'strict-transport-security' && !p.url.startsWith('https:') ? 'Not on http' : 'Yes')
   return page(
@@ -220,7 +232,8 @@ export function outsideReportHtml(d: ReconDetail, pages: PageInfo[]): string {
       (main.length ? `<p>Start with: ${esc(main.slice(0, 3).map((f) => f.title).join('. '))}.</p>` : '') +
       `<p>We did not exploit anything, sign in, guess a password or change any data. Everything here comes from public records and ordinary page requests.</p>` +
       `<table><tr><th>Critical</th><th>High</th><th>Medium</th><th>Low</th></tr><tr><td>${n('critical')}</td><td>${n('high')}</td><td>${n('medium')}</td><td>${n('low')}</td></tr></table>` +
-      (main.length ? `<h2>Results</h2><table><tr><th>ID</th><th>Finding</th><th>Severity</th><th>Status</th></tr>${main.map((f, i) => `<tr><td>F${i + 1}</td><td>${esc(f.title)}</td><td>${sevCell(f.severity)}</td><td>${state(f)}</td></tr>`).join('')}</table><p><b>Confirmed</b>: the answer itself shows it. <b>Possible</b>: the signs point to it, and a person should check.</p><h2>Findings</h2>${main.map(finding).join('')}` : '') +
+      resultsTable(main) +
+      (main.length ? `<h2>Findings</h2>${findingSections(main, d.domain)}` : '') +
       (live.length ? `<h2>What answers on this domain</h2><table><tr><th>Address</th><th>Status</th><th>Title</th><th>Runs</th></tr>${live.slice(0, 80).map((h) => `<tr><td>${esc(h.live!.url)}</td><td>${h.live!.status}</td><td>${esc((h.live!.title ?? '').slice(0, 80))}</td><td>${esc(h.live!.tech.slice(0, 5).join(', '))}</td></tr>`).join('')}</table>` : '') +
       (hosts.size ? `<h2>Protective headers</h2><table><tr><th>Host</th><th>CSP</th><th>HSTS</th><th>Framing</th><th>File types</th></tr>${[...hosts].slice(0, 60).map(([h, [p]]) => `<tr><td>${esc(h)}</td>${Object.keys(HEADER_WORDS).map((k) => `<td>${yes(p, k)}</td>`).join('')}</tr>`).join('')}</table>` : '') +
       (notes.length ? `<h2>For your information</h2><table><tr><th>What was seen</th><th>Where</th></tr>${notes.slice(0, 60).map((f) => `<tr><td>${esc(f.title)}</td><td>${esc(f.url ?? '')}</td></tr>`).join('')}</table>${notes.length > 60 ? `<p>And ${notes.length - 60} more in Laramac.</p>` : ''}` : '') +

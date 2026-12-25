@@ -1,28 +1,28 @@
 import { useEffect, useState } from 'react'
 import SkillPicker from '../components/SkillPicker'
-import DeepAudit from '../components/DeepAudit'
 import Omega, { OmegaFiles } from '../components/Omega'
-import { Bot, Download, FileText, FolderOpen, GitBranch, Globe2, KeyRound, Laptop, ListChecks, Microscope, Package, Radar, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
-import type { ReviewFinding, ReviewerKind, ReviewerOption, AuditResult, GitHubRepo, ReviewFocus, ReviewInfo, ReviewResult, ScanResult } from '@shared/types'
-import { OwaspList, ReviewOwasp } from '../components/OwaspList'
+import { Bot, Download, FileText, FolderOpen, GitBranch, Globe2, KeyRound, Laptop, ListChecks, Package, FileArchive, Radar, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
+import type { PickedZip, ReviewFinding, ReviewerKind, ReviewerOption, AuditResult, GitHubRepo, ReviewFocus, ReviewInfo, ReviewResult } from '@shared/types'
+import { ReviewOwasp } from '../components/OwaspList'
 import SkillPacks, { PacksAsk } from '../components/SkillPacks'
 import { useApp } from '../store'
 import { PageHead } from '../ui'
 import { Answer } from '../components/Answer'
 import Recon from './Recon'
+import WebCheck from '../components/WebCheck'
 
-type SourceKind = 'site' | 'github' | 'git'
+type SourceKind = 'site' | 'github' | 'git' | 'zip'
 type Picked = { name: string; url: string; private: boolean }
 
 const SEV = ['critical', 'high', 'medium', 'low'] as const
 
-function Counts({ counts, secrets }: { counts: ReviewInfo['counts']; secrets: number }): React.JSX.Element {
+function Counts({ counts, secrets, omega }: { counts: ReviewInfo['counts']; secrets: number; omega?: boolean }): React.JSX.Element {
   const total = SEV.reduce((a, k) => a + counts[k], 0)
   return (
     <span className="sev-counts">
       {total === 0 && secrets === 0 ? (
-        <span className="sev" data-sev="ok">
-          Nothing found
+        <span className="sev" data-sev={omega ? 'ok' : 'info'} data-tip={omega ? undefined : 'A read alone can miss things. Omega runs the code and tests it.'}>
+          {omega ? 'Nothing found' : 'Nothing found in a quick read'}
         </span>
       ) : (
         <>
@@ -69,7 +69,14 @@ export default function Security(): React.JSX.Element {
   const [focus, setFocus] = useState<ReviewFocus>('security')
   const [skills, setSkills] = useState<string[] | undefined>(undefined)
   const [result, setResult] = useState<ReviewResult | null>(null)
-  const [mode, setMode] = useState<'standard' | 'deep' | 'omega'>('standard')
+  const [mode, setMode] = useState<'standard' | 'omega'>('standard')
+  const [zip, setZip] = useState<PickedZip | null>(null)
+  const [over, setOver] = useState(false)
+  const [second, setSecond] = useState(true)
+  const pickZip = async (dropped: string[] | null): Promise<void> => {
+    const r = await act('pick-zip', () => api.invoke('review:pick-zip', dropped))
+    if (r) setZip(r)
+  }
   // Arriving from "Review its code" on a repository you just cloned.
   useEffect(() => {
     if (!reviewSite) return
@@ -97,13 +104,15 @@ export default function Security(): React.JSX.Element {
   const model = settings?.llm.model
   const current = llms.find((l) => l.baseUrl === settings?.llm.baseUrl)
   const connected = !!repos && repos.length > 0
-  const canRun = kind === 'site' ? !!site : kind === 'github' && connected ? !!repo : /^https:\/\/\S+$/.test(url.trim())
+  const canRun = kind === 'site' ? !!site : kind === 'zip' ? !!zip : kind === 'github' && connected ? !!repo : /^https:\/\/\S+$/.test(url.trim())
   /** Why Start is greyed out, in words, or null when it can run. */
   const whyNot = !canRun
     ? kind === 'site'
       ? sites.length
         ? 'Choose a site in step 1.'
         : 'You have no sites yet. Add one, or choose a repository in step 1.'
+      : kind === 'zip'
+        ? 'Choose the zip in step 1.'
       : kind === 'github' && connected
         ? 'Choose a repository in step 1.'
         : 'Paste a token and choose a repository in step 1, or type its address.'
@@ -159,10 +168,10 @@ export default function Security(): React.JSX.Element {
   )
 
   const sourceNow = (): Record<string, unknown> =>
-    kind === 'site' ? { kind, site } : kind === 'github' && connected ? { kind, repo } : { kind: 'git', url: url.trim(), ...(token.trim() ? { token: token.trim() } : {}) }
+    kind === 'site' ? { kind, site } : kind === 'zip' ? { kind, id: zip?.id } : kind === 'github' && connected ? { kind, repo } : { kind: 'git', url: url.trim(), ...(token.trim() ? { token: token.trim() } : {}) }
   const run = async (): Promise<void> => {
     const source = sourceNow()
-    const r = await act('review', () => api.invoke('review:run', { source, reviewer, focus, scanners, skills } as never))
+    const r = await act('review', () => api.invoke('review:run', { source, reviewer, focus, scanners, second, skills } as never))
     if (r) {
       setResult(r)
       setOpened(null)
@@ -175,7 +184,7 @@ export default function Security(): React.JSX.Element {
     <>
       <PageHead
         title={tab === 'review' ? 'Code review' : tab === 'scan' ? 'Web scan' : tab === 'domain' ? 'Domain check' : 'Dependencies'}
-        desc={tab === 'review' ? 'An AI reviewer reads your project with Laramac’s security skills and every scanner result, and tells you what to fix first. Nothing here changes your code.' : tab === 'scan' ? 'Look at a running site the way a visitor can: headers, exposed files and known problems. Only reads.' : tab === 'domain' ? 'Everything a stranger can learn about a domain: forgotten subdomains and test sites, what each one runs, old pages, and what the JavaScript and public files give away. Only reads.' : 'Every package your project uses, checked against public lists of known flaws.'}
+        desc={tab === 'review' ? 'An AI reviewer reads your project with Laramac’s security skills and every scanner result, and tells you what to fix first. Nothing here changes your code.' : tab === 'scan' ? 'Tests a running site as a stranger and as the people who use it: who can open whose pages, what the address lets in, and what was left lying around. Only reads.' : tab === 'domain' ? 'Everything a stranger can learn about a domain: forgotten subdomains and test sites, what each one runs, old pages, and what the JavaScript and public files give away. Only reads.' : 'Every package your project uses, checked against public lists of known flaws.'}
       >
         <div className="seg-tabs" role="tablist">
           <button role="tab" aria-selected={tab === 'review'} onClick={() => setTab('review')}>
@@ -201,7 +210,7 @@ export default function Security(): React.JSX.Element {
             <span className="step-n">1</span>
             <div className="step-body sec-form-in">
               <h2 className="step-title">What to review</h2>
-              <p className="step-sub">A site in your projects folder, or a repository on GitHub, Azure DevOps or any Git host.</p>
+              <p className="step-sub">A site in your projects folder, a repository on GitHub, Azure DevOps or any Git host, or a zip from anywhere.</p>
             <div className="field">
               <div className="seg" role="radiogroup" aria-label="Source">
                 <button role="radio" aria-checked={kind === 'site'} onClick={() => switchKind('site')}>
@@ -212,6 +221,9 @@ export default function Security(): React.JSX.Element {
                 </button>
                 <button role="radio" aria-checked={kind === 'git'} onClick={() => switchKind('git')}>
                   <Globe2 size={13} /> Azure DevOps or any Git
+                </button>
+                <button role="radio" aria-checked={kind === 'zip'} onClick={() => switchKind('zip')}>
+                  <FileArchive size={13} /> A zip
                 </button>
               </div>
             </div>
@@ -264,7 +276,32 @@ export default function Security(): React.JSX.Element {
                 </details>
               </>
             )}
-            {kind !== 'site' && <div className="hint">Each review downloads its own private copy, and the copy is deleted the moment the review finishes. Only the report stays. The token is used once and not saved.</div>}
+            {kind === 'zip' && (
+              <button
+                className="pd-zone"
+                data-over={over}
+                disabled={busy.has('pick-zip')}
+                onDragOver={(e) => {
+                  e.preventDefault()
+                  setOver(true)
+                }}
+                onDragLeave={() => setOver(false)}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  setOver(false)
+                  const p = api.pathsOf([...e.dataTransfer.files])
+                  if (p.length) void pickZip(p)
+                }}
+                onClick={() => void pickZip(null)}
+              >
+                {over ? 'Let go to add it' : zip ? `${zip.files.join(', ')} (${(zip.bytes / 1_000_000).toFixed(1)} MB). Click to choose another.` : 'Drop the zip here, or click to choose it. Several zips that belong together can go in at once.'}
+              </button>
+            )}
+            {kind === 'zip' ? (
+              <div className="hint">The zip is unpacked into a private folder that is deleted the moment the review finishes. Your zip stays where it is. {mode === 'omega' ? 'For a newer version of something Omega reviewed before, pick that review below and every old test runs again.' : ''}</div>
+            ) : kind !== 'site' ? (
+              <div className="hint">Each review downloads its own private copy, and the copy is deleted the moment the review finishes. Only the report stays. The token is used once and not saved.</div>
+            ) : null}
 
             </div>
           </section>
@@ -276,17 +313,14 @@ export default function Security(): React.JSX.Element {
             <div className="field">
               <div className="seg" role="radiogroup" aria-label="How to review">
                 <button role="radio" aria-checked={mode === 'standard'} onClick={() => setMode('standard')}>
-                  <ShieldCheck size={13} /> Standard review
-                </button>
-                <button role="radio" aria-checked={mode === 'deep'} onClick={() => setMode('deep')}>
-                  <Microscope size={13} /> Deep audit
+                  <ShieldCheck size={13} /> Quick review
                 </button>
                 <button role="radio" aria-checked={mode === 'omega'} onClick={() => setMode('omega')}>
                   <span className="om-glyph" aria-hidden>Ω</span> Omega review
                 </button>
               </div>
               <div className="hint">
-                {mode === 'omega' ? 'Runs a private copy of the project, attacks it, then has a second reviewer repeat every test. The most trustworthy, and the slowest.' : mode === 'standard' ? 'One careful read by the AI you pick, with Laramac’s security skills. Minutes.' : 'Cloudflare’s and Anthropic’s published security reviews. Slower and far more thorough: 5 minutes to a few hours.'}
+                {mode === 'omega' ? 'Runs a private copy of the project, attacks it, then has a second reviewer repeat every test. The most trustworthy, and the slowest.' : 'One careful read by the AI you pick, then a second look that tries to prove it wrong. Minutes, not hours. It reads the code and does not run it: use Omega before you go live.'}
               </div>
             </div>
             {mode === 'standard' && (
@@ -370,6 +404,12 @@ export default function Security(): React.JSX.Element {
               <input type="checkbox" checked={scanners} onChange={(e) => setScanners(e.target.checked)} />
               Run Laramac’s scanners first (Opengrep, Betterleaks and OSV-Scanner), and have the reviewer check each result. They are free, and Laramac downloads them the first time.
             </label>
+            {reviewer !== 'model' && reviewer !== 'coderabbit' && (
+              <label className="check-row">
+                <input type="checkbox" checked={second} onChange={(e) => setSecond(e.target.checked)} />
+                Second look: a fresh reviewer tries to prove each finding wrong, and looks for what was missed. It takes about as long again.
+              </label>
+            )}
             <div className="hint">
               {reviewer === 'claude-local'
                 ? 'Claude Code does the review with all its tools and Laramac’s security skills, but every request goes to the model you chose in the Assistant. In LM Studio nothing leaves this Mac (load the model with a context length of 32,000 or more). If you chose an online one, such as DeepSeek with the “DeepSeek for Claude Code” server, the code it reads is sent to that provider.'
@@ -416,7 +456,7 @@ export default function Security(): React.JSX.Element {
           <Omega
             source={sourceNow()}
             canRun={canRun}
-            site={kind === 'site' ? site || null : null}
+            name={kind === 'site' ? site : kind === 'github' && connected ? repo : kind === 'zip' ? (zip?.name ?? '') : (url.trim().replace(/\.git$/, '').split('/').filter(Boolean).pop() ?? '')}
             history={history}
             onResult={async (r) => {
               setResult(r)
@@ -426,20 +466,6 @@ export default function Security(): React.JSX.Element {
             }}
           />
           )}
-          {mode === 'deep' && (
-          <DeepAudit
-            source={sourceNow()}
-            canRun={canRun}
-            site={kind === 'site' ? site || null : null}
-            onResult={async (r) => {
-              setResult(r)
-              setOpened(null)
-              setToken('')
-              setHistory(await api.invoke('review:list'))
-            }}
-          />
-          )}
-
           {(result || opened) && (
             <ReportView
               title={result && !opened ? result.title : opened!.info.title}
@@ -487,7 +513,7 @@ export default function Security(): React.JSX.Element {
                         {h.omega ? ` · Omega: ${h.omega.proven} proven, ${h.omega.ruledOut} ruled out${h.omega.fixed ? `, ${h.omega.fixed} fixed` : ''}` : ''}
                       </div>
                     </button>
-                    <Counts counts={h.counts} secrets={h.secrets} />
+                    <Counts counts={h.counts} secrets={h.secrets} omega={!!h.omega} />
                     {h.session && !h.remote && (
                       <button className="btn btn-sm" title="Opens the same Claude Code conversation in Terminal" onClick={() => act('review-cont', () => api.invoke('review:continue', h.id, 'terminal'))}>
                         <Sparkles size={12} /> Continue in Claude Code
@@ -518,7 +544,7 @@ export default function Security(): React.JSX.Element {
       ) : tab === 'domain' ? (
         <Recon embedded />
       ) : tab === 'scan' ? (
-        <WebScan />
+        <WebCheck />
       ) : (
         <Packages />
       )}
@@ -536,7 +562,7 @@ function ReportView({ title, md, id, onAgent, remote, omega }: { title: string; 
       <div className="report-head">
         <div>
           <strong>{title}</strong>
-          <Counts counts={counts} secrets={secrets} />
+          <Counts counts={counts} secrets={secrets} omega={omega} />
         </div>
         <span style={{ display: 'flex', gap: 8 }}>
           <button className="btn btn-sm" onClick={() => act('review-open', () => window.laramac.invoke('review:open', id, 'report'))}>
@@ -663,121 +689,6 @@ export function FindingsList({ id, findings, onChange, canFix = true }: { id: st
         </details>
       ))}
     </div>
-  )
-}
-
-function WebScan(): React.JSX.Element {
-  const { sites, act, busy, services } = useApp()
-  const api = window.laramac
-  const [status, setStatus] = useState<{ installed: boolean; version: string | null } | null>(null)
-  const [mode, setMode] = useState<'site' | 'url'>('site')
-  const [site, setSite] = useState(sites[0]?.name ?? '')
-  const [url, setUrl] = useState('')
-  const [res, setRes] = useState<ScanResult | null>(null)
-  const [explain, setExplain] = useState<string | null>(null)
-  useEffect(() => {
-    void api.invoke('scan:status').then(setStatus)
-  }, [api])
-  const web = services.find((s) => (s.id === 'apache' || s.id === 'nginx') && s.status === 'running')
-
-  return (
-    <>
-      <div className="sec-form glass">
-        <div className="hint" style={{ marginBottom: 4 }}>
-          Nuclei runs thousands of community checks for known problems: exposed files and panels, misconfigurations, outdated software with known flaws, missing security headers and more.
-          Checks that could harm a site (denial of service, fuzzing, brute force) are left out. {status?.installed ? `Nuclei ${status.version ?? ''} is installed.` : 'Laramac downloads Nuclei the first time.'}
-        </div>
-        <div className="seg" role="radiogroup" aria-label="Target">
-          <button role="radio" aria-checked={mode === 'site'} onClick={() => setMode('site')}>
-            <Laptop size={13} /> A site in www
-          </button>
-          <button role="radio" aria-checked={mode === 'url'} onClick={() => setMode('url')}>
-            <Globe2 size={13} /> Any website
-          </button>
-        </div>
-        {mode === 'site' ? (
-          <select className="input" value={site} onChange={(e) => setSite(e.target.value)} aria-label="Site">
-            {sites.map((s) => (
-              <option key={s.name} value={s.name}>
-                {s.domain}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <input className="input mono" placeholder="https://staging.yoursite.com" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="Address" />
-        )}
-        {mode === 'site' && !web && <div className="hint" style={{ color: 'var(--warn)' }}>Start Apache or Nginx first, so the site answers.</div>}
-        {mode === 'url' && <div className="hint">Live sites, staging servers, anything on the internet you own or have written permission to test. Laramac asks you to confirm before it starts.</div>}
-        <div className="end">
-          <button
-            className="btn btn-primary"
-            disabled={busy.has('scan') || (mode === 'site' ? !site || !web : !/^https?:\/\/\S+$/.test(url.trim()))}
-            onClick={async () => {
-              setExplain(null)
-              const r = await act('scan', () => api.invoke('scan:run', mode === 'url' ? url.trim() : '', mode === 'site' ? site : null))
-              if (r) {
-                setRes(r)
-                setStatus(await api.invoke('scan:status'))
-              }
-            }}
-          >
-            <Radar size={14} /> {busy.has('scan') ? 'Scanning… this takes a few minutes' : 'Start scan'}
-          </button>
-        </div>
-      </div>
-      {res && (
-        <div className="report glass">
-          <div className="report-head">
-            <div>
-              <strong>
-                {res.target}: {res.findings.length === 0 ? 'nothing found' : `${res.findings.length} ${res.findings.length === 1 ? 'finding' : 'findings'}`}
-              </strong>
-              <span className="hint">{Math.round(res.ms / 1000)} s</span>
-            </div>
-            {res.findings.length > 0 && (
-              <button
-                className="btn btn-sm btn-primary"
-                disabled={busy.has('scan-explain')}
-                onClick={async () => {
-                  const list = res.findings
-                    .slice(0, 40)
-                    .map((f) => `- [${f.severity}] ${f.name} (${f.template}) at ${f.matched}${f.description ? `: ${f.description.slice(0, 200)}` : ''}`)
-                    .join('\n')
-                  const text = await act('scan-explain', () =>
-                    api.invoke('ai:chat', [
-                      {
-                        role: 'user',
-                        content: `A Nuclei scan of ${res.target} found:\n${list}\n\nWhich of these matter, which are likely harmless, and how do I fix the ones that matter? Answer as numbered steps, most important first.`
-                      }
-                    ])
-                  )
-                  if (text) setExplain(text)
-                }}
-              >
-                <Sparkles size={13} /> {busy.has('scan-explain') ? 'Thinking…' : 'Explain with AI'}
-              </button>
-            )}
-          </div>
-          {explain && <Answer text={explain} />}
-          {res.owasp && <OwaspList list={res.owasp} />}
-          <div className="scan-list">
-            {res.findings.map((f, i) => (
-              <div key={i} className="scan-item">
-                <span className="sev" data-sev={f.severity}>
-                  {f.severity}
-                </span>
-                <div className="grow">
-                  <strong>{f.name}</strong>
-                  <span className="mono hint">{f.matched}</span>
-                  {f.description && <p>{f.description}</p>}
-                  {f.remediation && <p className="hint">Fix: {f.remediation}</p>}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-    </>
   )
 }
 

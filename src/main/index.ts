@@ -70,10 +70,10 @@ import * as recon from './recon'
 import * as hub from './hub'
 import { installForClaude, installedForClaude, installPackSkillsForClaude, removeFromClaude, removePackSkillsFromClaude, SKILLS } from './seckit/skills'
 import { checkPackUpdates, installPack, packSkillFolders, packState, packUpdates, removePack, SKILL_PACKS } from './seckit/skillpacks'
-import { deepHandoffPrompt } from './seckit/deepaudit'
-import { deepPlanFor, runDeepAudit } from './deepreview'
 import { connectClaudeDesktop, desktopAppInstalled, desktopConnected, desktopConfigPath, repairClaudeDesktop } from './desktop'
 import * as scan from './scan'
+import * as webruns from './webruns'
+import { countSignIns, forgetSignIns, signIn, signInsFor } from './websignin'
 import * as audit from './audit'
 import * as dumps from './dumps'
 import * as profiler from './profiler'
@@ -105,6 +105,7 @@ import { mariadbClient } from './svc/mariadb'
 import { runStreaming } from './creator'
 import type { ImportAnswers, HealthBoard, SafetyCopy } from '../shared/types'
 import { watch, type FSWatcher } from 'fs'
+import { randomUUID } from 'crypto'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'path'
 import { pathToFileURL } from 'url'
 import type { ChannelName, Channels, ChatMessage, Events, Material, ProjectKind, SiteConfig, SiteInfo } from '../shared/types'
@@ -1086,24 +1087,42 @@ function registerIpc(): void {
   handle('mail:test', (to) => mailrelay.sendTestMail(String(to)))
 
   // ---- Code review and web scans. Everything stays read-only on your code.
+  const pickedZips = new Map<string, { name: string; files: { path: string; name: string }[] }>()
+  handle('review:pick-zip', async (dropped) => {
+    let list = Array.isArray(dropped) ? dropped.filter((x): x is string => typeof x === 'string') : []
+    if (!list.length) {
+      const res = await dialog.showOpenDialog(mainWindow!, { title: 'Choose the code to review', message: 'One zip, or several that belong together (an API and its front end, for example).', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Zip', extensions: ['zip'] }] })
+      if (res.canceled) return null
+      list = res.filePaths
+    }
+    if (!list.length || list.length > 8) throw new ValidationError('Choose one to eight zip files.')
+    const files = list.map((path) => {
+      if (!isAbsolute(path) || !/\.zip$/i.test(path) || !existsSync(path) || !statSync(path).isFile()) throw new ValidationError('That is not a zip file. In Finder, right-click the folder and choose Compress to make one.')
+      return { path, name: basename(path), bytes: statSync(path).size }
+    })
+    const id = randomUUID()
+    const name = basename(files[0].name).replace(/\.zip$/i, '').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').trim().slice(0, 60) || 'project'
+    pickedZips.set(id, { name: files.length > 1 ? `${name} and ${files.length - 1} more` : name, files })
+    for (const k of [...pickedZips.keys()].slice(0, -20)) pickedZips.delete(k)
+    return { id, name: pickedZips.get(id)!.name, files: files.map((f) => f.name), bytes: files.reduce((n, f) => n + f.bytes, 0) }
+  })
   handle('review:run', async (req) => {
     if (!req || typeof req !== 'object' || !req.source) throw new ValidationError('That review request is not valid.')
-    const deepEngine = req.deep && (['cloudflare', 'anthropic', 'both'] as const).includes(req.deep.engine) ? req.deep.engine : null
     const om = req.omega
     if (om) {
       if (om.consent !== true) throw new ValidationError('Omega runs a copy of the project’s own code. Tick the box to agree first.')
       if (req.reviewer !== 'claude' && req.reviewer !== 'claude-local') throw new ValidationError('Omega runs on Claude, or on Claude Code with DeepSeek.')
       if (om.retest !== undefined && !(typeof om.retest === 'string' && review.listReviews().some((x) => x.id === om.retest && x.omega))) throw new ValidationError('That earlier Omega review is gone.')
     }
-    if (req.deep && !deepEngine) throw new ValidationError('Pick which deep audit to run.')
-    if (deepEngine && !(['claude', 'claude-local'] as const).includes(req.reviewer as 'claude')) throw new ValidationError('A deep audit runs through Claude Code: pick Claude Code or Claude Code on your model.')
     const reviewer = (['claude', 'claude-local', 'codex', 'gemini', 'coderabbit', 'model'] as const).includes(req.reviewer) ? req.reviewer : 'claude'
     const focus = (['security', 'bugs', 'all'] as const).includes(req.focus) ? req.focus : 'security'
     const st = getSettings()
     if ((reviewer === 'model' || reviewer === 'claude-local') && !st.llm.model) throw new ValidationError('Pick a model (LM Studio) in the Assistant first.')
     const server = models.chosenLocal()
     const src = req.source
-    const label = src.kind === 'site' ? src.site : src.kind === 'github' ? src.repo : src.url.replace(/^https:\/\//, '').replace(/\.git$/, '')
+    const zips = src.kind === 'zip' ? pickedZips.get(String(src.id)) : undefined
+    if (src.kind === 'zip' && !zips) throw new ValidationError('Choose the zip again.')
+    const label = src.kind === 'site' ? src.site : src.kind === 'github' ? src.repo : src.kind === 'zip' ? zips!.name : src.url.replace(/^https:\/\//, '').replace(/\.git$/, '')
     const result = await jobs.run(`${om ? 'Omega review of' : 'Reviewing'} ${label}`, async (update) => {
       let root: string
       let name: string
@@ -1122,6 +1141,10 @@ function registerIpc(): void {
         }
         root = await review.cloneForReview(`https://github.com/${src.repo}.git`, tok)
         name = src.repo
+      } else if (src.kind === 'zip') {
+        update(null, `Unpacking ${zips!.name}`)
+        root = await review.unzipForReview(zips!.files)
+        name = zips!.name
       } else {
         if (typeof src.url !== 'string') throw new ValidationError('Enter the repository address.')
         update(null, 'Downloading the repository')
@@ -1132,15 +1155,14 @@ function registerIpc(): void {
       const remote = src.kind !== 'site'
       try {
         const skills = Array.isArray(req.skills) ? req.skills.filter((x): x is string => typeof x === 'string' && /^(own|mine|pack):[\w:.-]{1,120}$/.test(x)).slice(0, 200) : undefined
-        if (om) return await omega.runOmega({ root, name, reviewer: reviewer as 'claude' | 'claude-local', modelName: st.llm.model, models: cleanModelChoice(st.claudeModels), local: reviewer === 'claude' ? undefined : server, remote, scanners: req.scanners !== false, downloads: om.downloads === true, retest: om.retest }, update)
-        if (deepEngine) return await runDeepAudit({ root, name, engine: deepEngine, reviewer: reviewer as 'claude' | 'claude-local', modelName: st.llm.model, local: reviewer === 'claude' ? undefined : server, remote }, update)
-        return await review.runReview({ root, name, reviewer, focus, modelName: st.llm.model, local: server, remote, scanners: req.scanners !== false, skills, models: cleanModelChoice(st.claudeModels) }, update)
+        if (om) return await omega.runOmega({ root, name, reviewer: reviewer as 'claude' | 'claude-local', modelName: st.llm.model, models: cleanModelChoice(st.claudeModels), local: reviewer === 'claude' ? undefined : server, remote, scanners: req.scanners !== false, downloads: om.downloads === true, retest: om.retest, decided: om.retest ? review.listReviews().find((x) => x.id === om.retest)?.triage : undefined, claudeRechecks: om.claudeRechecks === true && reviewer === 'claude-local' }, update)
+        return await review.runReview({ root, name, reviewer, focus, modelName: st.llm.model, local: server, remote, scanners: req.scanners !== false, second: req.second !== false, skills, models: cleanModelChoice(st.claudeModels) }, update)
       } finally {
         // The downloaded code exists only for this review: it vanishes as soon as the review ends.
         if (remote) review.endReviewSession(root)
       }
     })
-    activity.push('success', `${om ? 'Omega finished' : deepEngine ? 'Deep audit of' : 'Reviewed'} ${label}`, result.omega ? `${result.omega.proven} proven, ${result.omega.read} clear in the code, ${result.omega.possible} possible, ${result.omega.ruledOut} ruled out. Open Code review, Past reviews to read it.` : `${Object.values(result.counts).reduce((a, b) => a + b, 0)} findings${deepEngine ? '' : `, ${result.secrets.length} keys in files`}. Open Code review, Past reviews to read it.`)
+    activity.push('success', `${om ? 'Omega finished' : 'Reviewed'} ${label}`, result.omega ? `${result.omega.proven} proven, ${result.omega.read} clear in the code, ${result.omega.possible} possible, ${result.omega.ruledOut} ruled out. Open Code review, Past reviews to read it.` : `${Object.values(result.counts).reduce((a, b) => a + b, 0)} findings, ${result.secrets.length} keys in files. Open Code review, Past reviews to read it.`)
     return result
   })
   // ---- Omega: its progress, stopping it, and the reports it leaves
@@ -1180,26 +1202,6 @@ function registerIpc(): void {
     }
     shell.showItemInFolder(res.filePath)
     return res.filePath
-  })
-  handle('review:deep-plan', async (req) => {
-    const r = (req ?? {}) as Partial<{ engine: string; reviewer: string }>
-    const engine = (['cloudflare', 'anthropic', 'both'] as const).find((e) => e === r.engine)
-    const reviewer = (['claude', 'claude-local', 'claude-desktop'] as const).find((e) => e === r.reviewer)
-    if (!engine || !reviewer) throw new ValidationError('That deep audit request is not valid.')
-    const server = reviewer === 'claude-local' ? models.chosenLocal() : undefined
-    return deepPlanFor({ engine, reviewer, modelName: getSettings().llm.model, local: server })
-  })
-  // Claude Desktop cannot be driven from here, so the request is copied and the app opened: the person pastes it.
-  handle('review:deep-handoff', async (req) => {
-    const r = (req ?? {}) as Partial<{ engine: string; site: string }>
-    const engine = (['cloudflare', 'anthropic', 'both'] as const).find((e) => e === r.engine)
-    if (!engine || typeof r.site !== 'string') throw new ValidationError('Pick a site from www first. Claude Desktop reads folders on this Mac, so a GitHub or Azure DevOps project needs downloading first.')
-    const site = siteByName(r.site)
-    clipboard.writeText(deepHandoffPrompt({ engine, name: site.name, root: site.path }))
-    const installed = existsSync('/Applications/Claude.app') || existsSync(join(homedir(), 'Applications', 'Claude.app'))
-    if (installed) await shell.openPath(existsSync('/Applications/Claude.app') ? '/Applications/Claude.app' : join(homedir(), 'Applications', 'Claude.app'))
-    activity.push('info', 'Request copied for Claude Desktop', installed ? `In the Claude app, open the Code tab on ${site.name}, then paste.` : 'The Claude desktop app is not installed. Get it at claude.ai/download, then paste the request there.')
-    return { copied: true, opened: installed }
   })
   const skillsStatus = (): { names: string[]; installed: boolean; desktop: boolean } => ({ names: review.skillList(), installed: installedForClaude('laramac'), desktop: desktopAppInstalled() })
   const desktopStatus = (): { app: boolean; connected: boolean; path: string } => ({ app: desktopAppInstalled(), connected: desktopConnected(), path: desktopConfigPath() })
@@ -2285,36 +2287,90 @@ function registerIpc(): void {
     const site = siteByName(name)
     return review.scanSecrets(site.path, await review.pushableFiles(site.path))
   })
-  handle('scan:status', async () => ({ installed: existsSync(scan.nucleiBinary()), version: await scan.nucleiVersion() }))
-  handle('scan:run', async (target, siteName) => {
-    let opts: scan.ScanOptions
-    if (siteName) {
-      const site = siteByName(siteName)
-      const { httpPort } = getSettings()
-      opts = { url: `http://127.0.0.1:${httpPort}`, host: site.domain }
-    } else {
-      if (typeof target !== 'string' || !/^https?:\/\/[^\s]+$/.test(target)) throw new ValidationError('Enter a full address, like https://example.com.')
-      opts = { url: target }
-      const host = new URL(target).hostname
-      const local = /^(127\.0\.0\.1|localhost|\[::1\])$/.test(host) || host.endsWith(`.${getSettings().tld}`)
-      if (!local) {
-        const answer = await dialog.showMessageBox(mainWindow!, {
-          type: 'warning',
-          buttons: ['Cancel', 'I am allowed to test it'],
-          defaultId: 0,
-          cancelId: 0,
-          message: `Scan ${host}?`,
-          detail: 'Only scan sites you own or have written permission to test. Scanning other people’s sites can be against the law and their terms.'
-        })
-        if (answer.response !== 1) throw new ValidationError('Scan cancelled.')
-      }
+  // ---- Web scan: as a stranger and as the people who signed in
+  const webTarget = (t: unknown): { name: string; target: { url: string; local?: { port: number } }; mine: boolean } => {
+    const x = (t ?? {}) as { kind?: string; site?: string; url?: string }
+    const { httpPort, tld } = getSettings()
+    if (x.kind === 'site') {
+      const site = siteByName(x.site)
+      return { name: site.name, target: { url: `http://${site.domain}${httpPort === 80 ? '' : `:${httpPort}`}/`, local: { port: httpPort } }, mine: true }
     }
-    return jobs.run(`Scanning ${siteName ?? target}`, async (update) => {
-      if (!existsSync(scan.nucleiBinary())) await scan.installNuclei(update)
-      const r = await scan.runNuclei(opts, update)
-      return { ...r, owasp: owaspChecklist(r.findings.map((f) => ({ title: f.name, text: `${f.template} ${(f.tags ?? []).join(' ')} ${f.description ?? ''}`, severity: f.severity, cwe: f.cwe })), ['web-scan', 'headers']) }
-    })
+    if (typeof x.url !== 'string' || x.url.length > 500 || !/^https?:\/\/[^\s]+$/.test(x.url)) throw new ValidationError('Enter a full address, like https://staging.example.com.')
+    let u: URL
+    try {
+      u = new URL(x.url)
+    } catch {
+      throw new ValidationError('Enter a full address, like https://staging.example.com.')
+    }
+    if (u.username || u.password) throw new ValidationError('Leave the user name and password out of the address.')
+    u.hash = ''
+    return { name: u.hostname, target: { url: u.href }, mine: /^(127\.0\.0\.1|localhost|\[::1\])$/.test(u.hostname) || u.hostname.endsWith(`.${tld}`) }
+  }
+  const webId = (id: unknown): string => {
+    if (typeof id !== 'string' || !/^[a-z0-9-]{8,80}$/.test(id)) throw new ValidationError('That web scan is gone.')
+    return id
+  }
+  handle('web:people', (t) => countSignIns(new URL(webTarget(t).target.url).origin))
+  handle('web:signin', async (t, who, ok) => {
+    const w = webTarget(t)
+    if (who !== 'a' && who !== 'b') throw new ValidationError('Choose person A or person B.')
+    if (!w.mine && ok !== true) throw new ValidationError('Tick the box first: only sites you own or may test.')
+    await signIn(w.target.url, who, mainWindow)
+    return countSignIns(new URL(w.target.url).origin)
   })
+  handle('web:forget', () => forgetSignIns())
+  handle('web:start', async (req) => {
+    const w = webTarget(req?.target)
+    if (!w.mine && req.authorized !== true) throw new ValidationError('Tick the box first: only sites you own or may test.')
+    const people = signInsFor(new URL(w.target.url).origin)
+    const { info, done } = webruns.startWebCheck(
+      {
+        name: w.name,
+        target: w.target,
+        depth: req.depth === 'full' ? 'full' : 'quick',
+        people,
+        marker: typeof req.marker === 'string' ? req.marker.slice(0, 200) : undefined,
+        models: cleanModelChoice(getSettings().claudeModels),
+        ai: req.ai === true,
+        known: req.known
+          ? async (line) => {
+              const tell = (_p: number | null, l?: string): void => void (l && line(l))
+              if (!existsSync(scan.nucleiBinary())) await scan.installNuclei(tell)
+              return (await scan.runNuclei(w.target.local ? { url: `http://127.0.0.1:${w.target.local.port}`, host: new URL(w.target.url).host } : { url: w.target.url }, tell)).findings
+            }
+          : undefined
+      },
+      (i) => send('web:changed', i),
+      (id, text) => send('web:line', { id, text: text.slice(0, 300) })
+    )
+    void done.then((d) => {
+      const c = d.counts.critical + d.counts.high + d.counts.medium + d.counts.low
+      activity.push(d.status === 'done' ? 'success' : 'info', d.status === 'done' ? `Web scan of ${w.name} finished` : `Web scan of ${w.name} ${d.status === 'failed' ? 'did not finish' : 'stopped'}`, d.error ?? `${c} ${c === 1 ? 'finding' : 'findings'} to look at. Open Code review, Web scan to read them.`)
+    })
+    return info
+  })
+  handle('web:list', () => webruns.listWebChecks())
+  handle('web:get', (id) => {
+    const d = webruns.webCheck(webId(id))
+    return { ...d, owasp: owaspChecklist(d.findings.map((f) => ({ title: f.title, text: f.description ?? '', severity: f.severity })), ['web-scan', 'headers']) }
+  })
+  handle('web:cancel', (id) => webruns.cancelWebCheck(webId(id)))
+  handle('web:delete', (id) => {
+    webruns.deleteWebCheck(webId(id))
+    return webruns.listWebChecks()
+  })
+  handle('web:export', async (id, kind) => {
+    const d = webruns.webCheck(webId(id))
+    const ext = kind === 'docx' ? 'docx' : 'pdf'
+    const html = webruns.webReportFile(d.id)
+    const to = await dialog.showSaveDialog(mainWindow!, { title: 'Save the report', defaultPath: join(app.getPath('downloads'), `${new URL(d.target).hostname} web security check.${ext}`) })
+    if (to.canceled || !to.filePath) return null
+    if (ext === 'docx') await omega.htmlToDocx(html, to.filePath)
+    else await htmlToPdf(html, to.filePath)
+    shell.showItemInFolder(to.filePath)
+    return to.filePath
+  })
+  handle('scan:status', async () => ({ installed: existsSync(scan.nucleiBinary()), version: await scan.nucleiVersion() }))
   handle('llm:servers', () => models.listServers())
   handle('llm:save', (input) => {
     if (!input || typeof input !== 'object') throw new ValidationError('That server is not valid.')
