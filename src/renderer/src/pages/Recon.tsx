@@ -1,3 +1,4 @@
+import History from '../components/History'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, CheckCircle2, ChevronRight, Circle, CircleSlash, Download, ExternalLink, Loader2, Radar, Square, Trash2, XCircle } from 'lucide-react'
 import type { ReconDiff, ReconDepth, ReconDetail, ReconInfo, ReconSeverity, SiteDetail, AiChoice } from '@shared/types'
@@ -106,27 +107,18 @@ export default function Recon({ embedded = false }: { embedded?: boolean }): Rea
         </div>
       </div>
 
-      {list.length > 0 && (
-        <>
-          <h2 className="section-title">Past checks</h2>
-          <div className="panel">
-            {list.map((r) => (
-              <button key={r.id} className="ms-row link-row" style={{ width: '100%' }} onClick={() => setOpen(r.id)}>
-                <Radar size={16} style={{ color: 'var(--ink-3)' }} />
-                <div className="row-main">
-                  <div className="row-title">{r.domain}</div>
-                  <div className="row-sub">
-                    {r.depth} · {new Date(r.createdAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}
-                    {r.hosts !== undefined ? ` · ${r.hosts} hosts, ${r.live ?? 0} live, ${r.sourceMaps ?? 0} source maps` : ''}
-                  </div>
-                </div>
-                {r.status === 'running' ? <span className="tag">Running</span> : <SevCounts c={r.counts} />}
-                <ChevronRight size={15} style={{ color: 'var(--ink-3)' }} />
-              </button>
-            ))}
-          </div>
-        </>
-      )}
+      <History
+        title="Past checks"
+        runs={list.map((r) => ({
+          id: r.id,
+          group: r.domain,
+          at: r.createdAt,
+          note: `${r.depth[0].toUpperCase()}${r.depth.slice(1)}${r.hosts !== undefined ? `: ${r.hosts} ${r.hosts === 1 ? 'host' : 'hosts'}, ${r.live ?? 0} live` : ''}${r.status === 'failed' ? ', did not finish' : r.status === 'cancelled' ? ', stopped' : ''}`,
+          counts: r.status === 'running' ? undefined : r.counts,
+          running: r.status === 'running',
+          onOpen: () => setOpen(r.id)
+        }))}
+      />
     </>
   )
 }

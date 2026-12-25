@@ -1,3 +1,4 @@
+import History from '../components/History'
 import { useEffect, useState } from 'react'
 import SkillPicker from '../components/SkillPicker'
 import Omega, { OmegaFiles } from '../components/Omega'
@@ -507,31 +508,24 @@ export default function Security(): React.JSX.Element {
             <SkillPacks />
           </details>
 
-          {history.length > 0 && (
-            <>
-              <h2 className="section-title">Past reviews</h2>
-              <div className="panel">
-                {history.map((h) => (
-                  <div key={h.id} className="ms-row">
-                    <FileText size={16} style={{ color: 'var(--ink-3)' }} />
-                    <button
-                      className="row-main link-row"
-                      onClick={async () => {
-                        const md = await act('review-read', () => api.invoke('review:read', h.id))
-                        if (md) {
-                          setOpened({ info: h, md })
-                          setResult(null)
-                        }
-                      }}
-                    >
-                      <div className="row-title">{h.title}</div>
-                      <div className="row-sub">
-                        {reviewers.find((r) => r.id === h.reviewer)?.name ?? h.reviewer} · {h.focus}
-                        {h.skills?.length ? ` · ${h.skills.length} skills` : ''}
-                        {h.omega ? ` · Omega: ${h.omega.proven} proven, ${h.omega.ruledOut} ruled out${h.omega.solved ? `, ${h.omega.solved} tested ${h.omega.solved === 1 ? 'fix' : 'fixes'}` : ''}${h.omega.fixed ? `, ${h.omega.fixed} fixed` : ''}` : ''}
-                      </div>
-                    </button>
-                    <Counts counts={h.counts} secrets={h.secrets} omega={!!h.omega} />
+          <History
+            title="Past reviews"
+            acts={158}
+            runs={history.map((h) => ({
+              id: h.id,
+              group: h.title.split(', ')[0],
+              at: h.at,
+              note: `${h.omega ? `Omega${h.omega.retestOf ? ' retest' : ''}: ${h.omega.proven} proven${h.omega.solved ? `, ${h.omega.solved} tested ${h.omega.solved === 1 ? 'fix' : 'fixes'}` : ''}${h.omega.fixed ? `, ${h.omega.fixed} fixed` : ''}` : `${reviewers.find((r) => r.id === h.reviewer)?.name ?? h.reviewer}, ${h.focus}`}${h.secrets ? `, ${h.secrets} ${h.secrets === 1 ? 'secret' : 'secrets'} in the code` : ''}`,
+              counts: h.counts,
+              onOpen: async () => {
+                const md = await act('review-read', () => api.invoke('review:read', h.id))
+                if (md) {
+                  setOpened({ info: h, md })
+                  setResult(null)
+                }
+              },
+              actions: (
+                <>
                     {h.omega && sites.some((s) => s.path === h.folder) && (
                       <button
                         className="btn btn-sm"
@@ -548,8 +542,8 @@ export default function Security(): React.JSX.Element {
                       </button>
                     )}
                     {h.session && !h.remote && (
-                      <button className="btn btn-sm" title="Opens the same Claude Code conversation in Terminal" onClick={() => act('review-cont', () => api.invoke('review:continue', h.id, 'terminal'))}>
-                        <Sparkles size={12} /> Continue in Claude Code
+                      <button className="icon-btn" data-tip="Continue in Claude Code" aria-label="Continue in Claude Code" onClick={() => act('review-cont', () => api.invoke('review:continue', h.id, 'terminal'))}>
+                        <Sparkles />
                       </button>
                     )}
                     {!h.remote && (
@@ -568,11 +562,10 @@ export default function Security(): React.JSX.Element {
                     >
                       <Trash2 />
                     </button>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
+                </>
+              )
+            }))}
+          />
         </>
       ) : tab === 'domain' ? (
         <Recon embedded />

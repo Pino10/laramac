@@ -1,3 +1,4 @@
+import History from '../History'
 import { useCallback, useEffect, useState } from 'react'
 import { AlertTriangle, Check, Copy, FileText, Loader2, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
 import type { AiChoice, ReconSeverity, ServerFinding, ServerScan, ServerScanInfo, SshServer } from '@shared/types'
@@ -108,25 +109,25 @@ export default function SecurityScan({ server, passphrase, onUnknownHost }: { se
         )}
       </div>
       {open && !now && <Result s={open} />}
-      {list.filter((x) => x.status !== 'running').length > 0 && (
-        <section className="ss-past">
-          <h3>Scans</h3>
-          {list
-            .filter((x) => x.status !== 'running')
-            .map((x) => (
-              <div key={x.id} className="ss-row" data-on={open?.id === x.id}>
-                <button className="ss-open" disabled={x.status !== 'done'} onClick={() => show(x.id)}>
-                  <strong>{when(x.createdAt)}</strong>
-                  <span className="hint">{x.status === 'failed' ? `Did not finish. ${x.error ?? ''}` : `${x.ai ? `Read by ${x.ai}` : 'No AI'}${x.fixed !== undefined ? `, ${x.fixed} fixed since the one before` : ''}`}</span>
-                </button>
-                <Counts s={x} />
-                <button className="icon-btn" aria-label={`Delete the scan of ${when(x.createdAt)}`} onClick={() => void remove(x)}>
-                  <Trash2 />
-                </button>
-              </div>
-            ))}
-        </section>
-      )}
+      <History
+        title="Scans"
+        acts={34}
+        runs={list
+          .filter((x) => x.status !== 'running')
+          .map((x) => ({
+            id: x.id,
+            group: server.name,
+            at: x.createdAt,
+            note: x.status === 'failed' ? `Did not finish. ${x.error ?? ''}` : `${x.ai ? `Read by ${x.ai}` : 'No AI'}${x.fixed !== undefined ? `, ${x.fixed} fixed since the one before` : ''}`,
+            counts: x.status === 'done' ? x.counts : undefined,
+            onOpen: x.status === 'done' ? () => show(x.id) : undefined,
+            actions: (
+              <button className="icon-btn" aria-label={`Delete the scan of ${when(x.createdAt)}`} onClick={() => void remove(x)}>
+                <Trash2 />
+              </button>
+            )
+          }))}
+      />
       {dialog}
     </div>
   )

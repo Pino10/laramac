@@ -1,3 +1,4 @@
+import History from './History'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Check, ChevronRight, Download, ExternalLink, Globe2, Laptop, Radar, Square, Trash2, UserRound } from 'lucide-react'
 import type { AiChoice, ReconSeverity, WebCheckDetail, WebCheckInfo, WebSignIns } from '@shared/types'
@@ -164,27 +165,18 @@ export default function WebCheck(): React.JSX.Element {
           </button>
         </div>
       </div>
-      {list.length > 0 && (
-        <>
-          <h2 className="section-title">Past scans</h2>
-          <div className="panel">
-            {list.map((r) => (
-              <button key={r.id} className="ms-row link-row" style={{ width: '100%' }} onClick={() => setOpen(r.id)}>
-                <Radar size={16} style={{ color: 'var(--ink-3)' }} />
-                <div className="row-main">
-                  <div className="row-title">{r.target.replace(/^https?:\/\//, '').replace(/\/$/, '')}</div>
-                  <div className="row-sub">
-                    {new Date(r.createdAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })} · {['stranger', ...r.people.map((p) => `person ${p.toUpperCase()}`)].join(', ')}
-                    {r.status === 'failed' ? ' · did not finish' : r.status === 'cancelled' ? ' · stopped' : ''}
-                  </div>
-                </div>
-                {r.status === 'running' ? <span className="tag">Running</span> : <SevCounts c={r.counts} />}
-                <ChevronRight size={15} style={{ color: 'var(--ink-3)' }} />
-              </button>
-            ))}
-          </div>
-        </>
-      )}
+      <History
+        title="Past scans"
+        runs={list.map((r) => ({
+          id: r.id,
+          group: r.target.replace(/^https?:\/\//, '').replace(/\/$/, ''),
+          at: r.createdAt,
+          note: `${['Stranger', ...r.people.map((p) => `person ${p.toUpperCase()}`)].join(', ')}${r.status === 'failed' ? ', did not finish' : r.status === 'cancelled' ? ', stopped' : ''}`,
+          counts: r.status === 'running' ? undefined : r.counts,
+          running: r.status === 'running',
+          onOpen: () => setOpen(r.id)
+        }))}
+      />
     </>
   )
 }
