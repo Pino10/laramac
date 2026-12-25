@@ -17,6 +17,9 @@ import { modelArgs } from '../src/main/seckit/modelplan'
 import { lookAt } from '../src/main/trial'
 import type { ApiRequest, ApiResponse } from '../src/shared/types'
 
+// The release machine has no Electron: nothing tested here needs it.
+vi.mock('electron', () => ({ app: { getPath: () => tmpdir(), getVersion: () => '0.0.0' }, Notification: class {}, safeStorage: {}, shell: {}, BrowserWindow: class {} }))
+
 const tmp = (): string => mkdtempSync(join(tmpdir(), 'v242-'))
 const put = (root: string, files: Record<string, string>): string => {
   for (const [f, t] of Object.entries(files)) {
