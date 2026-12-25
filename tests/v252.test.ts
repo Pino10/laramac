@@ -42,7 +42,7 @@ console.log(JSON.stringify({type:'result',is_error:false,result:'ok'}))}
   writeFileSync(join(shop, 'index.php'), '<?php\necho $_GET["q"];\n')
 })
 afterAll(() => rmSync(root, { recursive: true, force: true }))
-const run = (): Promise<unknown> => o.runOmega({ root: shop, name: 'shop', reviewer: 'claude', modelName: '', models: 'auto', scanners: false }, () => undefined)
+const run = (): Promise<unknown> => o.runOmega({ root: shop, name: 'shop', reviewer: 'claude', modelName: '', models: 'auto', scanners: false, deeper: false, fixes: false }, () => undefined)
 const steps = (): string[] => {
   const l = readFileSync(seen, 'utf8').trim().split('\n')
   rmSync(seen)
@@ -94,7 +94,7 @@ describe('an Omega review that is cut off', () => {
   })
   it('keeps no key on disk, and forgets what you throw away', async () => {
     writeFileSync(mode, 'limit prove')
-    await o.runOmega({ root: shop, name: 'shop', reviewer: 'claude-local', local: { baseUrl: 'http://127.0.0.1:1234/v1', model: 'm', token: 'sk-verysecret' }, modelName: 'm', models: 'auto', scanners: false }, () => undefined).catch(() => undefined)
+    await o.runOmega({ root: shop, name: 'shop', reviewer: 'claude-local', local: { baseUrl: 'http://127.0.0.1:1234/v1', model: 'm', token: 'sk-verysecret' }, modelName: 'm', models: 'auto', scanners: false, deeper: false, fixes: false }, () => undefined).catch(() => undefined)
     const [p] = o.pausedOmegas()
     expect(readFileSync(join(o.omegaDir(p.id), 'carry-on.json'), 'utf8')).not.toContain('verysecret')
     expect(o.pausedModel(p.id)).toEqual({ baseUrl: 'http://127.0.0.1:1234/v1', model: 'm' })

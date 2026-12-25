@@ -6,14 +6,15 @@
 import type { BackupSchedule, SnapshotInfo } from '../shared/types'
 
 export const NIGHTLY = 'Nightly backup'
-export const DEFAULT_SCHEDULE: BackupSchedule = { on: false, hour: 2, keep: 7 }
+export const DEFAULT_SCHEDULE: BackupSchedule = { on: true, hour: 2, keep: 7 }
 
 export function cleanSchedule(v: unknown): BackupSchedule {
   const o = (v && typeof v === 'object' ? v : {}) as Partial<BackupSchedule>
   const hour = Number(o.hour)
   const keep = Number(o.keep)
   return {
-    on: o.on === true,
+    // On until you say no: a backup nobody asked for has never hurt anybody.
+    on: o.on !== false,
     hour: Number.isInteger(hour) && hour >= 0 && hour <= 23 ? hour : DEFAULT_SCHEDULE.hour,
     keep: Number.isInteger(keep) && keep >= 1 && keep <= 30 ? keep : DEFAULT_SCHEDULE.keep
   }
@@ -38,3 +39,6 @@ export function toPrune(list: SnapshotInfo[], keep: number): SnapshotInfo[] {
 
 /** Updates that change a database: a safety copy of every site that uses one is saved first. */
 export const needsSafetyCopy = (ids: string[]): boolean => ids.some((id) => id.startsWith('db:') || id === 'brew:mariadb')
+
+/** Room a night of backups must leave on the disk. */
+export const ROOM = 8 * 1024 ** 3

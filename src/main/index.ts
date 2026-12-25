@@ -55,8 +55,12 @@ import { packageRisk } from './pkgrisk'
 import { runLanes } from './lanes'
 import * as lab from './apilab'
 import { CHECKUP_COMMAND, parseCheckup } from './remote/checkup'
+import * as netscan from './netscan'
 import * as serverscans from './serverscans'
+import * as otherdbs from './otherdbs'
+import { testRestore } from './restoretest'
 import * as dbcheck from './dbcheck'
+import { lookUpNpm } from './remote/vulns'
 import { serviceDetail } from './svcdetail'
 import { isWindows, parseWindows, WHICH_COMMAND, WINDOWS_COMMAND, WINDOWS_SCRIPT } from './remote/windows'
 import { compareCommand, compareSums, localSums, parseSums } from './remote/compare'
@@ -91,7 +95,7 @@ import { activePostgres, createPgDatabase, installedPostgres } from './svc/postg
 import { checkDatabases, updateDatabase } from './dbupdates'
 import { clearVersionCache, compareVersions, findMysqlBuildFor, findNewerMysqlLine, minorOf } from './versions'
 import { buildBoard, headline as boardHeadline } from './healthboard'
-import { backupDue, cleanSchedule, needsSafetyCopy, NIGHTLY, toPrune } from './backupplan'
+import { backupDue, cleanSchedule, ROOM, needsSafetyCopy, NIGHTLY, toPrune } from './backupplan'
 import { moveToLine, type LineResult } from './mysqlline'
 import { runQuiet } from './starterrun'
 import { runtimeEnv, runtimesRoot } from './runtimes'
@@ -105,7 +109,7 @@ import { installAiTool, launchAiTool, listAiTools, refreshLoginShellPaths } from
 import * as ssh from './ssh'
 import { customIniPath, ensureCustomIni, ensureXdebug, importPhp, xdebugPath } from './php'
 import { safeStorage } from 'electron'
-import type { ProjectPackages, CommandsInfo, ProfilerInfo, SiteInfo as SiteInfoT, OverviewPulse, PhpQuick, PhpToolInfo, IntegrationsInfo, HostingConfig, WorkerConfig, SkillPackInfo, ApiEnvironment, AzureAccount, AzureRepo, ClaudeSetupStatus, UpdateItem, UpdatesReport, SwapChoice, PackageInfo, RuntimeId, NodeVersionsInfo, SiteNodeInfo, HealthIssue, ReviewFinding, ReviewInfo, ReconRequest, ReviewerKind, ReviewFocus, ApiRequest, ApiRunResult, ApiStore, GitPushOptions, GitWorking, KV, DatabaseInfo, McpStatus, ResetOptions, ServiceId, AiChoice, AiThinker, SshServer, ServerCommand, SshClaudeRequest, SshServerInput, TransferInfo, UpdateInfo } from '../shared/types'
+import type { ProjectPackages, CommandsInfo, ProfilerInfo, SiteInfo as SiteInfoT, OverviewPulse, PhpQuick, PhpToolInfo, IntegrationsInfo, HostingConfig, WorkerConfig, SkillPackInfo, ApiEnvironment, AzureAccount, AzureRepo, ClaudeSetupStatus, UpdateItem, UpdatesReport, SwapChoice, PackageInfo, RuntimeId, NodeVersionsInfo, SiteNodeInfo, HealthIssue, ReviewFinding, ReviewInfo, ReconRequest, ReviewerKind, ReviewFocus, ApiRequest, ApiRunResult, ApiStore, GitPushOptions, GitWorking, KV, DatabaseInfo, McpStatus, ResetOptions, ServiceId, AiChoice, AiThinker, RestoreTest, SshServer, ServerCommand, SshClaudeRequest, SshServerInput, TransferInfo, UpdateInfo } from '../shared/types'
 import { activeMysql, installedMysqlVersions, installMysqlBuild, mysqlClientPath, createDatabase as createMysqlDb } from './svc/mysql'
 import { mariadbClient } from './svc/mariadb'
 import { runStreaming } from './creator'
@@ -1210,7 +1214,7 @@ function registerIpc(): void {
       const remote = src.kind !== 'site'
       try {
         const skills = Array.isArray(req.skills) ? req.skills.filter((x): x is string => typeof x === 'string' && /^(own|mine|pack):[\w:.-]{1,120}$/.test(x)).slice(0, 200) : undefined
-        if (om) return await omega.runOmega({ root, name, reviewer: reviewer as 'claude' | 'claude-local', modelName: picked?.model ?? st.llm.model, models: cleanModelChoice(st.claudeModels), local: reviewer === 'claude' ? undefined : server, remote, scanners: req.scanners !== false, downloads: om.downloads === true, retest: om.retest, decided: om.retest ? review.listReviews().find((x) => x.id === om.retest)?.triage : undefined, claudeRechecks: om.claudeRechecks === true && reviewer === 'claude-local' }, update)
+        if (om) return await omega.runOmega({ root, name, reviewer: reviewer as 'claude' | 'claude-local', modelName: picked?.model ?? st.llm.model, models: cleanModelChoice(st.claudeModels), local: reviewer === 'claude' ? undefined : server, remote, scanners: req.scanners !== false, downloads: om.downloads === true, retest: om.retest, decided: om.retest ? review.listReviews().find((x) => x.id === om.retest)?.triage : undefined, deeper: om.deeper !== false, fixes: om.fixes !== false, claudeRechecks: om.claudeRechecks === true && reviewer === 'claude-local' }, update)
         return await review.runReview({ root, name, reviewer, focus, modelName: st.llm.model, local: server, remote, scanners: req.scanners !== false, second: req.second !== false, skills, models: cleanModelChoice(st.claudeModels) }, update)
       } finally {
         // The downloaded code exists only for this review: it vanishes as soon as the review ends.
@@ -1256,13 +1260,14 @@ function registerIpc(): void {
   }
   handle('omega:export', async (id, what) => {
     const info = review.listReviews().find((r) => r.id === id && r.omega)
-    if (!info || !['pdf', 'docx', 'fix-pdf', 'fix-docx', 'pack'].includes(String(what))) throw new ValidationError('That Omega review is gone.')
+    if (!info || !['pdf', 'docx', 'fix-pdf', 'fix-docx', 'pack', 'patch'].includes(String(what))) throw new ValidationError('That Omega review is gone.')
     const fix = what.startsWith('fix')
-    const ext = what === 'pack' ? 'zip' : what.endsWith('pdf') ? 'pdf' : 'docx'
+    const ext = what === 'pack' ? 'zip' : what === 'patch' ? 'patch' : what.endsWith('pdf') ? 'pdf' : 'docx'
     const base = info.title.split(', Omega')[0].replace(/[^\p{L}\p{N} ._-]+/gu, ' ').trim() || 'project'
-    const res = await dialog.showSaveDialog(mainWindow!, { title: 'Save', defaultPath: join(app.getPath('downloads'), `${base} ${what === 'pack' ? 'test pack' : fix ? 'fix guide' : 'security review'}.${ext}`) })
+    const res = await dialog.showSaveDialog(mainWindow!, { title: 'Save', defaultPath: join(app.getPath('downloads'), `${base} ${what === 'pack' ? 'test pack' : what === 'patch' ? 'fixes' : fix ? 'fix guide' : 'security review'}.${ext}`) })
     if (res.canceled || !res.filePath) return null
     if (what === 'pack') await omega.omegaPack(info.id, res.filePath)
+    else if (what === 'patch') omega.omegaPatch(info.id, res.filePath)
     else {
       const html = omega.omegaFile(info.id, fix ? 'fix-guide' : 'report')
       if (ext === 'docx') await omega.htmlToDocx(html, res.filePath)
@@ -1933,6 +1938,30 @@ function registerIpc(): void {
     })
     return boardNow()
   })
+  const testsFile = (): string => join(dirs.root(), 'restore-tests.json')
+  const pastTests = (): RestoreTest[] => {
+    try {
+      return JSON.parse(readFileSync(testsFile(), 'utf8')) as RestoreTest[]
+    } catch {
+      return []
+    }
+  }
+  handle('backups:tests', () => pastTests())
+  handle('backups:test', async () => {
+    const out: RestoreTest[] = []
+    await jobs.run('Trying your backups', async (update) => {
+      const list = listSites().flatMap((x) => {
+        const s = snapshots.listSnapshots(x.path)[0]
+        return s ? [{ path: x.path, s }] : []
+      })
+      if (!list.length) throw new ValidationError('There is no backup yet. Make one first.')
+      for (const [n, { path, s }] of list.entries()) out.push(await testRestore(path, s, snapshots.snapshotPath(path, s.id), snapDeps, (t) => update(Math.round((n / list.length) * 100), `${s.site}: ${t}`)))
+    })
+    writeFileSync(testsFile(), JSON.stringify(out), { mode: 0o600 })
+    const bad = out.filter((x) => !x.ok)
+    activity.push(bad.length ? 'error' : 'success', bad.length ? `${bad.length} ${bad.length === 1 ? 'backup does' : 'backups do'} not come back` : 'Every backup comes back', bad.length ? bad.map((x) => `${x.site}: ${x.note}`).join(' ').slice(0, 300) : 'Each newest backup was opened and loaded next to the real one, then removed again.')
+    return out
+  })
   handle('backups:schedule', async (s) => {
     const clean = cleanSchedule(s)
     setSettings({ backupSchedule: clean })
@@ -2026,20 +2055,26 @@ function registerIpc(): void {
     activity.push('success', `Updated ${site.name}'s packages`, 'A snapshot was saved first, on its page under Snapshots.')
     return hub.outdated(site, composerCmd())
   })
+  handle('db:others', async () => {
+    const on = (id: string): boolean => services.list().find((x) => x.id === id)?.status === 'running'
+    return [...(on('postgres') ? await otherdbs.pgDatabases().catch(() => []) : []), ...(on('mongodb') ? await otherdbs.mongoDatabases().catch(() => []) : [])]
+  })
   handle('db:tables', async (engine, name) => {
+    if (engine === 'postgres') return otherdbs.pgTables(String(name))
     const r = await dbadmin.readOnlyQuery(dbTarget(dbEngine(engine)), dbadmin.checkName(String(name)), `SELECT table_name, table_rows FROM information_schema.tables WHERE table_schema = '${dbadmin.checkName(String(name))}' ORDER BY table_name`, 500)
     return r.rows.map((x) => ({ name: x[0], rows: x[1] }))
   })
-  handle('db:check-up', async (engine, name) => dbcheck.adviseDb(await dbcheck.readShape(dbTarget(dbEngine(engine)), dbadmin.checkName(String(name)))))
+  handle('db:check-up', async (engine, name) => engine === 'postgres' ? otherdbs.pgCheckup(String(name)) : engine === 'mongodb' ? otherdbs.mongoCheckup(String(name)) : dbcheck.adviseDb(await dbcheck.readShape(dbTarget(dbEngine(engine)), dbadmin.checkName(String(name)))))
   handle('db:question', async (engine, name, question, ai) => {
     if (typeof question !== 'string' || question.trim().length < 3) throw new ValidationError('Write your question first.')
-    const e = dbEngine(engine)
-    const db = dbadmin.checkName(String(name))
-    const shape = await dbcheck.readShape(dbTarget(e), db)
+    const e = engine === 'postgres' ? engine : dbEngine(engine)
+    const db = e === 'postgres' ? otherdbs.pgName(String(name)) : dbadmin.checkName(String(name))
+    const shape = e === 'postgres' ? await otherdbs.pgShape(db) : await dbcheck.readShape(dbTarget(e), db)
     return dbcheck.parseAnswer(await think(dbcheck.questionPrompt(e, db, shape, question), pickThinker(ai), cleanModelChoice(getSettings().claudeModels), undefined, 5))
   })
   handle('db:query', (engine, name, sql) => {
     if (typeof sql !== 'string' || sql.length > 20000) throw new ValidationError('Write one query.')
+    if (engine === 'postgres') return otherdbs.pgAsk(String(name), sql).catch((e: Error) => { throw new ValidationError(e.message) })
     return dbadmin.readOnlyQuery(dbTarget(dbEngine(engine)), dbadmin.checkName(String(name)), sql, 500).catch((e) => {
       throw new ValidationError((e as Error).message)
     })
@@ -2158,6 +2193,12 @@ function registerIpc(): void {
     if (backingUp || !backupDue(new Date(), st.lastScheduledBackup ?? null, sched)) return
     backingUp = true
     try {
+      const disk = statfsSync(dirs.root())
+      if (Number(disk.bavail) * Number(disk.bsize) < ROOM) {
+        setSettings({ lastScheduledBackup: Date.now() })
+        activity.push('error', 'No room for tonight’s backup', 'Less than 8 GB is free on this Mac. Free some space, or turn nightly backups off on the Health page.')
+        return
+      }
       const made = await backupSites(NIGHTLY)
       setSettings({ lastScheduledBackup: Date.now() })
       pruneNightly()
@@ -2417,6 +2458,7 @@ function registerIpc(): void {
         marker: typeof req.marker === 'string' ? req.marker.slice(0, 200) : undefined,
         models: cleanModelChoice(getSettings().claudeModels),
         ai: !!req.ai,
+        look: (l) => lookUpNpm(l),
         ask: ((c) => (prompt: string, m: ModelChoice, onChild?: (x: ChildProcess) => void) => think(prompt, c, m, onChild, c.kind === 'claude' ? 6 : 15))(req.ai ? pickThinker(req.ai) : { kind: 'claude' as const }),
         known: req.known
           ? async (line) => {
@@ -2650,10 +2692,70 @@ function registerIpc(): void {
     })
     void done.then((x) => {
       const n = x.counts.critical + x.counts.high
-      activity.push(x.status === 'done' ? 'success' : 'error', x.status === 'done' ? `${srv.name} is scanned` : `The scan of ${srv.name} did not finish`, x.error ?? `${x.findings.filter((f) => f.source !== 'system packages').length} to look at, ${x.findings.filter((f) => f.source === 'system packages').length} programs to update, ${n} of them serious${x.fixed ? `, ${x.fixed} fixed since last time` : ''}. Open Remote servers, ${srv.name}, Security.`)
+      activity.push(x.status === 'done' ? 'success' : 'error', x.status === 'done' ? `${srv.name} is scanned` : `The scan of ${srv.name} did not finish`, x.error ?? `${x.findings.filter((f) => f.source !== 'system packages').length} to look at, ${x.findings.filter((f) => f.source === 'system packages').length} programs to update, ${n} of them serious${x.fixed ? `, ${x.fixed} fixed since last time` : ''}. Open Servers and network, ${srv.name}, Security.`)
     })
     return { status: 'started' as const, info }
   })
+  handle('net:mine', () => netscan.myNetworks())
+  handle('net:list', () => netscan.listNetScans())
+  handle('net:get', (id) => netscan.getNetScan(String(id)))
+  handle('net:cancel', () => netscan.cancelNetScan())
+  handle('net:delete', (id) => {
+    netscan.deleteNetScan(String(id))
+    return netscan.listNetScans()
+  })
+  handle('net:start', async (o) => {
+    if (!o || typeof o.target !== 'string') throw new ValidationError('Choose what to scan.')
+    if (o.owned !== true) throw new ValidationError('Confirm that this network is yours, or that you may test it.')
+    const ips = await netscan.targetsOf(o.target, true).catch((e: Error) => {
+      throw new ValidationError(e.message)
+    })
+    if (o.every === true && ips.length > 32) throw new ValidationError('Every port on that many machines takes most of a day. Choose at most 32 addresses, or the usual ports.')
+    const choice = o.ai ? pickThinker(o.ai) : null
+    const { info, done } = netscan.startNetScan({ input: o.target, ips, every: o.every === true }, { ask: choice ? (p) => think(p, choice, cleanModelChoice(getSettings().claudeModels), undefined, 10) : null, aiName: choice ? thinkerName(choice) : undefined, emit: (i) => send('net:changed', i) })
+    void done.then((x) => {
+      if (x.status !== 'cancelled') activity.push(x.status === 'done' ? 'success' : 'error', x.status === 'done' ? 'The network scan is done' : 'The network scan did not finish', x.error ?? `${x.hosts.length} ${x.hosts.length === 1 ? 'machine' : 'machines'}, ${x.counts.critical + x.counts.high} serious findings. Open Servers and network, Network scan.`)
+    })
+    return info
+  })
+  handle('net:export', async (id, kind) => {
+    const html = netscan.netReportFile(String(id))
+    const ext = kind === 'docx' ? 'docx' : 'pdf'
+    const to = await dialog.showSaveDialog(mainWindow!, { title: 'Save the report', defaultPath: join(app.getPath('downloads'), `Network security scan.${ext}`) })
+    if (to.canceled || !to.filePath) return null
+    if (ext === 'docx') await omega.htmlToDocx(html, to.filePath)
+    else await htmlToPdf(html, to.filePath)
+    shell.showItemInFolder(to.filePath)
+    return to.filePath
+  })
+  handle('server:watch', (id, on) => {
+    const s = scanServer(id)
+    setSettings({ watchServers: [...new Set([...(getSettings().watchServers ?? []).filter((x) => x !== s.id), ...(on === true ? [s.id] : [])])] })
+    return on === true
+  })
+  /** Once a week, quietly and without an AI. It speaks up only when something serious is new. */
+  const triedToday = new Map<string, number>()
+  const watch = async (): Promise<void> => {
+    for (const id of getSettings().watchServers ?? []) {
+      if (Date.now() - (triedToday.get(id) ?? 0) < DAY_MS) continue
+      const last = serverscans.listScans(id)[0]
+      if (last && Date.now() - Date.parse(last.createdAt) < 7 * DAY_MS) continue
+      triedToday.set(id, Date.now())
+      try {
+        const srv = ssh.serverById(id)
+        const first = await readServer(srv.id, null)
+        if (first.status !== 'ok') continue
+        serverLog.record(srv.name, 'Security scan', 'Weekly, read only')
+        const x = await serverscans.startScan(srv, first, { run: async (c, ms) => { const o = await ssh.runScript(srv.id, null, keychain, c, ms); if (o.status !== 'ok') throw new Error('The server’s identity changed.'); return o.out }, ask: null, emit: (i) => send('server:scan-changed', i) }).done
+        const fresh = x.findings.filter((f) => (f.state === 'new' || f.state === 'back') && (f.severity === 'critical' || f.severity === 'high'))
+        if (x.status === 'done' && x.previous && fresh.length) activity.push('error', `${fresh.length} new serious ${fresh.length === 1 ? 'problem' : 'problems'} on ${srv.name}`, `${fresh.slice(0, 3).map((f) => f.title).join('. ')}. Open Servers and network, ${srv.name}, Security.`)
+      } catch (e) {
+        logError({ source: 'job', what: 'Weekly server scan', message: (e as Error).message })
+      }
+    }
+  }
+  setTimeout(() => void watch(), 5 * 60_000)
+  setInterval(() => void watch(), 3 * 3600_000)
   handle('server:scans', (id) => serverscans.listScans(scanServer(id).id))
   handle('server:scan-get', (id, scanId) => serverscans.getScan(scanServer(id).id, String(scanId)))
   handle('server:scan-delete', (id, scanId) => {

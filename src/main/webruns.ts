@@ -2,6 +2,7 @@
  * Web scans: runs webcheck.ts, adds Nuclei's known problems and Claude's suggestions when asked for,
  * keeps the result in ~/.laramac/webscans, and writes the report. No page text and no sign-in is kept.
  */
+import { smartTests, tryValue } from './smarttests'
 import { spawn, type ChildProcess } from 'child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
@@ -13,7 +14,7 @@ import { findingSections, reportFindings, resultsTable } from './outside'
 import { dirs } from './paths'
 import { runtimeEnv } from './runtimes'
 import { modelArgs, type ModelChoice } from './seckit/modelplan'
-import { cleanTries, mapForAi, runTries, runWebCheck, triesPrompt, WHO_WORDS, type SignIn, type WebTarget } from './webcheck'
+import { cleanTries, cleanUrl, mapForAi, runTries, runWebCheck, triesPrompt, WHO_WORDS, type SignIn, type WebTarget } from './webcheck'
 
 const dir = (): string => join(dirs.root(), 'webscans')
 const ID = /^[a-z0-9-]{8,80}$/
@@ -111,6 +112,8 @@ export interface WebRun {
   /** Runs Nuclei, when asked for. */
   known?: (line: (t: string) => void) => Promise<ScanFinding[]>
   pause?: number
+  /** Looks up published problems of JavaScript libraries. */
+  look?: Parameters<typeof smartTests>[2]
 }
 
 export function startWebCheck(o: WebRun, emit: (i: WebCheckInfo) => void, line: (id: string, t: string) => void, ask: Ask = o.ask ?? askClaude): { info: WebCheckInfo; done: Promise<WebCheckDetail> } {
@@ -138,17 +141,47 @@ export function startWebCheck(o: WebRun, emit: (i: WebCheckInfo) => void, line: 
       const w = await runWebCheck(o.target, { people: o.people, marker: o.marker, depth: o.depth }, { step, line: (t) => line(id, t), cancelled: () => r.cancelled, pause: o.pause })
       Object.assign(d, { findings: w.findings, pages: w.pages, notes: w.notes, requests: w.requests })
       if (d.steps[0]?.status === 'failed') throw new Error(d.steps[0].detail)
-      if (o.ai && !r.cancelled) {
-        const label = 'The AI suggests more pages to open, and Laramac opens them'
-        step('claude', label, 'running')
+      if (!r.cancelled) {
+        const label = 'Smarter tests: the site’s own scripts, closed pages under other spellings, records, values'
+        step('smart', label, 'running')
         try {
-          const tries = cleanTries(await ask(triesPrompt(mapForAi(w, o.name)), o.models, (c) => (r.child = c)), w)
-          const t = await runTries(tries, w)
+          const t = await smartTests(w, { line: (x) => line(id, x), cancelled: () => r.cancelled, most: o.depth === 'full' ? 120 : 40 }, o.look)
           d.findings.push(...t.findings.filter((f) => !d.findings.some((x) => x.id === f.id)))
-          d.tries = t.rows
+          // Later steps, the AI too, see what the scripts led to.
+          w.findings = d.findings
+          d.pages.push(...t.opened.filter((u) => !d.pages.some((p) => p.url === cleanUrl(u))).slice(0, 100).map((u) => ({ url: cleanUrl(u), out: '200', title: 'Named in a script' })))
+          w.pages = d.pages
           d.requests = w.client.sent
-          step('claude', label, 'done', `${t.rows.length} opened, ${t.findings.length} worth a look`)
+          step('smart', label, 'done', `${t.tried.scripts} scripts read, ${t.tried.hidden} hidden addresses, ${t.tried.closed} closed pages, ${t.tried.records} kinds of records and ${t.tried.values} values tried. ${t.findings.length} found`)
         } catch (e) {
+          step('smart', label, r.cancelled ? 'skipped' : 'failed', (e as Error).message.slice(0, 200))
+        }
+      }
+      if (o.ai && !r.cancelled) {
+        const label = 'The AI thinks along: it suggests pages, sees what they answer, and goes on from there'
+        step('claude', label, 'running')
+        const rows: string[] = []
+        let hits = 0
+        try {
+          for (let round = 1; round <= (o.depth === 'full' ? 3 : 2) && !r.cancelled; round++) {
+            const tries = cleanTries(await ask(triesPrompt(mapForAi(w, o.name) + (rows.length ? `\nEarlier rounds, and what came back:\n${rows.map((x) => `- ${x}`).join('\n')}` : '')), o.models, (c) => (r.child = c)), w)
+            if (!tries.length) break
+            step('claude', label, 'running', `Round ${round}: opening ${tries.length} addresses`)
+            const t = await runTries(tries, w)
+            rows.push(...t.rows)
+            for (const x of tries) for (const k of x.as === 'b' ? [] : new URL(x.url).searchParams.keys()) {
+              const f = await tryValue(w.client, x.url, k, x.as)
+              if (f) t.findings.push(f)
+            }
+            const fresh = t.findings.filter((f) => !d.findings.some((x) => x.id === f.id))
+            hits += fresh.length
+            d.findings.push(...fresh)
+          }
+          d.tries = rows
+          d.requests = w.client.sent
+          step('claude', label, 'done', `${rows.length} opened, ${hits} worth a look`)
+        } catch (e) {
+          d.tries = rows
           step('claude', label, r.cancelled ? 'skipped' : 'failed', (e as Error).message.slice(0, 200))
         }
       }

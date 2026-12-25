@@ -966,6 +966,8 @@ export interface AppSettings {
   packsAsk?: 'yes' | 'no'
   /** Show the Ask Claude and Troubleshoot buttons on remote servers. Off until you switch it on. */
   serversClaude?: boolean
+  /** Servers whose security scan runs again every week, without an AI. */
+  watchServers?: string[]
   /** Start what was running when Laramac opens. After an update it always does. */
   resumeServices?: boolean
   /** Close idle Remote pages behind Touch ID or your Mac password after this many minutes. 0 is never. */
@@ -1085,11 +1087,11 @@ export interface OmegaProgress {
   name: string
   reviewer: string
   status: 'running' | 'done' | 'failed' | 'stopped' | 'paused'
-  phase: 'copy' | 'hunt' | 'prove' | 'recheck' | 'report'
+  phase: 'copy' | 'hunt' | 'prove' | 'recheck' | 'fix' | 'report'
   startedAt: number
   lines: { at: number; text: string }[]
   /** The model that did each step, as Claude Code reports it. */
-  models: Partial<Record<'hunt' | 'prove' | 'recheck', string>>
+  models: Partial<Record<'hunt' | 'prove' | 'recheck' | 'fix', string>>
   retest: boolean
   error?: string
 }
@@ -1098,7 +1100,7 @@ export interface OmegaProgress {
 export interface OmegaPaused {
   id: string
   name: string
-  phase: 'hunt' | 'prove' | 'recheck'
+  phase: 'hunt' | 'prove' | 'recheck' | 'fix'
   at: number
   why: string
   /** The model, when it is not Claude. */
@@ -1113,6 +1115,8 @@ export interface OmegaCounts {
   possible: number
   ruledOut: number
   fixed: number
+  /** Findings with a fix that was tested on the copy. */
+  solved?: number
   tests: number
   /** The review this one tested again. */
   retestOf?: string
@@ -1192,6 +1196,28 @@ export interface CheckupItem {
   /** A command to run yourself. Laramac never runs it. */
   fix?: string
 }
+/** A PostgreSQL or MongoDB database. */
+export interface OtherDb {
+  engine: 'postgres' | 'mongodb'
+  name: string
+  bytes: number
+  /** Tables, or collections. */
+  tables: number
+  rows: number
+}
+/** What happened when a backup was tried. */
+export interface RestoreTest {
+  site: string
+  id: string
+  at: number
+  backupAt: number
+  ok: boolean
+  files: number
+  filesNow: number
+  tables?: number
+  tablesNow?: number
+  note: string
+}
 /** Something to improve in a database. The SQL is shown, never run by itself. */
 export interface DbAdvice {
   level: 'bad' | 'care' | 'info'
@@ -1270,6 +1296,66 @@ export interface ServerScan extends ServerScanInfo {
   good: string[]
   limits: string[]
 }
+/** One open port of a machine on the network, and what was learned about it. */
+export interface NetPort {
+  port: number
+  service: string
+  product?: string
+  version?: string
+  php?: string
+  /** What the greeting adds, such as the Linux it runs on. */
+  note?: string
+  app?: string
+  web?: string
+  title?: string
+  status?: number
+  certificate?: string
+}
+export interface NetHost {
+  ip: string
+  name?: string
+  mac?: string
+  guess: string
+  /** What the AI makes of it. */
+  ai?: string
+  ports: NetPort[]
+  /** Was not there last time. */
+  fresh?: boolean
+}
+export interface NetFinding {
+  id: string
+  host: string
+  port?: number
+  severity: ReconSeverity
+  /** Confirmed: the machine showed it. Possible: it rests on a version number. */
+  status: 'confirmed' | 'possible'
+  title: string
+  what: string
+  seen: string
+  fix: string
+  fresh?: boolean
+}
+export interface NetScanInfo {
+  id: string
+  target: string
+  createdAt: string
+  finishedAt?: string
+  status: 'running' | 'done' | 'failed' | 'cancelled'
+  error?: string
+  steps: ReconStep[]
+  counts: Record<ReconSeverity, number>
+  machines: number
+  ai?: string
+  previous?: string
+}
+export interface NetScan extends NetScanInfo {
+  hosts: NetHost[]
+  findings: NetFinding[]
+  overall?: string
+  next?: string[]
+  gone: string[]
+  limits: string[]
+}
 export interface CompareResult {
   same: number
   different: string[]
@@ -1332,7 +1418,7 @@ export interface ReviewRequest {
   source: ReviewSource
   reviewer: ReviewerKind
   /** Omega: tests a private copy of the project. Retest names an earlier Omega review. */
-  omega?: { consent: boolean; downloads: boolean; retest?: string; claudeRechecks?: boolean; ai?: AiChoice }
+  omega?: { consent: boolean; downloads: boolean; retest?: string; claudeRechecks?: boolean; ai?: AiChoice; deeper?: boolean; fixes?: boolean }
   focus: ReviewFocus
   /** Run Laramac's own scanners first (Opengrep, Betterleaks, OSV-Scanner). */
   scanners?: boolean
@@ -1687,7 +1773,7 @@ export interface Channels {
   'omega:drop': { args: [string]; result: OmegaPaused[] }
   'omega:cancel': { args: []; result: boolean }
   'omega:ready': { args: []; result: { ok: boolean; note: string } }
-  'omega:export': { args: [string, 'pdf' | 'docx' | 'fix-pdf' | 'fix-docx' | 'pack']; result: string | null }
+  'omega:export': { args: [string, 'pdf' | 'docx' | 'fix-pdf' | 'fix-docx' | 'pack' | 'patch']; result: string | null }
   'review:pick-zip': { args: [string[] | null]; result: PickedZip | null }
   'packs:updates': { args: []; result: PackUpdateInfo[] }
   'packs:check-updates': { args: []; result: PackUpdateInfo[] }
@@ -1790,10 +1876,13 @@ export interface Channels {
   'projects:check': { args: [string]; result: ProjectPackages }
   /** Newer builds and the next MySQL line, for the Databases page. */
   'db:versions': { args: [boolean]; result: { mysql: MysqlLineInfo | null; items: UpdateItem[]; notes: string[] } }
-  'db:check-up': { args: ['mysql' | 'mariadb', string]; result: DbAdvice[] }
-  'db:question': { args: ['mysql' | 'mariadb', string, string, AiChoice]; result: { sql: string; says: string } }
-  'db:tables': { args: ['mysql' | 'mariadb', string]; result: { name: string; rows: string }[] }
-  'db:query': { args: ['mysql' | 'mariadb', string, string]; result: { columns: string[]; rows: string[][]; truncated: boolean } }
+  'db:others': { args: []; result: OtherDb[] }
+  'backups:test': { args: []; result: RestoreTest[] }
+  'backups:tests': { args: []; result: RestoreTest[] }
+  'db:check-up': { args: ['mysql' | 'mariadb' | 'postgres' | 'mongodb', string]; result: DbAdvice[] }
+  'db:question': { args: ['mysql' | 'mariadb' | 'postgres', string, string, AiChoice]; result: { sql: string; says: string } }
+  'db:tables': { args: ['mysql' | 'mariadb' | 'postgres', string]; result: { name: string; rows: string }[] }
+  'db:query': { args: ['mysql' | 'mariadb' | 'postgres', string, string]; result: { columns: string[]; rows: string[][]; truncated: boolean } }
   'review:findings': { args: [string]; result: ReviewFinding[] }
   'review:owasp': { args: [string]; result: OwaspChecklistInfo }
   'review:triage': { args: [string, number, 'fixed' | 'accepted' | 'not-a-problem' | null]; result: ReviewFinding[] }
@@ -1900,7 +1989,15 @@ export interface Channels {
   'ssh:config-import': { args: []; result: SshConfigHost[] }
   'ssh:audit': { args: [string]; result: ServerAuditEntry[] }
   'ssh:checkup': { args: [string, string | null]; result: { status: 'ok'; os: string; items: CheckupItem[] } | { status: 'unknown-host'; fingerprint: string } }
+  'net:mine': { args: []; result: { range: string; name: string; me: string }[] }
+  'net:start': { args: [{ target: string; owned: boolean; every: boolean; ai: AiChoice | null }]; result: NetScanInfo }
+  'net:cancel': { args: []; result: void }
+  'net:list': { args: []; result: NetScanInfo[] }
+  'net:get': { args: [string]; result: NetScan }
+  'net:delete': { args: [string]; result: NetScanInfo[] }
+  'net:export': { args: [string, 'pdf' | 'docx']; result: string | null }
   'server:scan': { args: [string, string | null, AiChoice | null]; result: { status: 'started'; info: ServerScanInfo } | { status: 'unknown-host'; fingerprint: string } }
+  'server:watch': { args: [string, boolean]; result: boolean }
   'server:scans': { args: [string]; result: ServerScanInfo[] }
   'server:scan-get': { args: [string, string]; result: ServerScan }
   'server:scan-delete': { args: [string, string]; result: ServerScanInfo[] }
@@ -2007,6 +2104,7 @@ export interface Events {
   'recon:changed': ReconInfo
   'web:changed': WebCheckInfo
   'server:scan-changed': ServerScanInfo
+  'net:changed': NetScanInfo
   'web:line': { id: string; text: string }
   'recon:line': { id: string; text: string }
 }

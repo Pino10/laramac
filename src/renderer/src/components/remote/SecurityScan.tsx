@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { AlertTriangle, Check, Copy, FileText, Loader2, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
 import type { AiChoice, ReconSeverity, ServerFinding, ServerScan, ServerScanInfo, SshServer } from '@shared/types'
 import { useApp } from '../../store'
+import { Switch } from '../../ui'
 import AiPicker from '../AiPicker'
 import { useAsk } from '../Ask'
 
@@ -34,7 +35,7 @@ function Counts({ s }: { s: ServerScanInfo }): React.JSX.Element {
 
 /** Finds what is unsafe on a server, writes it up with the fix, and checks again later what was really fixed. */
 export default function SecurityScan({ server, passphrase, onUnknownHost }: { server: SshServer; passphrase: string | null; onUnknownHost: (fingerprint: string, retry: () => void) => void }): React.JSX.Element {
-  const { act, busy } = useApp()
+  const { act, busy, settings, refreshAll } = useApp()
   const [ask, dialog] = useAsk()
   const [list, setList] = useState<ServerScanInfo[]>([])
   const [open, setOpen] = useState<ServerScan | null>(null)
@@ -83,6 +84,15 @@ export default function SecurityScan({ server, passphrase, onUnknownHost }: { se
           </button>
         </div>
         {!now && <AiPicker prefer value={ai} onChange={setAi} label="Who reads the facts" off="Only the fixed checks, no AI" note="The AI gets the facts with passwords and keys taken out, and never a way into the server. A second look then tries to prove its findings wrong." />}
+        {!now && done.length > 0 && (
+          <div className="ss-watch">
+            <span>
+              <strong>Look again every week</strong>
+              <small>Quietly, without an AI. You hear about it only when something serious is new. It needs a key without a passphrase, or a saved password.</small>
+            </span>
+            <Switch on={!!settings?.watchServers?.includes(server.id)} label="Look again every week" onChange={async () => { await act('server-watch', () => api().invoke('server:watch', server.id, !settings?.watchServers?.includes(server.id))); await refreshAll() }} />
+          </div>
+        )}
         {now && (
           <ol className="ss-steps">
             {now.steps.map((x) => (

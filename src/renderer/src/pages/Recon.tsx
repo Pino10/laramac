@@ -53,7 +53,7 @@ export default function Recon({ embedded = false }: { embedded?: boolean }): Rea
             {(
               [
                 ['passive', 'Passive', 'Certificate logs, the Wayback Machine, public DNS sources. Nothing is sent to the site itself.'],
-                ['standard', 'Standard', 'Plus which hosts answer and what they run, a light crawl, every script checked for source maps, endpoints and keys, and a few exposed files.'],
+                ['standard', 'Standard', 'Plus which hosts answer and what they run, forgotten staging and test copies, open storage, a light crawl, every script checked for source maps, endpoints and keys, and a few exposed files.'],
                 ['deep', 'Deep', 'More hosts, pages and scripts, and archived JavaScript too. Takes longer.']
               ] as const
             ).map(([id, title, text]) => (

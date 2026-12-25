@@ -19,6 +19,10 @@ mac:
   # Silicon requires before it will run anything.
   identity: null
   hardenedRuntime: false
+  extendInfo:
+    NSLocalNetworkUsageDescription: Laramac looks at the machines on your own network when you start a network scan.
+    NSBonjourServices:
+      - _http._tcp
   gatekeeperAssess: false
 afterSign: scripts/adhoc-sign.cjs
 dmg:

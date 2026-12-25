@@ -22,6 +22,8 @@ import { downloadFile, extract, removeQuarantine, sha256File, USER_AGENT } from 
 import { getSettings } from './settings'
 import { dedupe, lookDeep, type DeepHost } from './deepsites'
 import { think } from './think'
+import { compareTwins, findTwins, likelyNames, meet, mentioned, openStores, storesIn, whichExist } from './twins'
+import { lookUpNpm } from './remote/vulns'
 import { mailFindings, outsideReportHtml, pageFindings, plainHttpFindings } from './outside'
 
 export const reconDir = (): string => join(dirs.root(), 'recon')
@@ -291,11 +293,45 @@ async function run(info: ReconInfo, req: ReconRequest, emit: Emit, line: Line): 
         return f.length ? `${f.length} to look at` : 'Nothing stood out'
       })
     let sites: SiteDetail[] = []
+    const looked = deepHosts(result)
+    if (req.depth !== 'passive' && !isLocalDomain(info.domain))
+      await extra('copies', 'Find forgotten copies: staging, test and old sites, and open storage', async () => {
+        const s = stepOf('copies', '')
+        const say = (t: string): void => {
+          s.detail = t
+          push()
+        }
+        const known = result.hosts.map((h) => h.host)
+        const names = likelyNames(known, info.domain, req.depth === 'deep' ? 1500 : 500)
+        say(`Trying ${names.length} names made from the ones it already uses`)
+        const stop = { cancelled: () => r.cancelled }
+        const fresh = await whichExist(names, info.domain, undefined, stop.cancelled)
+        say(`${fresh.length} new names exist. Looking at what each site shows`)
+        const met = await meet([...fresh, ...looked.map((h) => ({ host: h.host, ips: h.ips }))], stop)
+        // A page, its rules and its scripts often name more of them.
+        const text = [...met.pages.map((p) => `${p.body} ${p.rules}`), ...result.js.map((j) => j.endpoints.join(' ')), result.urls.join(' ')].join('\n')
+        const seen = new Set([...known, ...names])
+        const named = await whichExist(mentioned(text, info.domain).filter((h) => !seen.has(h)), info.domain, undefined, stop.cancelled)
+        const more = await meet(named, stop)
+        const add = [...met.hosts.filter((h) => fresh.some((f) => f.host === h.host)), ...more.hosts]
+        for (const h of [...fresh, ...named]) {
+          const live = add.find((x) => x.host === h.host)
+          result.hosts.push({ host: h.host, ips: h.ips, live: live && { url: live.url, status: live.status, title: live.title, tech: live.tech }, sources: [fresh.includes(h) ? 'made from other names' : 'named on a page'] })
+        }
+        looked.push(...add)
+        const twins = findTwins([...met.pages, ...more.pages], info.domain)
+        say(`${twins.length} look like copies of another site. Comparing them`)
+        const t = await compareTwins(twins, looked, { ...stop, line: (x) => line(info.id, x) })
+        const stores = storesIn(text)
+        findings.push(...t, ...(await openStores(stores)))
+        return `${names.length} names tried, ${add.length} more sites found, ${twins.length} ${twins.length === 1 ? 'copy' : 'copies'} of another site, ${stores.length} places of storage`
+      })
     if (req.depth !== 'passive' && req.sites !== false)
       await extra('sites', 'Go into each site: try hidden names, ask its API, test it as a stranger', async () => {
         const s = stepOf('sites', '')
-        const deep = await lookDeep(deepHosts(result), req.depth === 'deep' ? 'deep' : 'standard', {
+        const deep = await lookDeep(looked, req.depth === 'deep' ? 'deep' : 'standard', {
           cancelled: () => r.cancelled,
+          look: (l) => lookUpNpm(l),
           line: (t) => line(info.id, t),
           progress: (t) => {
             s.detail = t

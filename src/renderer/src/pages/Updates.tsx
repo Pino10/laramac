@@ -1,3 +1,4 @@
+import CareNav from '../components/CareNav'
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowDownToLine, CheckCircle2, ExternalLink, RefreshCw, Sparkles } from 'lucide-react'
 import type { ErrorEntry, ReleaseNote, SafetyCopy, UpdateItem } from '@shared/types'
@@ -120,6 +121,7 @@ export default function Updates(): React.JSX.Element {
 
   return (
     <>
+      <CareNav />
       <PageHead title="Updates" desc="Everything on your Mac that Laramac looks after, in one place: Laramac, PHP, Node.js, languages, services, tools and your sites' packages.">
         <button className="btn" disabled={checking || busy.has('check-update')} onClick={checkAll}>
           <RefreshCw size={14} /> {checking ? 'Checking…' : 'Check now'}
@@ -268,11 +270,11 @@ export default function Updates(): React.JSX.Element {
           <Sparkles size={13} /> Marked for you: changes that touch {mine.map((m) => m.label).join(', ')}, from the sites and services you have.
         </div>
       )}
-      <h2 className="section-title">{newer.length ? 'New since your version' : 'Changelog'}</h2>
+      <h2 className="section-title">{newer.length ? 'New since your version' : 'What changed in Laramac'}</h2>
       {error && <div className="group empty-state">{error}</div>}
       {notes === null && !error && <div className="group empty-state">Loading…</div>}
       <div className="changelog">
-        {[...newer, ...(showAll ? older : older.slice(0, newer.length ? 1 : 2))].map((n) => {
+        {[...newer, ...(showAll ? older : older.slice(0, newer.length ? 0 : 1))].map((n) => {
           const rel = relevance(n)
           return (
             <article key={n.version} className="release glass" data-current={n.version === current} data-new={newer.includes(n)}>
@@ -297,7 +299,7 @@ export default function Updates(): React.JSX.Element {
           )
         })}
       </div>
-      {!showAll && older.length > (newer.length ? 1 : 2) && (
+      {!showAll && older.length > (newer.length ? 0 : 1) && (
         <button className="btn" style={{ marginTop: 10 }} onClick={() => setShowAll(true)}>
           Show older versions
         </button>

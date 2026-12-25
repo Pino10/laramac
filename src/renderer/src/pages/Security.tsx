@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import SkillPicker from '../components/SkillPicker'
 import Omega, { OmegaFiles } from '../components/Omega'
-import { Bot, Download, FileText, FolderOpen, GitBranch, Globe2, KeyRound, Laptop, ListChecks, Package, FileArchive, Radar, RotateCcw, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
+import { Bot, Download, FileText, FolderOpen, GitBranch, Globe2, KeyRound, Laptop, ListChecks, Package, FileArchive, RotateCcw, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
 import type { PickedZip, ReviewFinding, ReviewerKind, ReviewerOption, AuditResult, GitHubRepo, ReviewFocus, ReviewInfo, ReviewResult } from '@shared/types'
 import { ReviewOwasp } from '../components/OwaspList'
 import SkillPacks, { PacksAsk } from '../components/SkillPacks'
@@ -53,9 +53,9 @@ const REVIEWER_ABOUT: Record<string, string> = {
 }
 
 export default function Security(): React.JSX.Element {
-  const { sites, settings, act, busy, llms, setPage, notify, reviewSite, setReviewSite, updateSettings } = useApp()
+  const { page, sites, settings, act, busy, llms, setPage, notify, reviewSite, setReviewSite, updateSettings } = useApp()
   const api = window.laramac
-  const [tab, setTab] = useState<'review' | 'scan' | 'domain' | 'deps'>('review')
+  const [tab, setTab] = useState<'review' | 'scan' | 'domain' | 'deps'>(page === 'webscan' ? 'scan' : page === 'domain' ? 'domain' : 'review')
   const [kind, setKind] = useState<SourceKind>('site')
   const [site, setSite] = useState('')
   const [repos, setRepos] = useState<GitHubRepo[] | null>(null)
@@ -189,20 +189,14 @@ export default function Security(): React.JSX.Element {
         title={tab === 'review' ? 'Code review' : tab === 'scan' ? 'Web scan' : tab === 'domain' ? 'Domain check' : 'Dependencies'}
         desc={tab === 'review' ? 'An AI reviewer reads your project with Laramac’s security skills and every scanner result, and tells you what to fix first. Nothing here changes your code.' : tab === 'scan' ? 'Tests a running site as a stranger and as the people who use it: who can open whose pages, what the address lets in, and what was left lying around. Only reads.' : tab === 'domain' ? 'Everything a stranger can learn about a domain: forgotten subdomains and test sites, what each one runs, old pages, and what the JavaScript and public files give away. Only reads.' : 'Every package your project uses, checked against public lists of known flaws.'}
       >
-        <div className="seg-tabs" role="tablist">
+        {(tab === 'review' || tab === 'deps') && <div className="seg-tabs" role="tablist">
           <button role="tab" aria-selected={tab === 'review'} onClick={() => setTab('review')}>
-            <ShieldCheck size={14} /> Code review
-          </button>
-          <button role="tab" aria-selected={tab === 'scan'} onClick={() => setTab('scan')}>
-            <Radar size={14} /> Web scan
-          </button>
-          <button role="tab" aria-selected={tab === 'domain'} onClick={() => setTab('domain')}>
-            <Globe2 size={14} /> Domain check
+            <ShieldCheck size={14} /> The code
           </button>
           <button role="tab" aria-selected={tab === 'deps'} onClick={() => setTab('deps')}>
-            <Package size={14} /> Dependencies
+            <Package size={14} /> Its packages
           </button>
-        </div>
+        </div>}
       </PageHead>
 
       {tab === 'review' ? (
@@ -491,6 +485,7 @@ export default function Security(): React.JSX.Element {
           )}
           {(result || opened) && (
             <ReportView
+              solved={(result && !opened ? result.omega : opened?.info.omega)?.solved}
               title={result && !opened ? result.title : opened!.info.title}
               md={result && !opened ? result.markdown : opened!.md}
               id={result && !opened ? result.id : opened!.info.id}
@@ -533,7 +528,7 @@ export default function Security(): React.JSX.Element {
                       <div className="row-sub">
                         {reviewers.find((r) => r.id === h.reviewer)?.name ?? h.reviewer} · {h.focus}
                         {h.skills?.length ? ` · ${h.skills.length} skills` : ''}
-                        {h.omega ? ` · Omega: ${h.omega.proven} proven, ${h.omega.ruledOut} ruled out${h.omega.fixed ? `, ${h.omega.fixed} fixed` : ''}` : ''}
+                        {h.omega ? ` · Omega: ${h.omega.proven} proven, ${h.omega.ruledOut} ruled out${h.omega.solved ? `, ${h.omega.solved} tested ${h.omega.solved === 1 ? 'fix' : 'fixes'}` : ''}${h.omega.fixed ? `, ${h.omega.fixed} fixed` : ''}` : ''}
                       </div>
                     </button>
                     <Counts counts={h.counts} secrets={h.secrets} omega={!!h.omega} />
@@ -590,7 +585,7 @@ export default function Security(): React.JSX.Element {
   )
 }
 
-function ReportView({ title, md, id, onAgent, remote, omega }: { title: string; md: string; id: string; onAgent: () => void; remote?: boolean; omega?: boolean }): React.JSX.Element {
+function ReportView({ title, md, id, onAgent, remote, omega, solved }: { solved?: number; title: string; md: string; id: string; onAgent: () => void; remote?: boolean; omega?: boolean }): React.JSX.Element {
   const { act } = useApp()
   const counts = { critical: 0, high: 0, medium: 0, low: 0 }
   for (const m of md.matchAll(/^#{2,4}\s*\[(CRITICAL|HIGH|MEDIUM|LOW)\]/gim)) counts[m[1].toLowerCase() as keyof typeof counts]++
@@ -617,7 +612,7 @@ function ReportView({ title, md, id, onAgent, remote, omega }: { title: string; 
           )}
         </span>
       </div>
-      {omega && <OmegaFiles id={id} />}
+      {omega && <OmegaFiles id={id} solved={solved} />}
       <ReviewFindings id={id} remote={remote} />
       <ReviewOwasp id={id} />
       <details className="report-full">

@@ -6,7 +6,7 @@ import { useApp } from '../store'
 const ICON = { bad: <OctagonAlert size={16} />, care: <AlertTriangle size={16} />, info: <Info size={16} /> }
 
 /** Looks one database over. The SQL to fix things is shown, and yours to run. */
-export default function DbCheckup({ engine, name }: { engine: 'mysql' | 'mariadb'; name: string }): React.JSX.Element {
+export default function DbCheckup({ engine, name }: { engine: 'mysql' | 'mariadb' | 'postgres' | 'mongodb'; name: string }): React.JSX.Element {
   const { act, busy, notify } = useApp()
   const api = window.laramac
   const [res, setRes] = useState<DbAdvice[] | null>(null)
@@ -50,7 +50,7 @@ export default function DbCheckup({ engine, name }: { engine: 'mysql' | 'mariadb
             {a.sql && (
               <span className="ck-fix">
                 <code style={{ whiteSpace: 'pre-wrap', maxHeight: 180, overflow: 'auto' }}>{a.sql}</code>
-                <button className="icon-btn" aria-label="Copy the SQL" onClick={() => void navigator.clipboard.writeText(a.sql!).then(() => notify({ kind: 'info', text: 'Copied. Back the database up, then run it in phpMyAdmin, or put it in a migration.' }))}>
+                <button className="icon-btn" aria-label="Copy the SQL" onClick={() => void navigator.clipboard.writeText(a.sql!).then(() => notify({ kind: 'info', text: 'Copied. Back the database up, then run it in your database tool, or put it in a migration.' }))}>
                   <Copy />
                 </button>
               </span>

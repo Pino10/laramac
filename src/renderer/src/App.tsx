@@ -102,7 +102,7 @@ function Shell(): React.JSX.Element {
               {page === 'starters' && <Starters />}
               {page === 'code' && <Code />}
               {page === 'languages' && <Languages />}
-              {page === 'security' && <Security />}
+              {(page === 'security' || page === 'webscan' || page === 'domain') && <Security key={page} />}
               {page === 'php' && <Php />}
               {page === 'databases' && <Databases />}
               {page === 'servers' && <Servers />}
