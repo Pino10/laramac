@@ -1,3 +1,4 @@
+import { importedAddresses } from './webimport'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, session, shell, systemPreferences, Tray, type IpcMainInvokeEvent } from 'electron'
 import * as phpdev from './phpdev'
 import { failedExtensions, ideInstalled, ideLatest, ideLookChanged, ideNoteUpdate, ideOnStart, ideStatus, ideVersion, installApp, installExtensions, installIde, missingFor, openIdeApp, openInIde, removeExtension } from './ide'
@@ -2445,6 +2446,19 @@ function registerIpc(): void {
     return countSignIns(new URL(w.target.url).origin)
   })
   handle('web:forget', () => forgetSignIns())
+  // Addresses brought in from Burp Suite, kept in memory for the site they belong to.
+  const imported = new Map<string, string[]>()
+  handle('web:import', async (t) => {
+    const origin = new URL(webTarget(t).target.url).origin
+    const pick = await dialog.showOpenDialog(mainWindow!, { title: 'Choose a file from Burp Suite (Save items), a HAR file or a list of addresses', properties: ['openFile'] })
+    const file = pick.filePaths[0]
+    if (pick.canceled || !file) return null
+    if (statSync(file).size > 80_000_000) throw new ValidationError('That file is too large. Save only the items for this site.')
+    const r = importedAddresses(readFileSync(file, 'utf8'), origin)
+    if (!r.urls.length) throw new ValidationError(`No page on ${origin} was found in that file. Check that the site address matches.`)
+    imported.set(origin, r.urls)
+    return { count: r.urls.length, total: r.total, file: basename(file) }
+  })
   handle('web:start', async (req) => {
     const w = webTarget(req?.target)
     if (!w.mine && req.authorized !== true) throw new ValidationError('Tick the box first: only sites you own or may test.')
@@ -2455,6 +2469,7 @@ function registerIpc(): void {
         target: w.target,
         depth: req.depth === 'full' ? 'full' : 'quick',
         people,
+        seeds: req.imported === true ? imported.get(new URL(w.target.url).origin) : undefined,
         marker: typeof req.marker === 'string' ? req.marker.slice(0, 200) : undefined,
         models: cleanModelChoice(getSettings().claudeModels),
         ai: !!req.ai,
@@ -2483,6 +2498,7 @@ function registerIpc(): void {
     return { ...d, owasp: owaspChecklist(d.findings.map((f) => ({ title: f.title, text: f.description ?? '', severity: f.severity })), ['web-scan', 'headers']) }
   })
   handle('web:cancel', (id) => webruns.cancelWebCheck(webId(id)))
+  handle('web:pause', (id, on) => webruns.pauseWebCheck(webId(id), on === true))
   handle('web:delete', (id) => {
     webruns.deleteWebCheck(webId(id))
     return webruns.listWebChecks()

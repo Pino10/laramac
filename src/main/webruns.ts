@@ -22,7 +22,7 @@ const fileOf = (id: string): string => {
   if (!ID.test(id)) throw new Error('Unknown web scan.')
   return join(dir(), `${id}.json`)
 }
-const running = new Map<string, { cancelled: boolean; child: ChildProcess | null }>()
+const running = new Map<string, { cancelled: boolean; paused: boolean; info?: () => void; child: ChildProcess | null }>()
 const none = (): Record<ReconSeverity, number> => ({ critical: 0, high: 0, medium: 0, low: 0, info: 0 })
 
 const infoOf = ({ findings: _f, pages: _p, notes: _n, tries: _t, owasp: _o, ...i }: WebCheckDetail): WebCheckInfo => i
@@ -58,6 +58,13 @@ export function cancelWebCheck(id: string): void {
   if (!r) return
   r.cancelled = true
   r.child?.kill('SIGTERM')
+}
+/** Holds a running scan where it is, or lets it go on. Laramac has to stay open meanwhile. */
+export function pauseWebCheck(id: string, paused: boolean): void {
+  const r = running.get(id)
+  if (!r) return
+  r.paused = paused
+  r.info?.()
 }
 export function deleteWebCheck(id: string): void {
   cancelWebCheck(id)
@@ -109,6 +116,8 @@ export interface WebRun {
   ai: boolean
   /** The AI that suggests pages. Claude when left out. */
   ask?: Ask
+  /** Addresses brought in from Burp Suite or a list. */
+  seeds?: string[]
   /** Runs Nuclei, when asked for. */
   known?: (line: (t: string) => void) => Promise<ScanFinding[]>
   pause?: number
@@ -121,12 +130,14 @@ export function startWebCheck(o: WebRun, emit: (i: WebCheckInfo) => void, line: 
   const at = new Date()
   const id = `${o.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'site'}-${at.getTime().toString(36)}`
   const d: WebCheckDetail = { id, target: o.target.url, depth: o.depth, createdAt: at.toISOString(), status: 'running', steps: [], people: (['a', 'b'] as const).filter((w) => o.people[w]), counts: none(), findings: [], pages: [], notes: [] }
-  const r = { cancelled: false, child: null as ChildProcess | null }
+  const r = { cancelled: false, paused: false, info: undefined as (() => void) | undefined, child: null as ChildProcess | null }
   running.set(id, r)
   const push = (): void => {
+    d.paused = r.paused && d.status === 'running' ? true : undefined
     save(d)
     emit(infoOf(d))
   }
+  r.info = push
   const step = (sid: string, label: string, status: ReconStep['status'], detail?: string): void => {
     let s = d.steps.find((x) => x.id === sid)
     if (!s) d.steps.push((s = { id: sid, label, status }))
@@ -138,7 +149,7 @@ export function startWebCheck(o: WebRun, emit: (i: WebCheckInfo) => void, line: 
   push()
   const work = async (): Promise<WebCheckDetail> => {
     try {
-      const w = await runWebCheck(o.target, { people: o.people, marker: o.marker, depth: o.depth }, { step, line: (t) => line(id, t), cancelled: () => r.cancelled, pause: o.pause })
+      const w = await runWebCheck(o.target, { people: o.people, marker: o.marker, depth: o.depth, seeds: o.seeds }, { step, line: (t) => line(id, t), cancelled: () => r.cancelled, paused: () => r.paused, pause: o.pause })
       Object.assign(d, { findings: w.findings, pages: w.pages, notes: w.notes, requests: w.requests })
       if (d.steps[0]?.status === 'failed') throw new Error(d.steps[0].detail)
       if (!r.cancelled) {

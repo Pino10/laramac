@@ -9,6 +9,7 @@
 import { createHash } from 'crypto'
 import { promises as dns } from 'dns'
 import { connect as tlsConnect } from 'tls'
+import { isIP } from 'net'
 import type { ReconFindingInfo, ReconSeverity, SiteDetail, SitePath } from '../shared/types'
 import { PARAMS, wordsFor } from './fuzzwords'
 import { smartTests } from './smarttests'
@@ -249,15 +250,29 @@ export function certificateOf(host: string, port = 443): Promise<SiteDetail['cer
     s.on('timeout', () => { s.destroy(); done(null) })
   })
 }
-/** Whether the server still agrees to encryption from before 2018. */
-function oldTls(host: string): Promise<boolean> {
+/** Whether the server still agrees to encryption from before 2018 (TLS 1.0 or 1.1). Only a handshake. */
+export function oldTls(host: string, port = 443): Promise<boolean> {
   return new Promise((done) => {
-    try {
-      const s = tlsConnect({ host, port: 443, servername: host, rejectUnauthorized: false, minVersion: 'TLSv1', maxVersion: 'TLSv1.1', timeout: 8000 }, () => { done(true); s.destroy() })
+    const ask = (extra: { ciphers?: string }): void => {
+      const s = tlsConnect({ host, port, ...(isIP(host) ? {} : { servername: host }), rejectUnauthorized: false, minVersion: 'TLSv1', maxVersion: 'TLSv1.1', timeout: 8000, ...extra }, () => {
+        done(true)
+        s.destroy()
+      })
       s.on('error', () => done(false))
-      s.on('timeout', () => { s.destroy(); done(false) })
+      s.on('timeout', () => {
+        s.destroy()
+        done(false)
+      })
+    }
+    try {
+      // OpenSSL only offers these versions when told to. Electron's library does not know the words, and needs none.
+      ask({ ciphers: 'DEFAULT@SECLEVEL=0' })
     } catch {
-      done(false)
+      try {
+        ask({})
+      } catch {
+        done(false)
+      }
     }
   })
 }

@@ -163,7 +163,7 @@ export class WebClient {
   constructor(
     private target: WebTarget,
     private people: Partial<Record<Who, SignIn>>,
-    private o: { cap: number; pause: number; cancelled: () => boolean }
+    private o: { cap: number; pause: number; cancelled: () => boolean; paused?: () => boolean }
   ) {
     this.origin = new URL(target.url).origin
   }
@@ -178,6 +178,8 @@ export class WebClient {
   }
 
   async get(url: string, who: Who = 'out', headers: Record<string, string> = {}, max = 1_500_000): Promise<Answer> {
+    // Paused: nothing is asked until you continue, or stop.
+    while (this.o.paused?.() && !this.o.cancelled()) await new Promise((r) => setTimeout(r, 300))
     if (this.o.cancelled()) throw new Stopped('Stopped.')
     const u = new URL(url)
     if (u.origin !== this.origin) throw new Error('Only the site itself is asked.')
@@ -242,6 +244,7 @@ export interface WebContext {
   step: (id: string, label: string, status: 'running' | 'done' | 'failed' | 'skipped', detail?: string) => void
   line: (t: string) => void
   cancelled: () => boolean
+  paused?: () => boolean
   pause?: number
 }
 export interface WebOutcome {
@@ -276,7 +279,7 @@ const FILES: Record<string, [ReconSeverity, string, string]> = {
 
 export async function runWebCheck(target: WebTarget, o: WebOptions, ctx: WebContext): Promise<WebOutcome> {
   const L = o.depth === 'full' ? { out: 80, me: 160, params: 60, compare: 220, cap: 7000 } : { out: 25, me: 50, params: 15, compare: 60, cap: 1800 }
-  const client = new WebClient(target, o.people, { cap: L.cap, pause: ctx.pause ?? (target.local ? 15 : 150), cancelled: ctx.cancelled })
+  const client = new WebClient(target, o.people, { cap: L.cap, pause: ctx.pause ?? (target.local ? 15 : 150), cancelled: ctx.cancelled, paused: ctx.paused })
   const origin = client.origin
   const home = new URL(target.url).href
   const found: ReconFindingInfo[] = []
@@ -345,7 +348,7 @@ export async function runWebCheck(target: WebTarget, o: WebOptions, ctx: WebCont
   }
 
   await step('stranger', 'Look around as a stranger', async () => {
-    await walk('out', L.out + (o.seeds?.length ? 60 : 0), o.seeds ?? [])
+    await walk('out', L.out + (o.seeds?.length ? 120 : 0), o.seeds ?? [])
     const ok = [...read.out.values()].filter((r) => r.status === 200).length
     if (!ok && read.out.size <= 1) notes.push('Only the first address answered, and it showed no page. The rest of this check has little to work with.')
     return `${read.out.size} addresses, ${ok} pages opened`
@@ -353,7 +356,7 @@ export async function runWebCheck(target: WebTarget, o: WebOptions, ctx: WebCont
   for (const who of ['a', 'b'] as const) {
     if (!o.people[who]) continue
     await step(`me-${who}`, `Look around as ${WHO_WORDS[who]}`, async () => {
-      await walk(who, L.me, o.people[who]!.seen.filter((u) => safeToAsk(u, origin)))
+      await walk(who, L.me + (o.seeds?.length ? 120 : 0), [...o.people[who]!.seen.filter((u) => safeToAsk(u, origin)), ...(o.seeds ?? [])])
       const mine = [...read[who]].filter(([u, r]) => !refused(r) && !(read.out.get(u) && !refused(read.out.get(u)!)))
       if (!mine.length) notes.push(`Nothing opened for ${WHO_WORDS[who]} that a stranger could not open too. The sign-in may not have worked, so the comparison says little.`)
       return `${read[who].size} addresses, ${mine.length} only after signing in`
