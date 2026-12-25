@@ -71,6 +71,10 @@ export function sanitizeSettingsPatch(patch: unknown): Partial<AppSettings> {
       case 'hostLocalhostFolders':
       case 'hostDotLocalhost':
       case 'tourDone':
+      case 'watchServers':
+        if (!Array.isArray(value) || value.length > 200 || value.some((x) => typeof x !== 'string' || !/^[a-z0-9-]{4,80}$/i.test(x))) fail('That is not a list of servers.')
+        out.watchServers = value as string[]
+        break
       case 'serversClaude':
       case 'resumeServices':
         out[key] = bool(value, key)

@@ -966,6 +966,8 @@ export interface AppSettings {
   packsAsk?: 'yes' | 'no'
   /** Show the Ask Claude and Troubleshoot buttons on remote servers. Off until you switch it on. */
   serversClaude?: boolean
+  /** Servers whose security scan runs again every week, without an AI. */
+  watchServers?: string[]
   /** Start what was running when Laramac opens. After an update it always does. */
   resumeServices?: boolean
   /** Close idle Remote pages behind Touch ID or your Mac password after this many minutes. 0 is never. */
@@ -1193,6 +1195,28 @@ export interface CheckupItem {
   text: string
   /** A command to run yourself. Laramac never runs it. */
   fix?: string
+}
+/** A PostgreSQL or MongoDB database. */
+export interface OtherDb {
+  engine: 'postgres' | 'mongodb'
+  name: string
+  bytes: number
+  /** Tables, or collections. */
+  tables: number
+  rows: number
+}
+/** What happened when a backup was tried. */
+export interface RestoreTest {
+  site: string
+  id: string
+  at: number
+  backupAt: number
+  ok: boolean
+  files: number
+  filesNow: number
+  tables?: number
+  tablesNow?: number
+  note: string
 }
 /** Something to improve in a database. The SQL is shown, never run by itself. */
 export interface DbAdvice {
@@ -1852,10 +1876,13 @@ export interface Channels {
   'projects:check': { args: [string]; result: ProjectPackages }
   /** Newer builds and the next MySQL line, for the Databases page. */
   'db:versions': { args: [boolean]; result: { mysql: MysqlLineInfo | null; items: UpdateItem[]; notes: string[] } }
-  'db:check-up': { args: ['mysql' | 'mariadb', string]; result: DbAdvice[] }
-  'db:question': { args: ['mysql' | 'mariadb', string, string, AiChoice]; result: { sql: string; says: string } }
-  'db:tables': { args: ['mysql' | 'mariadb', string]; result: { name: string; rows: string }[] }
-  'db:query': { args: ['mysql' | 'mariadb', string, string]; result: { columns: string[]; rows: string[][]; truncated: boolean } }
+  'db:others': { args: []; result: OtherDb[] }
+  'backups:test': { args: []; result: RestoreTest[] }
+  'backups:tests': { args: []; result: RestoreTest[] }
+  'db:check-up': { args: ['mysql' | 'mariadb' | 'postgres' | 'mongodb', string]; result: DbAdvice[] }
+  'db:question': { args: ['mysql' | 'mariadb' | 'postgres', string, string, AiChoice]; result: { sql: string; says: string } }
+  'db:tables': { args: ['mysql' | 'mariadb' | 'postgres', string]; result: { name: string; rows: string }[] }
+  'db:query': { args: ['mysql' | 'mariadb' | 'postgres', string, string]; result: { columns: string[]; rows: string[][]; truncated: boolean } }
   'review:findings': { args: [string]; result: ReviewFinding[] }
   'review:owasp': { args: [string]; result: OwaspChecklistInfo }
   'review:triage': { args: [string, number, 'fixed' | 'accepted' | 'not-a-problem' | null]; result: ReviewFinding[] }
@@ -1970,6 +1997,7 @@ export interface Channels {
   'net:delete': { args: [string]; result: NetScanInfo[] }
   'net:export': { args: [string, 'pdf' | 'docx']; result: string | null }
   'server:scan': { args: [string, string | null, AiChoice | null]; result: { status: 'started'; info: ServerScanInfo } | { status: 'unknown-host'; fingerprint: string } }
+  'server:watch': { args: [string, boolean]; result: boolean }
   'server:scans': { args: [string]; result: ServerScanInfo[] }
   'server:scan-get': { args: [string, string]; result: ServerScan }
   'server:scan-delete': { args: [string, string]; result: ServerScanInfo[] }

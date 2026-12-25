@@ -188,4 +188,5 @@ export function deleteSnapshot(sitePath: string, id: string): void {
   rmSync(join(siteDir(site), id), { recursive: true, force: true })
 }
 
+export const snapshotPath = (sitePath: string, id: string): string => bundlePath(basename(sitePath), id)
 export const snapshotFileName = (sitePath: string, id: string): string => basename(bundlePath(basename(sitePath), id))

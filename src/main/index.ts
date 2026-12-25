@@ -57,6 +57,8 @@ import * as lab from './apilab'
 import { CHECKUP_COMMAND, parseCheckup } from './remote/checkup'
 import * as netscan from './netscan'
 import * as serverscans from './serverscans'
+import * as otherdbs from './otherdbs'
+import { testRestore } from './restoretest'
 import * as dbcheck from './dbcheck'
 import { lookUpNpm } from './remote/vulns'
 import { serviceDetail } from './svcdetail'
@@ -93,7 +95,7 @@ import { activePostgres, createPgDatabase, installedPostgres } from './svc/postg
 import { checkDatabases, updateDatabase } from './dbupdates'
 import { clearVersionCache, compareVersions, findMysqlBuildFor, findNewerMysqlLine, minorOf } from './versions'
 import { buildBoard, headline as boardHeadline } from './healthboard'
-import { backupDue, cleanSchedule, needsSafetyCopy, NIGHTLY, toPrune } from './backupplan'
+import { backupDue, cleanSchedule, ROOM, needsSafetyCopy, NIGHTLY, toPrune } from './backupplan'
 import { moveToLine, type LineResult } from './mysqlline'
 import { runQuiet } from './starterrun'
 import { runtimeEnv, runtimesRoot } from './runtimes'
@@ -107,7 +109,7 @@ import { installAiTool, launchAiTool, listAiTools, refreshLoginShellPaths } from
 import * as ssh from './ssh'
 import { customIniPath, ensureCustomIni, ensureXdebug, importPhp, xdebugPath } from './php'
 import { safeStorage } from 'electron'
-import type { ProjectPackages, CommandsInfo, ProfilerInfo, SiteInfo as SiteInfoT, OverviewPulse, PhpQuick, PhpToolInfo, IntegrationsInfo, HostingConfig, WorkerConfig, SkillPackInfo, ApiEnvironment, AzureAccount, AzureRepo, ClaudeSetupStatus, UpdateItem, UpdatesReport, SwapChoice, PackageInfo, RuntimeId, NodeVersionsInfo, SiteNodeInfo, HealthIssue, ReviewFinding, ReviewInfo, ReconRequest, ReviewerKind, ReviewFocus, ApiRequest, ApiRunResult, ApiStore, GitPushOptions, GitWorking, KV, DatabaseInfo, McpStatus, ResetOptions, ServiceId, AiChoice, AiThinker, SshServer, ServerCommand, SshClaudeRequest, SshServerInput, TransferInfo, UpdateInfo } from '../shared/types'
+import type { ProjectPackages, CommandsInfo, ProfilerInfo, SiteInfo as SiteInfoT, OverviewPulse, PhpQuick, PhpToolInfo, IntegrationsInfo, HostingConfig, WorkerConfig, SkillPackInfo, ApiEnvironment, AzureAccount, AzureRepo, ClaudeSetupStatus, UpdateItem, UpdatesReport, SwapChoice, PackageInfo, RuntimeId, NodeVersionsInfo, SiteNodeInfo, HealthIssue, ReviewFinding, ReviewInfo, ReconRequest, ReviewerKind, ReviewFocus, ApiRequest, ApiRunResult, ApiStore, GitPushOptions, GitWorking, KV, DatabaseInfo, McpStatus, ResetOptions, ServiceId, AiChoice, AiThinker, RestoreTest, SshServer, ServerCommand, SshClaudeRequest, SshServerInput, TransferInfo, UpdateInfo } from '../shared/types'
 import { activeMysql, installedMysqlVersions, installMysqlBuild, mysqlClientPath, createDatabase as createMysqlDb } from './svc/mysql'
 import { mariadbClient } from './svc/mariadb'
 import { runStreaming } from './creator'
@@ -1936,6 +1938,30 @@ function registerIpc(): void {
     })
     return boardNow()
   })
+  const testsFile = (): string => join(dirs.root(), 'restore-tests.json')
+  const pastTests = (): RestoreTest[] => {
+    try {
+      return JSON.parse(readFileSync(testsFile(), 'utf8')) as RestoreTest[]
+    } catch {
+      return []
+    }
+  }
+  handle('backups:tests', () => pastTests())
+  handle('backups:test', async () => {
+    const out: RestoreTest[] = []
+    await jobs.run('Trying your backups', async (update) => {
+      const list = listSites().flatMap((x) => {
+        const s = snapshots.listSnapshots(x.path)[0]
+        return s ? [{ path: x.path, s }] : []
+      })
+      if (!list.length) throw new ValidationError('There is no backup yet. Make one first.')
+      for (const [n, { path, s }] of list.entries()) out.push(await testRestore(path, s, snapshots.snapshotPath(path, s.id), snapDeps, (t) => update(Math.round((n / list.length) * 100), `${s.site}: ${t}`)))
+    })
+    writeFileSync(testsFile(), JSON.stringify(out), { mode: 0o600 })
+    const bad = out.filter((x) => !x.ok)
+    activity.push(bad.length ? 'error' : 'success', bad.length ? `${bad.length} ${bad.length === 1 ? 'backup does' : 'backups do'} not come back` : 'Every backup comes back', bad.length ? bad.map((x) => `${x.site}: ${x.note}`).join(' ').slice(0, 300) : 'Each newest backup was opened and loaded next to the real one, then removed again.')
+    return out
+  })
   handle('backups:schedule', async (s) => {
     const clean = cleanSchedule(s)
     setSettings({ backupSchedule: clean })
@@ -2029,20 +2055,26 @@ function registerIpc(): void {
     activity.push('success', `Updated ${site.name}'s packages`, 'A snapshot was saved first, on its page under Snapshots.')
     return hub.outdated(site, composerCmd())
   })
+  handle('db:others', async () => {
+    const on = (id: string): boolean => services.list().find((x) => x.id === id)?.status === 'running'
+    return [...(on('postgres') ? await otherdbs.pgDatabases().catch(() => []) : []), ...(on('mongodb') ? await otherdbs.mongoDatabases().catch(() => []) : [])]
+  })
   handle('db:tables', async (engine, name) => {
+    if (engine === 'postgres') return otherdbs.pgTables(String(name))
     const r = await dbadmin.readOnlyQuery(dbTarget(dbEngine(engine)), dbadmin.checkName(String(name)), `SELECT table_name, table_rows FROM information_schema.tables WHERE table_schema = '${dbadmin.checkName(String(name))}' ORDER BY table_name`, 500)
     return r.rows.map((x) => ({ name: x[0], rows: x[1] }))
   })
-  handle('db:check-up', async (engine, name) => dbcheck.adviseDb(await dbcheck.readShape(dbTarget(dbEngine(engine)), dbadmin.checkName(String(name)))))
+  handle('db:check-up', async (engine, name) => engine === 'postgres' ? otherdbs.pgCheckup(String(name)) : engine === 'mongodb' ? otherdbs.mongoCheckup(String(name)) : dbcheck.adviseDb(await dbcheck.readShape(dbTarget(dbEngine(engine)), dbadmin.checkName(String(name)))))
   handle('db:question', async (engine, name, question, ai) => {
     if (typeof question !== 'string' || question.trim().length < 3) throw new ValidationError('Write your question first.')
-    const e = dbEngine(engine)
-    const db = dbadmin.checkName(String(name))
-    const shape = await dbcheck.readShape(dbTarget(e), db)
+    const e = engine === 'postgres' ? engine : dbEngine(engine)
+    const db = e === 'postgres' ? otherdbs.pgName(String(name)) : dbadmin.checkName(String(name))
+    const shape = e === 'postgres' ? await otherdbs.pgShape(db) : await dbcheck.readShape(dbTarget(e), db)
     return dbcheck.parseAnswer(await think(dbcheck.questionPrompt(e, db, shape, question), pickThinker(ai), cleanModelChoice(getSettings().claudeModels), undefined, 5))
   })
   handle('db:query', (engine, name, sql) => {
     if (typeof sql !== 'string' || sql.length > 20000) throw new ValidationError('Write one query.')
+    if (engine === 'postgres') return otherdbs.pgAsk(String(name), sql).catch((e: Error) => { throw new ValidationError(e.message) })
     return dbadmin.readOnlyQuery(dbTarget(dbEngine(engine)), dbadmin.checkName(String(name)), sql, 500).catch((e) => {
       throw new ValidationError((e as Error).message)
     })
@@ -2161,6 +2193,12 @@ function registerIpc(): void {
     if (backingUp || !backupDue(new Date(), st.lastScheduledBackup ?? null, sched)) return
     backingUp = true
     try {
+      const disk = statfsSync(dirs.root())
+      if (Number(disk.bavail) * Number(disk.bsize) < ROOM) {
+        setSettings({ lastScheduledBackup: Date.now() })
+        activity.push('error', 'No room for tonight’s backup', 'Less than 8 GB is free on this Mac. Free some space, or turn nightly backups off on the Health page.')
+        return
+      }
       const made = await backupSites(NIGHTLY)
       setSettings({ lastScheduledBackup: Date.now() })
       pruneNightly()
@@ -2690,6 +2728,34 @@ function registerIpc(): void {
     shell.showItemInFolder(to.filePath)
     return to.filePath
   })
+  handle('server:watch', (id, on) => {
+    const s = scanServer(id)
+    setSettings({ watchServers: [...new Set([...(getSettings().watchServers ?? []).filter((x) => x !== s.id), ...(on === true ? [s.id] : [])])] })
+    return on === true
+  })
+  /** Once a week, quietly and without an AI. It speaks up only when something serious is new. */
+  const triedToday = new Map<string, number>()
+  const watch = async (): Promise<void> => {
+    for (const id of getSettings().watchServers ?? []) {
+      if (Date.now() - (triedToday.get(id) ?? 0) < DAY_MS) continue
+      const last = serverscans.listScans(id)[0]
+      if (last && Date.now() - Date.parse(last.createdAt) < 7 * DAY_MS) continue
+      triedToday.set(id, Date.now())
+      try {
+        const srv = ssh.serverById(id)
+        const first = await readServer(srv.id, null)
+        if (first.status !== 'ok') continue
+        serverLog.record(srv.name, 'Security scan', 'Weekly, read only')
+        const x = await serverscans.startScan(srv, first, { run: async (c, ms) => { const o = await ssh.runScript(srv.id, null, keychain, c, ms); if (o.status !== 'ok') throw new Error('The server’s identity changed.'); return o.out }, ask: null, emit: (i) => send('server:scan-changed', i) }).done
+        const fresh = x.findings.filter((f) => (f.state === 'new' || f.state === 'back') && (f.severity === 'critical' || f.severity === 'high'))
+        if (x.status === 'done' && x.previous && fresh.length) activity.push('error', `${fresh.length} new serious ${fresh.length === 1 ? 'problem' : 'problems'} on ${srv.name}`, `${fresh.slice(0, 3).map((f) => f.title).join('. ')}. Open Remote servers, ${srv.name}, Security.`)
+      } catch (e) {
+        logError({ source: 'job', what: 'Weekly server scan', message: (e as Error).message })
+      }
+    }
+  }
+  setTimeout(() => void watch(), 5 * 60_000)
+  setInterval(() => void watch(), 3 * 3600_000)
   handle('server:scans', (id) => serverscans.listScans(scanServer(id).id))
   handle('server:scan-get', (id, scanId) => serverscans.getScan(scanServer(id).id, String(scanId)))
   handle('server:scan-delete', (id, scanId) => {
