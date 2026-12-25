@@ -1,3 +1,4 @@
+import CareNav from '../components/CareNav'
 import { useCallback, useEffect, useState } from 'react'
 import { ArrowUpCircle, Download, RefreshCw, Trash2 } from 'lucide-react'
 import type { UpdateItem } from '@shared/types'
@@ -101,7 +102,8 @@ export default function Packages(): React.JSX.Element {
 
   return (
     <>
-      <PageHead title="Packages" desc="Everything Laramac has installed on this Mac, how much space it takes, and which ones have an update. Remove what you no longer use." />
+      <CareNav />
+      <PageHead title="Installed" desc="Everything Laramac has installed on this Mac, how much space it takes, and which ones have an update. Remove what you no longer use." />
 
       <div className="pkg-check">
         <span className="hint">{updates ? `Last checked ${new Date(updates.checkedAt).toLocaleTimeString()}.` : 'Checking for updates…'}</span>

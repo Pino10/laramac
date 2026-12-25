@@ -1,3 +1,34 @@
+## New in 1.14.0: solutions that are proven, sharper attacks, and your whole network
+
+**Omega**
+- **Tested solutions.** For each proven problem, Omega writes the fix on its private copy, runs the same attack again, tries other ways round it, and checks that ordinary use still works. You get it in the report and as a patch file for the developers. Laramac never changes your code and never pushes anything.
+- Laramac decides what counts as tested: the patch must fit, the attack must be the very same one, and its new output must be there. Anything less says “Proposed”.
+- **A second round of attacks:** every page as every role, records of other people, hidden fields, steps out of order, two at once, odd values, files, sessions, and small problems put together into a big one.
+- **Who can open what:** a table in the report, from really asking as each role.
+
+**Web scan and domain check**
+- **Reads the site’s own scripts** and tries the addresses nobody links to.
+- **Closed pages under another spelling, records you can count through, values a careless database query, template or file reader reacts to,** and old JavaScript libraries with known problems. Each find is shown twice, next to a control that must fail.
+- **The AI goes in rounds:** it suggests pages, sees what they answer, and goes on from there.
+- **Forgotten copies.** Names are made from the names a domain already uses, so shop leads to shop-uat and staging-shop. Laramac recognises a copy of a site, compares the two, and says what is closed on the real one and open on the copy.
+- **Open storage** (Amazon, Azure, Google, DigitalOcean, Firebase) that the site itself uses.
+
+**Network scan (Servers and network)**
+- Finds every machine on your network, what it is and what it runs, or looks at one virtual server on the internet. Databases, screens and Docker without a password, old encryption, and programs with known problems.
+- It guesses no passwords and changes nothing. **Sign in to scan it fully** adds a machine as a server, and **Web scan** tests its website.
+- The next scan says what is new and what is gone. Report in PDF or Word.
+- **Look again every week** on any server: you hear about it only when something serious is new.
+
+**Databases and backups**
+- **Nightly backups are on from the start.** Turn them off on the Health page.
+- **Do your backups really come back?** Laramac opens each newest one beside the real site, loads its database under another name, and compares.
+- **PostgreSQL and MongoDB** databases are listed, with a check-up. PostgreSQL also answers questions in plain words.
+
+**A clearer Laramac**
+- The sidebar follows what you do: Build, Run, Security. Web scan and Domain check have their own place.
+- Updates, health, backups and packages are one place: **Upkeep**.
+- Laramac Code shows how many findings each site still has open.
+
 ## New in 1.13.0: nothing gets lost halfway
 
 **Omega can be interrupted**

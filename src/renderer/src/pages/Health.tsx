@@ -1,6 +1,7 @@
+import CareNav from '../components/CareNav'
 import { useEffect, useState } from 'react'
 import { AlertTriangle, CheckCircle2, DatabaseBackup, HeartPulse, History, XCircle } from 'lucide-react'
-import type { BoardRow, HealthBoard } from '@shared/types'
+import type { BoardRow, HealthBoard, RestoreTest } from '@shared/types'
 import { useApp, type Page } from '../store'
 import { PageHead, Switch, formatBytes } from '../ui'
 import { MysqlMove } from '../components/DbVersions'
@@ -48,6 +49,7 @@ export default function Health(): React.JSX.Element {
   const my = board?.mysql
   return (
     <>
+      <CareNav />
       <PageHead title="Health" desc="One look at your whole setup: space, services, updates, problems and backups, with a button for anything that needs care." />
       {!board && <div className="panel pad hint">Looking over your Mac…</div>}
       {board && (
@@ -121,6 +123,7 @@ export default function Health(): React.JSX.Element {
             )}
           </div>
 
+          {board.backups.length > 0 && <TryBackups />}
           {board.backups.length > 0 && (
             <>
               <h2 className="section-title">
@@ -159,5 +162,39 @@ export default function Health(): React.JSX.Element {
       )}
       {askDialog}
     </>
+  )
+}
+
+/** A backup nobody tried is a hope: this opens the newest one of each site beside the real thing. */
+function TryBackups(): React.JSX.Element {
+  const { act, busy } = useApp()
+  const api = window.laramac
+  const [tests, setTests] = useState<RestoreTest[]>([])
+  useEffect(() => void api.invoke('backups:tests').then(setTests), [api])
+  return (
+    <div className="panel" style={{ marginTop: 10 }}>
+      <div className="row row-set">
+        <div className="row-main">
+          <div className="row-title">Do your backups really come back?</div>
+          <div className="row-sub" style={{ whiteSpace: 'normal' }}>
+            Laramac opens the newest backup of every site in a folder of its own, loads its database under another name, compares, and removes both. Your sites are not touched.
+          </div>
+        </div>
+        <button className="btn" disabled={busy.has('try-backups')} onClick={async () => { const r = await act('try-backups', () => api.invoke('backups:test')); if (r) setTests(r) }}>
+          {busy.has('try-backups') ? 'Trying…' : tests.length ? 'Try again' : 'Try them'}
+        </button>
+      </div>
+      {tests.map((t) => (
+        <div key={t.site} className="row health-row" data-level={t.ok ? 'ok' : 'bad'}>
+          <span className="health-ico" data-level={t.ok ? 'ok' : 'bad'}>{ICON[t.ok ? 'ok' : 'bad']}</span>
+          <div className="row-main">
+            <div className="row-title">
+              {t.site} <span className="hint">· backup of {when(t.backupAt)}, tried {when(t.at)}</span>
+            </div>
+            <div className="row-sub" style={{ whiteSpace: 'normal' }}>{t.note}</div>
+          </div>
+        </div>
+      ))}
+    </div>
   )
 }

@@ -17,7 +17,7 @@ export interface Toast {
   text: string
 }
 
-export type Page = 'dashboard' | 'sites' | 'starters' | 'code' | 'languages' | 'recon' | 'security' | 'php' | 'databases' | 'servers' | 'tools' | 'packages' | 'projects' | 'api' | 'github' | 'assistant' | 'settings' | 'updates' | 'services' | 'health'
+export type Page = 'dashboard' | 'sites' | 'starters' | 'code' | 'languages' | 'recon' | 'security' | 'webscan' | 'domain' | 'php' | 'databases' | 'servers' | 'tools' | 'packages' | 'projects' | 'api' | 'github' | 'assistant' | 'settings' | 'updates' | 'services' | 'health'
 
 interface AppCtx {
   page: Page

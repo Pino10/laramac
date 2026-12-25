@@ -56,7 +56,7 @@ describe('backup schedule', () => {
   })
   it('cleans odd values', () => {
     expect(cleanSchedule({ on: true, hour: 99, keep: 0 })).toEqual({ on: true, hour: 2, keep: 7 })
-    expect(cleanSchedule('x')).toEqual({ on: false, hour: 2, keep: 7 })
+    expect(cleanSchedule('x')).toEqual({ on: true, hour: 2, keep: 7 })
     expect(cleanSchedule({ on: true, hour: 23, keep: 30 })).toEqual({ on: true, hour: 23, keep: 30 })
   })
   it('prunes only old nightly backups and never ones you made', () => {

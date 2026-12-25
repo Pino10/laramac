@@ -183,7 +183,7 @@ export default function Servers(): React.JSX.Element {
   return (
     <>
       {lockView}
-      <PageHead title="Remote servers" desc={view === 'network' ? 'Every machine on the network you are on: what it is, what it runs, and what is wrong with it.' : 'Your remote machines in one place: terminal, files, health, and a security scan of each.'}>
+      <PageHead title="Servers and network" desc={view === 'network' ? 'Every machine on the network you are on: what it is, what it runs, and what is wrong with it.' : 'Your remote machines in one place: terminal, files, health, and a security scan of each.'}>
         <div className="seg-tabs" role="tablist" aria-label="Remote">
           <button role="tab" aria-selected={view === 'servers'} onClick={() => setView('servers')}>
             <Server size={14} /> Servers
@@ -192,6 +192,8 @@ export default function Servers(): React.JSX.Element {
             <Network size={14} /> Network scan
           </button>
         </div>
+        {view === 'servers' && (
+          <>
         <button className="btn" title="Add servers you already use with ssh in Terminal" onClick={() => setImporting(true)}>
           From SSH settings
         </button>
@@ -209,6 +211,8 @@ export default function Servers(): React.JSX.Element {
         >
           <Plus size={14} /> Add server
         </button>
+          </>
+        )}
       </PageHead>
 
       {view === 'network' ? (

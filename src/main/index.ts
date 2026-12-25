@@ -2692,7 +2692,7 @@ function registerIpc(): void {
     })
     void done.then((x) => {
       const n = x.counts.critical + x.counts.high
-      activity.push(x.status === 'done' ? 'success' : 'error', x.status === 'done' ? `${srv.name} is scanned` : `The scan of ${srv.name} did not finish`, x.error ?? `${x.findings.filter((f) => f.source !== 'system packages').length} to look at, ${x.findings.filter((f) => f.source === 'system packages').length} programs to update, ${n} of them serious${x.fixed ? `, ${x.fixed} fixed since last time` : ''}. Open Remote servers, ${srv.name}, Security.`)
+      activity.push(x.status === 'done' ? 'success' : 'error', x.status === 'done' ? `${srv.name} is scanned` : `The scan of ${srv.name} did not finish`, x.error ?? `${x.findings.filter((f) => f.source !== 'system packages').length} to look at, ${x.findings.filter((f) => f.source === 'system packages').length} programs to update, ${n} of them serious${x.fixed ? `, ${x.fixed} fixed since last time` : ''}. Open Servers and network, ${srv.name}, Security.`)
     })
     return { status: 'started' as const, info }
   })
@@ -2714,7 +2714,7 @@ function registerIpc(): void {
     const choice = o.ai ? pickThinker(o.ai) : null
     const { info, done } = netscan.startNetScan({ input: o.target, ips, every: o.every === true }, { ask: choice ? (p) => think(p, choice, cleanModelChoice(getSettings().claudeModels), undefined, 10) : null, aiName: choice ? thinkerName(choice) : undefined, emit: (i) => send('net:changed', i) })
     void done.then((x) => {
-      if (x.status !== 'cancelled') activity.push(x.status === 'done' ? 'success' : 'error', x.status === 'done' ? 'The network scan is done' : 'The network scan did not finish', x.error ?? `${x.hosts.length} machines, ${x.counts.critical + x.counts.high} serious findings. Open Remote servers, Network.`)
+      if (x.status !== 'cancelled') activity.push(x.status === 'done' ? 'success' : 'error', x.status === 'done' ? 'The network scan is done' : 'The network scan did not finish', x.error ?? `${x.hosts.length} ${x.hosts.length === 1 ? 'machine' : 'machines'}, ${x.counts.critical + x.counts.high} serious findings. Open Servers and network, Network scan.`)
     })
     return info
   })
@@ -2748,7 +2748,7 @@ function registerIpc(): void {
         serverLog.record(srv.name, 'Security scan', 'Weekly, read only')
         const x = await serverscans.startScan(srv, first, { run: async (c, ms) => { const o = await ssh.runScript(srv.id, null, keychain, c, ms); if (o.status !== 'ok') throw new Error('The server’s identity changed.'); return o.out }, ask: null, emit: (i) => send('server:scan-changed', i) }).done
         const fresh = x.findings.filter((f) => (f.state === 'new' || f.state === 'back') && (f.severity === 'critical' || f.severity === 'high'))
-        if (x.status === 'done' && x.previous && fresh.length) activity.push('error', `${fresh.length} new serious ${fresh.length === 1 ? 'problem' : 'problems'} on ${srv.name}`, `${fresh.slice(0, 3).map((f) => f.title).join('. ')}. Open Remote servers, ${srv.name}, Security.`)
+        if (x.status === 'done' && x.previous && fresh.length) activity.push('error', `${fresh.length} new serious ${fresh.length === 1 ? 'problem' : 'problems'} on ${srv.name}`, `${fresh.slice(0, 3).map((f) => f.title).join('. ')}. Open Servers and network, ${srv.name}, Security.`)
       } catch (e) {
         logError({ source: 'job', what: 'Weekly server scan', message: (e as Error).message })
       }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import SkillPicker from '../components/SkillPicker'
 import Omega, { OmegaFiles } from '../components/Omega'
-import { Bot, Download, FileText, FolderOpen, GitBranch, Globe2, KeyRound, Laptop, ListChecks, Package, FileArchive, Radar, RotateCcw, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
+import { Bot, Download, FileText, FolderOpen, GitBranch, Globe2, KeyRound, Laptop, ListChecks, Package, FileArchive, RotateCcw, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
 import type { PickedZip, ReviewFinding, ReviewerKind, ReviewerOption, AuditResult, GitHubRepo, ReviewFocus, ReviewInfo, ReviewResult } from '@shared/types'
 import { ReviewOwasp } from '../components/OwaspList'
 import SkillPacks, { PacksAsk } from '../components/SkillPacks'
@@ -53,9 +53,9 @@ const REVIEWER_ABOUT: Record<string, string> = {
 }
 
 export default function Security(): React.JSX.Element {
-  const { sites, settings, act, busy, llms, setPage, notify, reviewSite, setReviewSite, updateSettings } = useApp()
+  const { page, sites, settings, act, busy, llms, setPage, notify, reviewSite, setReviewSite, updateSettings } = useApp()
   const api = window.laramac
-  const [tab, setTab] = useState<'review' | 'scan' | 'domain' | 'deps'>(() => (sessionStorage.getItem('laramac.webTarget') ? 'scan' : 'review'))
+  const [tab, setTab] = useState<'review' | 'scan' | 'domain' | 'deps'>(page === 'webscan' ? 'scan' : page === 'domain' ? 'domain' : 'review')
   const [kind, setKind] = useState<SourceKind>('site')
   const [site, setSite] = useState('')
   const [repos, setRepos] = useState<GitHubRepo[] | null>(null)
@@ -189,20 +189,14 @@ export default function Security(): React.JSX.Element {
         title={tab === 'review' ? 'Code review' : tab === 'scan' ? 'Web scan' : tab === 'domain' ? 'Domain check' : 'Dependencies'}
         desc={tab === 'review' ? 'An AI reviewer reads your project with Laramac’s security skills and every scanner result, and tells you what to fix first. Nothing here changes your code.' : tab === 'scan' ? 'Tests a running site as a stranger and as the people who use it: who can open whose pages, what the address lets in, and what was left lying around. Only reads.' : tab === 'domain' ? 'Everything a stranger can learn about a domain: forgotten subdomains and test sites, what each one runs, old pages, and what the JavaScript and public files give away. Only reads.' : 'Every package your project uses, checked against public lists of known flaws.'}
       >
-        <div className="seg-tabs" role="tablist">
+        {(tab === 'review' || tab === 'deps') && <div className="seg-tabs" role="tablist">
           <button role="tab" aria-selected={tab === 'review'} onClick={() => setTab('review')}>
-            <ShieldCheck size={14} /> Code review
-          </button>
-          <button role="tab" aria-selected={tab === 'scan'} onClick={() => setTab('scan')}>
-            <Radar size={14} /> Web scan
-          </button>
-          <button role="tab" aria-selected={tab === 'domain'} onClick={() => setTab('domain')}>
-            <Globe2 size={14} /> Domain check
+            <ShieldCheck size={14} /> The code
           </button>
           <button role="tab" aria-selected={tab === 'deps'} onClick={() => setTab('deps')}>
-            <Package size={14} /> Dependencies
+            <Package size={14} /> Its packages
           </button>
-        </div>
+        </div>}
       </PageHead>
 
       {tab === 'review' ? (

@@ -108,7 +108,7 @@ export default function NetworkScan({ onAdd }: { onAdd: (s: SshServerInput) => v
                 <button className="ss-open" onClick={() => show(x.id)}>
                   <strong>{x.target}</strong>
                   <span className="hint">
-                    {when(x.createdAt)}. {x.status === 'failed' ? `Did not finish. ${x.error ?? ''}` : `${x.machines} machines${x.status === 'cancelled' ? ', stopped early' : ''}`}
+                    {when(x.createdAt)}. {x.status === 'failed' ? `Did not finish. ${x.error ?? ''}` : `${x.machines} ${x.machines === 1 ? 'machine' : 'machines'}${x.status === 'cancelled' ? ', stopped early' : ''}`}
                   </span>
                 </button>
                 <Sevs c={x.counts} />
@@ -269,7 +269,7 @@ function Machine({ h, found, on, onPick, onAdd }: { h: NetHost; found: NetFindin
                 className="btn btn-sm"
                 onClick={() => {
                   sessionStorage.setItem('laramac.webTarget', site.web!)
-                  setPage('security')
+                  setPage('webscan')
                 }}
               >
                 <ShieldCheck size={12} /> Web scan

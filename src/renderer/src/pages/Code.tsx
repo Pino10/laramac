@@ -20,6 +20,15 @@ export default function Code(): React.JSX.Element {
   const { act, busy, jobs, sites } = useApp()
   const api = window.laramac
   const [s, setS] = useState<IdeStatus | null>(null)
+  // What the last review of each site left open, so you know where to start.
+  const [open1, setOpen1] = useState<Record<string, { n: number; serious: number }>>({})
+  useEffect(() => {
+    void api.invoke('review:list').then((l) => {
+      const by: typeof open1 = {}
+      for (const r of l) if (r.folder && !by[r.folder]) by[r.folder] = { n: r.counts.critical + r.counts.high + r.counts.medium + r.counts.low, serious: r.counts.critical + r.counts.high }
+      setOpen1(by)
+    }).catch(() => undefined)
+  }, [api])
   useEffect(() => {
     void api.invoke('ide:status').then(setS)
   }, [api, jobs.length])
@@ -77,6 +86,11 @@ export default function Code(): React.JSX.Element {
                   <strong>{x.name}</strong>
                   <small>{x.path.replace(/^\/Users\/[^/]+/, '~')}</small>
                 </span>
+                {!!open1[x.path]?.n && (
+                  <span className="sev" data-sev={open1[x.path].serious ? 'high' : 'medium'} title="Found by its last review. They show on the lines they are about.">
+                    {open1[x.path].n} open
+                  </span>
+                )}
                 <ArrowUpRight size={15} className="code-site-go" />
               </button>
             ))}

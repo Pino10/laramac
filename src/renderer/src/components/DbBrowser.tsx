@@ -7,7 +7,7 @@ import AiPicker from './AiPicker'
 type Result = { columns: string[]; rows: string[][]; truncated: boolean }
 
 /** Tables of a MySQL or MariaDB database, and a read-only query box: no phpMyAdmin needed to look. */
-export default function DbBrowser({ engine, name }: { engine: 'mysql' | 'mariadb'; name: string }): React.JSX.Element {
+export default function DbBrowser({ engine, name }: { engine: 'mysql' | 'mariadb' | 'postgres'; name: string }): React.JSX.Element {
   const { act, busy } = useApp()
   const api = window.laramac
   const [tables, setTables] = useState<{ name: string; rows: string }[] | null>(null)
@@ -49,7 +49,7 @@ export default function DbBrowser({ engine, name }: { engine: 'mysql' | 'mariadb
     }
   }
   const open = (t: string): void => {
-    const q = `SELECT * FROM \`${t}\` LIMIT 100`
+    const q = engine === 'postgres' ? `SELECT * FROM ${t.split('.').map((x) => `"${x}"`).join('.')} LIMIT 100` : `SELECT * FROM \`${t}\` LIMIT 100`
     setSql(q)
     void run(q)
   }
@@ -89,7 +89,7 @@ export default function DbBrowser({ engine, name }: { engine: 'mysql' | 'mariadb
           </button>
         </div>
         <div className="hint" style={{ margin: '6px 2px 10px' }}>
-          Read-only: SELECT, SHOW, DESCRIBE and EXPLAIN. To change data, use phpMyAdmin or your app.
+          Read-only: SELECT, SHOW, DESCRIBE and EXPLAIN. To change data, use {engine === 'postgres' ? 'Adminer' : 'phpMyAdmin'} or your app.
         </div>
         {err && <div className="notice bad">{err}</div>}
         {res && (

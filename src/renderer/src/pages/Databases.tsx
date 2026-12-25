@@ -1,5 +1,6 @@
 import DbBrowser from '../components/DbBrowser'
 import DbCheckup from '../components/DbCheckup'
+import OtherDatabases from '../components/OtherDatabases'
 import DbVersions from '../components/DbVersions'
 import DbExtras, { BackupsFolderButton } from '../components/DbExtras'
 import { useCallback, useEffect, useState } from 'react'
@@ -203,6 +204,8 @@ export default function Databases(): React.JSX.Element {
           )
         })
       )}
+
+      <OtherDatabases />
 
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
         <BackupsFolderButton />

@@ -1,3 +1,4 @@
+import CareNav from '../components/CareNav'
 import { useEffect, useState } from 'react'
 import { ChevronDown, ChevronRight, ExternalLink, RefreshCw, ShieldAlert } from 'lucide-react'
 import type { ProjectPackage, ProjectPackages, TrialResult } from '@shared/types'
@@ -90,6 +91,7 @@ export default function Projects(): React.JSX.Element {
 
   return (
     <>
+      <CareNav />
       <PageHead title="Project packages" desc="The PHP and JavaScript packages each project uses, what is newer, and which have a security warning. Checking runs nothing in your projects.">
         <button className="btn btn-primary" disabled={!list?.length || !!progress} onClick={checkAll}>
           <RefreshCw size={14} /> {progress ? 'Checking…' : 'Check all'}

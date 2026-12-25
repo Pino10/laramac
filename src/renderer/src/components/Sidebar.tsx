@@ -1,13 +1,11 @@
 import { useEffect, useState } from 'react'
 import {
   HeartPulse,
-  ArrowDownToLine,
   ChevronDown,
   Database,
   FolderGit2,
   Send,
   Globe,
-  Package,
   LayoutDashboard,
   PanelLeftClose,
   PanelLeftOpen,
@@ -19,25 +17,35 @@ import {
   Rocket,
   ShieldCheck,
   Code2,
-  Boxes
+  Earth,
+  Radar
 } from 'lucide-react'
 import { useApp, type Page } from '../store'
+import { CARE } from './CareNav'
 import icon from '../assets/icon-128.png'
 
 type Item = { id: Page; label: string; icon: React.ReactNode; short?: string }
 type Group = { id: string; label: string | null; items: Item[] }
 
 const I = 17
-/** Grouped by what you are doing: run your stack, check it, ship it, and AI. */
+/** Grouped by what you are doing: make it, run it, check it. */
 export const GROUPS: Group[] = [
   {
     id: 'home',
     label: null,
     items: [
       { id: 'dashboard', label: 'Overview', icon: <LayoutDashboard size={I} /> },
-      { id: 'sites', label: 'Sites', icon: <Globe size={I} /> },
+      { id: 'sites', label: 'Sites', icon: <Globe size={I} /> }
+    ]
+  },
+  {
+    id: 'build',
+    label: 'Build',
+    items: [
       { id: 'starters', label: 'New project', icon: <Rocket size={I} /> },
-      { id: 'code', label: 'Laramac Code', icon: <SquareCode size={I} /> }
+      { id: 'code', label: 'Laramac Code', icon: <SquareCode size={I} /> },
+      { id: 'github', label: 'Git', icon: <FolderGit2 size={I} /> },
+      { id: 'api', label: 'API client', icon: <Send size={I} /> }
     ]
   },
   {
@@ -45,45 +53,31 @@ export const GROUPS: Group[] = [
     label: 'Run',
     items: [
       { id: 'services', label: 'Services', icon: <Layers size={I} /> },
-      { id: 'languages', label: 'Languages', icon: <Code2 size={I} /> },
-      { id: 'databases', label: 'Databases', icon: <Database size={I} /> }
+      { id: 'databases', label: 'Databases', icon: <Database size={I} /> },
+      { id: 'languages', label: 'Languages', icon: <Code2 size={I} /> }
     ]
   },
   {
     id: 'check',
-    label: 'Check',
+    label: 'Security',
     items: [
-      { id: 'security', label: 'Code review', icon: <ShieldCheck size={I} /> }
-    ]
-  },
-  {
-    id: 'ship',
-    label: 'Ship',
-    items: [
-      { id: 'github', label: 'Git', icon: <FolderGit2 size={I} /> },
-      { id: 'servers', label: 'Remote servers', icon: <Server size={I} /> },
-      { id: 'api', label: 'API client', icon: <Send size={I} /> }
-    ]
-  },
-  {
-    id: 'ai',
-    label: 'AI',
-    items: [
-      { id: 'tools', label: 'AI tools', icon: <Sparkles size={I} /> }
+      { id: 'security', label: 'Code review', icon: <ShieldCheck size={I} /> },
+      { id: 'webscan', label: 'Web scan', icon: <Radar size={I} /> },
+      { id: 'domain', label: 'Domain check', icon: <Earth size={I} /> },
+      { id: 'servers', label: 'Servers and network', icon: <Server size={I} /> }
     ]
   }
 ]
 
 const FOOT: Item[] = [
-  { id: 'projects', label: 'Project packages', short: 'Projects', icon: <Boxes size={16} /> },
-  { id: 'packages', label: 'Packages and disk space', short: 'Packages', icon: <Package size={16} /> },
-  { id: 'health', label: 'Health and backups', short: 'Health', icon: <HeartPulse size={16} /> },
-  { id: 'updates', label: 'Updates', icon: <ArrowDownToLine size={16} /> },
+  { id: 'tools', label: 'AI tools', short: 'AI', icon: <Sparkles size={16} /> },
+  { id: 'updates', label: 'Updates, health and backups', short: 'Upkeep', icon: <HeartPulse size={16} /> },
   { id: 'settings', label: 'Settings', icon: <SettingsIcon size={16} /> }
 ]
+const UPKEEP: Page[] = ['updates', 'health', 'projects', 'packages']
 
 /** Kept for the command bar: every page, grouped. */
-export const NAV: Item[][] = [...GROUPS.map((g) => g.items), FOOT]
+export const NAV: Item[][] = [...GROUPS.map((g) => g.items), [FOOT[0], ...CARE, FOOT[2]]]
 /** ⌘1 to ⌘9 follow the order on screen. */
 export const PAGE_ORDER: Page[] = NAV.flat().map((i) => i.id)
 
@@ -154,7 +148,7 @@ export default function Sidebar(): React.JSX.Element {
       data-tour={it.id}
       data-tip={slim ? it.label : undefined}
       aria-label={slim ? it.label : undefined}
-      aria-current={page === it.id || (it.id === 'tools' && page === 'assistant') || (it.id === 'languages' && page === 'php') ? 'page' : undefined}
+      aria-current={page === it.id || (it.id === 'languages' && page === 'php') ? 'page' : undefined}
       onClick={() => setPage(it.id)}
     >
       <span className="nav-icon">{it.icon}</span>
@@ -213,12 +207,12 @@ export default function Sidebar(): React.JSX.Element {
               data-tour={it.id}
               data-tip={it.label}
               aria-label={it.label}
-              aria-current={page === it.id ? 'page' : undefined}
+              aria-current={page === it.id || (it.id === 'updates' && UPKEEP.includes(page)) || (it.id === 'tools' && page === 'assistant') ? 'page' : undefined}
               onClick={() => setPage(it.id)}
             >
               {it.icon}
               <span className="foot-word nav-label">{it.short ?? it.label}</span>
-              {it.id === 'updates' && (update || !!updates?.items.length) && <span className="nav-dot" aria-label="Updates available" />}
+              {it.id === 'updates' && (!!update || !!updates?.items.length) && <span className="nav-dot" aria-label="Updates available" />}
             </button>
           ))}
         </div>
