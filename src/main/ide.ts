@@ -20,6 +20,7 @@ import { homedir, tmpdir } from 'os'
 import { join } from 'path'
 import { dirs } from './paths'
 import { downloadFile, extract, removeQuarantine, sha256File } from './download'
+import { scannerPath } from './scanners'
 import { runtimeEnv } from './runtimes'
 import { githubApi } from './seckit/ghapi'
 import { getSettings } from './settings'
@@ -372,7 +373,7 @@ export function writeLaunch(): void {
     laramac: app.getVersion(),
     bin: bin(),
     args: serverArgs({ port: '{port}', dataDir: dataDir(), extDir: extDir() }),
-    env: launchEnv({ ...process.env, ...runtimeEnv() }, { LARAMAC_SKILL_DIRS: skillDirs.join(':'), LARAMAC_COMPOSER_BIN: join(dirs.root(), 'composer', 'vendor', 'bin') }),
+    env: launchEnv({ ...process.env, ...runtimeEnv() }, { LARAMAC_SKILL_DIRS: skillDirs.join(':'), LARAMAC_COMPOSER_BIN: join(dirs.root(), 'composer', 'vendor', 'bin'), LARAMAC_OPENGREP: scannerPath('opengrep') }),
     look: currentLook(),
     appearance: modeSetting(),
     theme: accentBuild(isAccent(getSettings().accent) ? (getSettings().accent as Accent) : 'blue', currentLook()),

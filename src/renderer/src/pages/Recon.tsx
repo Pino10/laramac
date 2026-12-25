@@ -13,7 +13,8 @@ function clock(ms: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
-export default function Recon(): React.JSX.Element {
+/** The domain check. Embedded, the page around it already has the title. */
+export default function Recon({ embedded = false }: { embedded?: boolean }): React.JSX.Element {
   const { act, busy, settings, updateSettings } = useApp()
   const api = window.laramac
   const [list, setList] = useState<ReconInfo[]>([])
@@ -38,7 +39,7 @@ export default function Recon(): React.JSX.Element {
 
   return (
     <>
-      <PageHead title="Recon" desc="Map what a domain exposes: subdomains, live hosts and what they run, old URLs, JavaScript source maps, endpoints, keys and files that should not be public. Read-only: nothing is attacked." />
+      {!embedded && <PageHead title="Recon" desc="Map what a domain exposes: subdomains, live hosts and what they run, old URLs, JavaScript source maps, endpoints, keys and files that should not be public. Read-only: nothing is attacked." />}
       <div className="sec-form glass">
         <div className="field">
           <label htmlFor="rc-target">Domain</label>
@@ -113,14 +114,14 @@ export default function Recon(): React.JSX.Element {
               }
             }}
           >
-            <Radar size={14} /> Start recon
+            <Radar size={14} /> Start the check
           </button>
         </div>
       </div>
 
       {list.length > 0 && (
         <>
-          <h2 className="section-title">Recon sessions</h2>
+          <h2 className="section-title">Past checks</h2>
           <div className="panel">
             {list.map((r) => (
               <button key={r.id} className="ms-row link-row" style={{ width: '100%' }} onClick={() => setOpen(r.id)}>
@@ -195,23 +196,23 @@ function ReconView({ id, info, onBack }: { id: string; info?: ReconInfo; onBack:
   const findings = onlyProven ? allFindings.filter((f) => f.confidence === 'confirmed') : allFindings
   if (!d) return <div className="empty dim">Opening…</div>
   const done = s.steps.filter((x) => x.status !== 'waiting' && x.status !== 'running').length
-  const total = Math.max(s.steps.length, s.depth === 'passive' ? 4 : 8)
+  const total = Math.max(s.steps.length, s.depth === 'passive' ? 6 : 12)
 
   return (
     <>
       <button className="link" onClick={onBack} style={{ marginBottom: 10 }}>
-        <ArrowLeft size={14} /> All recon
+        <ArrowLeft size={14} /> All domain checks
       </button>
-      <PageHead title={s.domain} desc={`${s.depth} recon · ${new Date(s.createdAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}`}>
+      <PageHead title={s.domain} desc={`${s.depth} check · ${new Date(s.createdAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}`}>
         {running ? (
           <button className="btn danger-text" onClick={() => act('rc-stop', () => api.invoke('recon:cancel', id))}>
             <Square size={13} /> Stop
           </button>
         ) : (
           <>
-            {(['urls', 'csv', 'markdown'] as const).map((k) => (
-              <button key={k} className="btn btn-sm" title={k === 'urls' ? 'Every URL found, one per line: paste it into Burp Suite’s target list' : undefined} onClick={() => void act(`rc-exp-${k}`, () => api.invoke('recon:export', id, k))}>
-                <Download size={12} /> {k === 'urls' ? 'URLs for Burp' : k === 'csv' ? 'CSV' : 'Report'}
+            {(['pdf', 'docx', 'urls', 'csv', 'markdown'] as const).map((k) => (
+              <button key={k} className={k === 'pdf' ? 'btn btn-sm btn-primary' : 'btn btn-sm'} title={k === 'urls' ? 'Every URL found, one per line: paste it into Burp Suite’s target list' : undefined} onClick={() => void act(`rc-exp-${k}`, () => api.invoke('recon:export', id, k))}>
+                <Download size={12} /> {k === 'urls' ? 'URLs for Burp' : k === 'csv' ? 'CSV' : k === 'pdf' ? 'Report (PDF)' : k === 'docx' ? 'Word' : 'Markdown'}
               </button>
             ))}
           <button
@@ -347,7 +348,7 @@ function ReconView({ id, info, onBack }: { id: string; info?: ReconInfo; onBack:
 
       {tab === 'js' && (
         <div className="panel">
-          {d.js.length === 0 && <div className="empty dim">No scripts were read{s.depth === 'passive' ? ' in a passive recon' : ''}.</div>}
+          {d.js.length === 0 && <div className="empty dim">No scripts were read{s.depth === 'passive' ? ' in a passive check' : ''}.</div>}
           {d.js
             .slice()
             .sort((a, b) => Number(!!b.sourceMap) - Number(!!a.sourceMap) || b.secrets.length - a.secrets.length)
@@ -392,7 +393,7 @@ function ReconView({ id, info, onBack }: { id: string; info?: ReconInfo; onBack:
 
       {tab === 'report' && (
         <div className="panel" style={{ padding: 18 }}>
-          {d.report ? <pre className="report-md">{d.report.replace(/```json[\s\S]*?```\s*$/, '')}</pre> : <div className="empty dim">{s.reviewer === 'none' ? 'No AI write-up was asked for. Start another recon with an AI chosen.' : running ? 'The AI writes this at the end.' : 'The AI write-up did not finish (see the steps).'}</div>}
+          {d.report ? <pre className="report-md">{d.report.replace(/```json[\s\S]*?```\s*$/, '')}</pre> : <div className="empty dim">{s.reviewer === 'none' ? 'No AI write-up was asked for. Start another check with an AI chosen.' : running ? 'The AI writes this at the end.' : 'The AI write-up did not finish (see the steps).'}</div>}
         </div>
       )}
     </>
@@ -412,7 +413,7 @@ function Changes({ d }: { d: ReconDiff }): React.JSX.Element {
   const any = items.some(([, v]) => v.length)
   return (
     <div className="panel pad" style={{ marginBottom: 14 }}>
-      <div className="row-title">Since the last recon{d.since ? ` (${new Date(d.since).toLocaleDateString('en-GB', { dateStyle: 'medium' })})` : ''}</div>
+      <div className="row-title">Since the last check{d.since ? ` (${new Date(d.since).toLocaleDateString('en-GB', { dateStyle: 'medium' })})` : ''}</div>
       {!any && <div className="hint">Nothing changed.</div>}
       <div className="changes">
         {items

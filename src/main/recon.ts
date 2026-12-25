@@ -20,6 +20,7 @@ import { chatWithLlm } from './models'
 import { runtimeEnv, shaFor } from './runtimes'
 import { downloadFile, extract, removeQuarantine, sha256File, USER_AGENT } from './download'
 import { getSettings } from './settings'
+import { mailFindings, outsideReportHtml, pageFindings, plainHttpFindings } from './outside'
 
 export const reconDir = (): string => join(dirs.root(), 'recon')
 const SAFE_ID = /^[a-z0-9-]{8,80}$/
@@ -72,6 +73,17 @@ export function reconDetail(id: string): ReconDetail {
     urls: r?.urls.length ?? 0,
     report: existsSync(join(d, 'report.md')) ? readFileSync(join(d, 'report.md'), 'utf8') : undefined
   }
+}
+
+/** The report to hand over, as a page on disk for turning into Word or PDF. */
+export function reconReportFile(id: string): string {
+  const d = reconDetail(id)
+  if (d.status === 'running') throw new Error('Wait until the check has finished.')
+  const f = join(dirOf(id), 'result.json')
+  const pages = existsSync(f) ? ((JSON.parse(readFileSync(f, 'utf8')) as ReconResult).pages ?? []) : []
+  const out = join(dirOf(id), 'report.html')
+  writeFileSync(out, outsideReportHtml(d, pages))
+  return out
 }
 
 export function deleteRecon(id: string): void {
@@ -180,6 +192,32 @@ async function run(info: ReconInfo, req: ReconRequest, emit: Emit, line: Line): 
         })
     })
     const findings: ReconFindingInfo[] = result.findings.map((f) => ({ ...f }))
+    const extra = async (sid: string, label: string, fn: () => Promise<string>): Promise<void> => {
+      if (r.cancelled) return
+      const s = stepOf(sid, label)
+      Object.assign(s, { status: 'running', startedAt: new Date().toISOString() })
+      push()
+      try {
+        Object.assign(s, { detail: await fn(), status: 'done' })
+      } catch (e) {
+        Object.assign(s, { status: 'failed', detail: (e as Error).message.slice(0, 200) })
+      }
+      s.ms = Date.now() - new Date(s.startedAt!).getTime()
+      push()
+    }
+    // A .test name lives only on this Mac: it has no public mail records.
+    if (!isLocalDomain(info.domain))
+      await extra('mail', 'Check whether strangers can send e-mail in its name (SPF, DMARC, MTA-STS, CAA)', async () => {
+        const m = await mailFindings(info.domain)
+        findings.push(...m.findings)
+        return m.note
+      })
+    if (req.depth !== 'passive')
+      await extra('visitors', 'Check how the pages protect visitors (headers, cookies, plain http)', async () => {
+        const f = [...pageFindings(result.pages ?? []), ...(isLocalDomain(info.domain) ? [] : await plainHttpFindings(result.hosts, fetch, () => r.cancelled))]
+        findings.push(...f)
+        return f.length ? `${f.length} to look at` : 'Nothing stood out'
+      })
     writeFileSync(join(d, 'result.json'), JSON.stringify({ ...result, findings }))
     Object.assign(info, { hosts: result.hosts.length, live: result.hosts.filter((h) => h.live).length, scripts: result.js.length, sourceMaps: result.js.filter((j) => j.sourceMap).length, endpoints: result.endpoints.length })
     info.counts = count(findings)
@@ -190,7 +228,7 @@ async function run(info: ReconInfo, req: ReconRequest, emit: Emit, line: Line): 
       Object.assign(s, { status: 'running', startedAt: new Date().toISOString() })
       push()
       try {
-        const report = await aiReport(result, req.reviewer, d, r, (t) => line(info.id, t))
+        const report = await aiReport({ ...result, findings: findings as ReconResult['findings'] }, req.reviewer, d, r, (t) => line(info.id, t))
         writeFileSync(join(d, 'report.md'), report)
         applyVerdicts(report, findings)
         writeFileSync(join(d, 'result.json'), JSON.stringify({ ...result, findings }))

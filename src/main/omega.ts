@@ -11,7 +11,7 @@ import { dirname, join, resolve, sep } from 'path'
 import type { OmegaProgress, ReviewInfo, ReviewResult } from '../shared/types'
 import { findCli } from './aitools'
 import { dirs } from './paths'
-import { countFindings, hasMacsec, listSourceFiles, macsecScan, mySkillsDir, readReview, reviewsDir, scanSecrets, slugOf } from './review'
+import { countFindings, listSourceFiles, mySkillsDir, readReview, reviewsDir, scanSecrets, slugOf } from './review'
 import { managedBinDirs, runtimeEnv, runtimesRoot } from './runtimes'
 import { changedFiles, treeSignature } from './seckit/deepaudit'
 import { modelArgs, type ModelChoice } from './seckit/modelplan'
@@ -19,6 +19,7 @@ import { explainFailure, localModelEnv, type LocalModel } from './seckit/reviewe
 import { detectStack } from './seckit/skillplan'
 import { skillText } from './seckit/skills'
 import { compareVersions } from './versions'
+import { scanCode } from './scanners'
 import { copyRule, huntPrompt, liveLine, maskable, maskText, mergeOmega, omegaArgs, omegaEnv, omegaSettings, provePrompt, readJson, recheckPrompt, type OmegaResult } from './omegacore'
 import { omegaCounts, omegaFixGuideHtml, omegaMarkdown, omegaReportHtml, testPackReadme } from './omegareport'
 
@@ -282,7 +283,7 @@ export async function runOmega(o: OmegaRun, update: (p: number | null, l?: strin
       if (existsSync(join(old, 'tests'))) cpSync(join(old, 'tests'), join(work, 'previous', 'tests'), { recursive: true })
       retestOf = list.findings.length || list.fixed ? new Date(statSync(join(old, 'findings.json')).mtimeMs).toLocaleDateString('en-GB', { dateStyle: 'long' }) : undefined
     }
-    const scanned = o.scanners !== false && hasMacsec() ? await macsecScan(o.root, (l) => push({}, l)) : []
+    const scan = o.scanners === false ? null : await scanCode(o.root, (l) => push({}, l))
 
     const rt = runtimeEnv()
     const extra = databasePath()
@@ -315,7 +316,7 @@ export async function runOmega(o: OmegaRun, update: (p: number | null, l?: strin
     }
     const names = { name: o.name, previous: !!o.retest }
     const method = `Method notes to follow:\n${skillText(['untrusted-content-guard', 'review-vectors', 'security-code-review', 'false-positive-check'], [join(mySkillsDir(), 'skills')])}`
-    await phase('hunt', 12, 'Reading everything and listing what could be wrong', huntPrompt({ ...names, stack: detectStack(o.root), scanners: scanned, skills: method }))
+    await phase('hunt', 12, 'Reading everything and listing what could be wrong', huntPrompt({ ...names, stack: detectStack(o.root), scanners: scan?.lines ?? [], skills: method }))
     if (!Array.isArray(readJson(join(work, 'candidates.json')))) throw new Error(`${who} read the project but left no list to test. Start it again; if it keeps happening, choose Claude as the reviewer.`)
     const proved = await phase('prove', 35, 'Running the copy and attacking it', provePrompt(names))
     if (!Array.isArray(readJson(join(work, 'findings.json')))) copyFileSync(join(work, 'candidates.json'), join(work, 'findings.json'))
@@ -326,7 +327,7 @@ export async function runOmega(o: OmegaRun, update: (p: number | null, l?: strin
     if (proved || !cancelled) await phase('recheck', 70, 'A second reviewer repeats every test and tries to prove it wrong', recheckPrompt(names))
 
     step('report', 94, 'Checking the evidence and writing the report')
-    const r = mergeOmega(work, o.root, !!o.retest)
+    const r = mergeOmega(work, o.root, !!o.retest, scan ?? undefined)
     r.problems.unshift(...problems)
     const changed = changedFiles(before, treeSignature(o.root))
     if (changed.length) r.problems.unshift(`These files in your project changed while the review ran: ${changed.slice(0, 8).join(', ')}${changed.length > 8 ? ` and ${changed.length - 8} more` : ''}. Omega cannot write there, so this is usually you or another program at work; the review covers how they were at the start.`)

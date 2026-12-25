@@ -19,6 +19,7 @@ import { dirs } from './paths'
 import { chatWithLlm } from './models'
 import { findCli } from './aitools'
 import { runtimeEnv } from './runtimes'
+import { scanCode, type ScanOutcome } from './scanners'
 
 export const reviewsDir = (): string => join(dirs.root(), 'reviews')
 export const reviewSourcesDir = (): string => join(reviewsDir(), 'src')
@@ -166,55 +167,6 @@ export function skillPlan(root: string | null): { items: SkillItem[]; stack: Sta
 
 export const skillList = (): string[] => [...Object.keys(SKILLS), ...skillNames(join(mySkillsDir(), 'skills'))]
 
-// ---------------------------------------------------------------- MacSec's scanners, when MacSec is installed
-
-const macsecBin = (n: string): string => join(homedir(), 'MacSec', 'tools', 'bin', n)
-export const hasMacsec = (): boolean => existsSync(macsecBin('semgrep')) || existsSync(macsecBin('gitleaks'))
-
-function runFile(bin: string, args: string[], cwd: string, timeoutMs: number): Promise<string> {
-  const home = join(homedir(), 'MacSec', 'tools', 'home')
-  mkdirSync(join(home, 'tmp'), { recursive: true })
-  return new Promise((resolve) =>
-    execFile(bin, args, { cwd, timeout: timeoutMs, maxBuffer: 200 * 1024 * 1024, env: { PATH: `${dirname(bin)}:/usr/bin:/bin`, HOME: home, TMPDIR: join(home, 'tmp'), SEMGREP_SEND_METRICS: 'off', NO_COLOR: '1', ...Object.fromEntries(['HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'SSL_CERT_FILE'].filter((k) => process.env[k]).map((k) => [k, process.env[k] as string])) } }, (_e, out) => resolve(String(out)))
-  )
-}
-
-/** Semgrep, Gitleaks and OSV-Scanner from MacSec's folder: a list the AI reviewer then checks. */
-export async function macsecScan(root: string, onLine: (l: string) => void): Promise<string[]> {
-  const out: string[] = []
-  if (existsSync(macsecBin('semgrep'))) {
-    onLine('Semgrep (from MacSec) is reading the code')
-    try {
-      const j = JSON.parse(await runFile(macsecBin('semgrep'), ['scan', '--config', 'p/default', '--config', 'p/secrets', '--json', '--quiet', '--metrics', 'off', '--timeout', '20', '.'], root, 20 * 60_000)) as { results?: { path: string; start: { line: number }; check_id: string; extra: { severity: string; message: string } }[] }
-      for (const r of (j.results ?? []).slice(0, 80)) out.push(`[Semgrep ${r.extra.severity}] ${r.path}:${r.start.line} ${r.check_id.split('.').pop()}: ${r.extra.message.split('\n')[0].slice(0, 160)}`)
-    } catch {
-      // No usable report.
-    }
-  }
-  if (existsSync(macsecBin('gitleaks'))) {
-    onLine('Gitleaks (from MacSec) is looking for keys')
-    const report = join(reviewsDir(), `gitleaks-${randomBytes(4).toString('hex')}.json`)
-    mkdirSync(reviewsDir(), { recursive: true })
-    await runFile(macsecBin('gitleaks'), ['dir', '.', '--report-format', 'json', '--report-path', report, '--no-banner', '--redact', '--exit-code', '0', '--log-level', 'error'], root, 10 * 60_000)
-    try {
-      for (const g of (JSON.parse(readFileSync(report, 'utf8')) as { File: string; StartLine: number; Description: string }[]).slice(0, 40)) out.push(`[Gitleaks] ${g.File}:${g.StartLine} ${g.Description}`)
-    } catch {
-      // Nothing found.
-    }
-    rmSync(report, { force: true })
-  }
-  if (existsSync(macsecBin('osv-scanner'))) {
-    onLine('OSV-Scanner (from MacSec) is checking packages')
-    try {
-      const j = JSON.parse(await runFile(macsecBin('osv-scanner'), ['scan', 'source', '-r', '--format', 'json', '.'], root, 10 * 60_000)) as { results?: { packages?: { package: { name: string; version: string }; vulnerabilities?: { id: string; summary?: string }[] }[] }[] }
-      for (const r of j.results ?? []) for (const p of r.packages ?? []) for (const v of (p.vulnerabilities ?? []).slice(0, 3)) out.push(`[OSV] ${p.package.name} ${p.package.version}: ${v.id} ${v.summary ?? ''}`.slice(0, 200))
-    } catch {
-      // No lock files.
-    }
-  }
-  return out.slice(0, 160)
-}
-
 // ---------------------------------------------------------------- Any agent CLI
 
 export function runAgent(bin: string, args: string[], env: Record<string, string>, cwd: string, onLine: (l: string) => void, timeoutMs: number): Promise<string> {
@@ -348,7 +300,8 @@ export async function runReview(o: { models?: ModelChoice; root: string; name: s
   const files = listSourceFiles(o.root)
   update(10, 'Looking for leaked keys and passwords')
   const secrets = scanSecrets(o.root, files)
-  const scanned = o.scanners && hasMacsec() ? await macsecScan(o.root, (l) => update(20, l)) : []
+  const scan: ScanOutcome | null = o.scanners ? await scanCode(o.root, (l) => update(20, l)) : null
+  const scanned = scan?.lines ?? []
   let session: string | undefined
   let skills = skillList()
   let report: string
@@ -397,7 +350,7 @@ export async function runReview(o: { models?: ModelChoice; root: string; name: s
       if (skillDir) rmSync(skillDir, { recursive: true, force: true })
     }
   }
-  if (scanned.length) report += `\n\n## What the scanners reported\n${scanned.map((s) => `- ${s}`).join('\n')}`
+  if (scan) report += `\n\n## What the scanners reported\n${[...scan.ran.map((x) => `- ${x.name}: ${x.result}`), ...scanned.map((s) => `- ${s}`), ...scan.problems.map((p) => `- ${p}`)].join('\n') || '- Nothing.'}`
   const secretMd = secrets.length
     ? `\n\n## Keys and passwords in files\n${secrets.map((s) => `- ${s.kind} in \`${s.file}:${s.line}\``).join('\n')}\n\nMove them to environment variables and rotate any that were ever pushed.`
     : ''

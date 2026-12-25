@@ -751,7 +751,7 @@ function registerIpc(): void {
     await jobs.run('Getting the Laramac Code app', (u) => installApp(u))
     return ideStatus()
   })
-  handle('macsec:status', () => ({ installed: existsSync('/Applications/MacSec.app') || existsSync(join(homedir(), 'Applications', 'MacSec.app')) || review.hasMacsec() }))
+  handle('macsec:status', () => ({ installed: existsSync('/Applications/MacSec.app') || existsSync(join(homedir(), 'Applications', 'MacSec.app')) }))
   handle('editors:choose-app', async () => {
     if (!mainWindow) return null
     const r = await dialog.showOpenDialog(mainWindow, { title: 'Choose the app to open your code with', buttonLabel: 'Use this app', defaultPath: '/Applications', properties: ['openFile'], filters: [{ name: 'Apps', extensions: ['app'] }] })
@@ -1154,6 +1154,16 @@ function registerIpc(): void {
     if (v && compareVersions(v, omega.OMEGA_MIN_CLAUDE) < 0) return { ok: false, note: `Omega needs Claude Code ${omega.OMEGA_MIN_CLAUDE} or newer. You have ${v}: update it on the Updates page.` }
     return { ok: true, note: v ? `Claude Code ${v}` : '' }
   })
+  /** A hidden window with no scripts, only to turn a report page into a PDF. */
+  const htmlToPdf = async (html: string, to: string): Promise<void> => {
+    const w = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false } })
+    try {
+      await w.loadFile(html)
+      writeFileSync(to, await w.webContents.printToPDF({ pageSize: 'A4', printBackground: true, margins: { top: 0.8, bottom: 0.8, left: 0.8, right: 0.8 } }))
+    } finally {
+      w.destroy()
+    }
+  }
   handle('omega:export', async (id, what) => {
     const info = review.listReviews().find((r) => r.id === id && r.omega)
     if (!info || !['pdf', 'docx', 'fix-pdf', 'fix-docx', 'pack'].includes(String(what))) throw new ValidationError('That Omega review is gone.')
@@ -1166,16 +1176,7 @@ function registerIpc(): void {
     else {
       const html = omega.omegaFile(info.id, fix ? 'fix-guide' : 'report')
       if (ext === 'docx') await omega.htmlToDocx(html, res.filePath)
-      else {
-        // A hidden window with no scripts and no network, only to turn the page into a PDF.
-        const w = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false } })
-        try {
-          await w.loadFile(html)
-          writeFileSync(res.filePath, await w.webContents.printToPDF({ pageSize: 'A4', printBackground: true, margins: { top: 0.8, bottom: 0.8, left: 0.8, right: 0.8 } }))
-        } finally {
-          w.destroy()
-        }
-      }
+      else await htmlToPdf(html, res.filePath)
     }
     shell.showItemInFolder(res.filePath)
     return res.filePath
@@ -2003,6 +2004,15 @@ function registerIpc(): void {
   })
   handle('recon:export', async (id, kind) => {
     const d = recon.reconDetail(String(id))
+    if (kind === 'pdf' || kind === 'docx') {
+      const html = recon.reconReportFile(d.id)
+      const to = await dialog.showSaveDialog(mainWindow!, { title: 'Save the report', defaultPath: join(app.getPath('downloads'), `${d.domain} external assessment.${kind}`) })
+      if (to.canceled || !to.filePath) return null
+      if (kind === 'docx') await omega.htmlToDocx(html, to.filePath)
+      else await htmlToPdf(html, to.filePath)
+      shell.showItemInFolder(to.filePath)
+      return to.filePath
+    }
     const ext = kind === 'csv' ? 'csv' : kind === 'urls' ? 'txt' : 'md'
     const r = await dialog.showSaveDialog(mainWindow!, { title: 'Export the recon', defaultPath: join(app.getPath('downloads'), `recon-${d.domain}${kind === 'urls' ? '-urls' : ''}.${ext}`) })
     if (r.canceled || !r.filePath) return null
@@ -2901,7 +2911,7 @@ function registerIpc(): void {
   const mcpTools: McpTool[] = [
     {
       name: 'start_code_review',
-      description: 'Starts a read-only security code review of a local site with Laramac (Claude Code, Claude Code on the local model, Codex, Gemini CLI, CodeRabbit or the local model), with MacSec scanners when installed. Returns when the report is ready; read it with read_code_review.',
+      description: 'Starts a read-only security code review of a local site with Laramac (Claude Code, Claude Code on the local model, Codex, Gemini CLI, CodeRabbit or the local model), with Laramac’s own scanners first. Returns when the report is ready; read it with read_code_review.',
       inputSchema: { type: 'object', properties: { site: { type: 'string' }, reviewer: { type: 'string', enum: ['claude', 'claude-local', 'codex', 'gemini', 'coderabbit', 'model'] }, focus: { type: 'string', enum: ['security', 'bugs', 'all'] } }, required: ['site'] },
       writes: true,
       run: async (a) => {

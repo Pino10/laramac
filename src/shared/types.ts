@@ -1234,7 +1234,7 @@ export interface ReviewRequest {
   /** Omega: tests a private copy of the project. Retest names an earlier Omega review. */
   omega?: { consent: boolean; downloads: boolean; retest?: string }
   focus: ReviewFocus
-  /** Run MacSec's scanners first (Semgrep, Gitleaks, OSV-Scanner) when MacSec is installed. */
+  /** Run Laramac's own scanners first (Opengrep, Betterleaks, OSV-Scanner). */
   scanners?: boolean
   /** The skills to load (ids from review:skill-plan). Left out: the recommended ones. */
   skills?: string[]
@@ -1590,7 +1590,7 @@ export interface Channels {
   'review:reviewers': { args: []; result: ReviewerOption[] }
   'recon:start': { args: [ReconRequest]; result: ReconInfo }
   'recon:diff': { args: [string]; result: ReconDiff }
-  'recon:export': { args: [string, 'csv' | 'urls' | 'markdown']; result: string | null }
+  'recon:export': { args: [string, 'csv' | 'urls' | 'markdown' | 'pdf' | 'docx']; result: string | null }
   'health:check': { args: []; result: HealthIssue[] }
   'health:fix': { args: [string]; result: HealthIssue[] }
   'site:facts': { args: [string]; result: SiteFacts }
