@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { IDE_EXTENSIONS, extensionsFor, ideSettings } from '../src/main/idecore'
+import { PACKS } from '../src/main/idepacks'
 import { TOUR } from '../src/renderer/src/components/Tour'
 import { SKILLS } from '../src/main/seckit/skills'
 
@@ -22,7 +23,7 @@ describe('Laramac Code: a lighter start', () => {
     for (const id of extras) expect(extensionsFor(['python', 'go', 'rust', 'node', 'laravel'])).not.toContain(id)
   })
   it('every extension has a group', () => {
-    for (const e of IDE_EXTENSIONS) expect(['core', 'python', 'go', 'rust', 'extra']).toContain(e.group)
+    for (const e of IDE_EXTENSIONS) expect(['core', 'extra', ...PACKS]).toContain(e.group)
   })
   it('a project’s own code only runs in a folder you trust', () => {
     const s = ideSettings({ font: 'system', fontSize: 14, appearance: 'auto' } as never)

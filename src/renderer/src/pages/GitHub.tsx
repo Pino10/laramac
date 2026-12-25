@@ -6,6 +6,7 @@ import { useApp } from '../store'
 import { PageHead, SubPage } from '../ui'
 import Azure from './Azure'
 import AfterClone from '../components/AfterClone'
+import GitNow, { useGitWorking } from '../components/GitNow'
 
 const ago = (iso: string): string => {
   const d = (Date.now() - new Date(iso).getTime()) / 1000
@@ -17,21 +18,12 @@ const ago = (iso: string): string => {
 
 /** GitHub and Azure DevOps, one tab each. */
 export default function Repositories(): React.JSX.Element {
-  const [host, setHost] = useState<'github' | 'azure'>(() => {
-    try {
-      return localStorage.getItem('laramac.repoHost') === 'azure' ? 'azure' : 'github'
-    } catch {
-      return 'github'
-    }
-  })
-  const pick = (h: 'github' | 'azure'): void => {
-    setHost(h)
-    try {
-      localStorage.setItem('laramac.repoHost', h)
-    } catch {
-      // Remembering the tab is only a convenience.
-    }
-  }
+  // The tab follows the project you are working on, until you choose one yourself on this visit.
+  const [picked, setPicked] = useState<'github' | 'azure' | null>(null)
+  const working = useGitWorking()
+  const last = working?.find((w) => w.host === 'github' || w.host === 'azure')?.host as 'github' | 'azure' | undefined
+  const host = picked ?? last ?? 'github'
+  const pick = (h: 'github' | 'azure'): void => setPicked(h)
   return (
     <>
       <PageHead title="Git" desc="Your repositories on GitHub and Azure DevOps: clone them into your projects folder, and push your sites.">
@@ -44,7 +36,8 @@ export default function Repositories(): React.JSX.Element {
           </button>
         </div>
       </PageHead>
-      <SubPage.Provider value={true}>{host === 'github' ? <GitHub /> : <Azure />}</SubPage.Provider>
+      {working && <GitNow list={working} />}
+      {(picked || working) && <SubPage.Provider value={true}>{host === 'github' ? <GitHub /> : <Azure />}</SubPage.Provider>}
     </>
   )
 }

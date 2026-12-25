@@ -105,8 +105,9 @@ export default function StackMap(): React.JSX.Element {
         col: 0,
         name: site.name,
         meta: site.domain,
-        status: webLive ? 'running' : 'stopped',
-        live: webLive && phpRunning,
+        // A site with its own dev server is up only when that server is.
+        status: webLive && (!site.dev || site.dev.running) ? 'running' : 'stopped',
+        live: webLive && (site.dev ? site.dev.running : phpRunning),
         onClick: () => void api.invoke('sites:open-url', site.secure ? site.httpsUrl : site.url)
       })
     }

@@ -110,6 +110,55 @@ function parseAiFindings(text, root) {
   return []
 }
 
+/**
+ * The findings of the last Omega review of this folder, at the line where the code is now. The line may
+ * have moved since the review, so the code itself is looked for nearby. Gone: it is said to be changed.
+ */
+function omegaFindings(reviews, root) {
+  const read = (f) => {
+    try {
+      return JSON.parse(fs.readFileSync(f, 'utf8'))
+    } catch {
+      return null
+    }
+  }
+  let names = []
+  try {
+    names = fs.readdirSync(reviews).filter((n) => /^[a-z0-9-]+\.json$/.test(n))
+  } catch {
+    return null
+  }
+  const last = names.map((n) => read(path.join(reviews, n))).filter((r) => r && r.omega && r.folder === root).sort((a, b) => String(b.at).localeCompare(String(a.at)))[0]
+  if (!last) return null
+  const r = read(path.join(reviews, `${last.id}.omega`, 'findings.json'))
+  if (!r || !Array.isArray(r.findings)) return null
+  const items = []
+  r.findings.forEach((f, i) => {
+    if (!f.file || path.isAbsolute(f.file) || f.file.split('/').includes('..') || (last.triage && last.triage[i])) return
+    const file = path.join(root, f.file)
+    let line = f.line || 1
+    let changed = false
+    const was = /^\d+: ?(.*)$/.exec(String(f.code || '').split('\n')[0])
+    if (was && was[1].trim()) {
+      let lines = []
+      try {
+        lines = fs.readFileSync(file, 'utf8').split('\n')
+      } catch {
+        return
+      }
+      const want = was[1].trim()
+      let best = -1
+      lines.forEach((l, n) => {
+        if (l.trim().slice(0, 380) === want.slice(0, 380) && (best < 0 || Math.abs(n + 1 - f.line) < Math.abs(best - f.line))) best = n + 1
+      })
+      if (best > 0) line = best
+      else changed = true
+    }
+    items.push({ file, line, severity: changed ? 'info' : f.severity === 'critical' || f.severity === 'high' ? 'error' : f.severity === 'medium' ? 'warning' : 'info', message: `${f.id}: ${f.title}${changed ? '\nThis code changed since the review. Retest with Omega to see if it is fixed.' : ''}${f.impact ? `\n${f.impact}` : ''}${Array.isArray(f.recommendation) && f.recommendation.length ? `\nFix: ${f.recommendation.map((x, n) => `${n + 1}. ${x}`).join(' ')}` : ''}`, source: 'Omega', code: f.status === 'proven' ? 'proven' : f.severity })
+  })
+  return { items, at: last.at }
+}
+
 /** What the AI is asked. It reads with its tools; it never edits. */
 function aiPrompt(target, isFile) {
   return [
@@ -183,9 +232,10 @@ function activate(context) {
   const vscode = require('vscode')
   const diags = vscode.languages.createDiagnosticCollection('laramac')
   const aiDiags = vscode.languages.createDiagnosticCollection('laramac-ai')
+  const omegaDiags = vscode.languages.createDiagnosticCollection('laramac-omega')
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50)
   status.command = 'laramac.menu'
-  context.subscriptions.push(diags, aiDiags, status)
+  context.subscriptions.push(diags, aiDiags, omegaDiags, status)
   const out = vscode.window.createOutputChannel('Laramac')
   context.subscriptions.push(out)
 
@@ -228,9 +278,23 @@ function activate(context) {
     let n = 0
     diags.forEach((_u, list) => (n += list.length))
     aiDiags.forEach((_u, list) => (n += list.length))
+    omegaDiags.forEach((_u, list) => (n += list.length))
     status.text = n ? `$(shield) Laramac: ${n}` : '$(shield) Laramac'
     status.tooltip = n ? `${n} problems from Laramac's checks. Click for more.` : "Laramac's checks: nothing found. Click for more."
     status.show()
+  }
+
+  const reviews = process.env.LARAMAC_REVIEWS || ''
+  function showOmega(ask) {
+    const root = rootOf()
+    const r = root && reviews ? omegaFindings(reviews, root) : null
+    show(omegaDiags, r ? r.items : [])
+    if (!ask) return
+    if (!r) vscode.window.showInformationMessage('Omega has not reviewed this folder yet. Start one in Laramac, Code review.')
+    else {
+      vscode.window.showInformationMessage(r.items.length ? `${r.items.length} open findings from ${new Date(r.at).toLocaleDateString()} are in the Problems panel.` : 'The last Omega review left nothing open.')
+      vscode.commands.executeCommand('workbench.actions.view.problems').then(undefined, () => undefined)
+    }
   }
 
   async function checkFile(doc) {
@@ -343,7 +407,9 @@ function activate(context) {
     vscode.commands.registerCommand('laramac.checkProject', () => checkProject()),
     vscode.commands.registerCommand('laramac.reviewFile', () => aiReview('file')),
     vscode.commands.registerCommand('laramac.reviewProject', () => aiReview('project')),
+    vscode.commands.registerCommand('laramac.omega', () => showOmega(true)),
     vscode.commands.registerCommand('laramac.clear', () => {
+      omegaDiags.clear()
       diags.clear()
       aiDiags.clear()
       refreshStatus()
@@ -355,6 +421,7 @@ function activate(context) {
           { label: '$(checklist) Check the project', description: 'PHPStan and Opengrep', id: 'laramac.checkProject' },
           { label: '$(sparkle) Review this file with AI', id: 'laramac.reviewFile' },
           { label: '$(sparkle) Review the project with AI', id: 'laramac.reviewProject' },
+          { label: '$(beaker) Omega’s findings', id: 'laramac.omega' },
           { label: '$(clear-all) Clear Laramac’s problems', id: 'laramac.clear' }
         ],
         { placeHolder: 'Laramac' }
@@ -478,8 +545,9 @@ function activate(context) {
     const actions = [
       ['open', 'Go to a file', '⌘P'],
       ['search', 'Search the project', '⇧⌘F'],
-      ['check', 'Check the project', 'PHPStan and Semgrep'],
+      ['check', 'Check the project', 'PHPStan and Opengrep'],
       ['review', 'Review with AI', 'Reads only, never edits'],
+      ['omega', 'Omega’s findings', 'From the last review, on their lines'],
       ['tests', 'Run the tests', 'Testing panel'],
       ['terminal', 'Terminal', '⌃`']
     ]
@@ -512,6 +580,7 @@ ${ai.length ? `<h2>AI</h2><div class="grid ai">${ai.map(([id, t, d]) => `<button
       search: 'workbench.action.findInFiles',
       check: 'laramac.checkProject',
       review: 'laramac.reviewProject',
+      omega: 'laramac.omega',
       tests: 'workbench.view.testing.focus',
       terminal: 'workbench.action.terminal.toggleTerminal',
       'ai:claude': 'claude-vscode.sidebar.open',
@@ -526,6 +595,18 @@ ${ai.length ? `<h2>AI</h2><div class="grid ai">${ai.map(([id, t, d]) => `<button
   }
   if (cfg().get('startPage', true) && root0 && !vscode.window.visibleTextEditors.length && !vscode.window.tabGroups.all.some((g) => g.tabs.length)) startPage()
 
+  // Omega's findings are there when the project opens, and follow a new review.
+  showOmega(false)
+  if (reviews && fs.existsSync(reviews)) {
+    let wait = null
+    const w = fs.watch(reviews, () => {
+      clearTimeout(wait)
+      wait = setTimeout(() => showOmega(false), 1500)
+    })
+    w.on('error', () => undefined)
+    context.subscriptions.push({ dispose: () => w.close() })
+  }
+
   // The first time: Claude Code opens in the side panel on the right, so the AI chat is there
   // straight away. After that the editor remembers where you put it.
   const claude = vscode.extensions.getExtension('anthropic.claude-code')
@@ -539,4 +620,4 @@ ${ai.length ? `<h2>AI</h2><div class="grid ai">${ai.map(([id, t, d]) => `<button
 
 function deactivate() {}
 
-module.exports = { activate, deactivate, parsePhpLint, parsePhpstan, parsePsalm, parseSemgrep, parseAiFindings, aiPrompt, findTool, parseRoutes, actionFile, projectScripts }
+module.exports = { activate, deactivate, parsePhpLint, parsePhpstan, parsePsalm, parseSemgrep, parseAiFindings, omegaFindings, aiPrompt, findTool, parseRoutes, actionFile, projectScripts }

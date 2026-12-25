@@ -614,6 +614,20 @@ export interface GitSiteStatus {
   lastTag: string | null
 }
 
+/** A project with Git, for "what you are working on". */
+export interface GitWorking {
+  site: string
+  branch: string | null
+  remote: string | null
+  host: 'github' | 'azure' | 'other' | null
+  /** Files changed since the last commit. */
+  changed: number
+  /** Commits that are not on the server yet. */
+  ahead: number
+  /** The last time anything happened: a commit, or a change. */
+  at: number
+}
+
 export interface GitPushOptions {
   /** main: update the main branch. branch: a new branch. tag: main plus a version tag. release: tag plus a GitHub release. */
   mode: 'main' | 'branch' | 'tag' | 'release'
@@ -835,7 +849,7 @@ export interface IdeStatus {
   /** The Laramac Code app is in ~/Applications, and its version. */
   appInstalled: boolean
   appVersion: string | null
-  extensions: { id: string; name: string; why: string; group: 'core' | 'python' | 'go' | 'rust' | 'extra'; state: 'installed' | 'failed' | 'missing' }[]
+  extensions: { id: string; name: string; why: string; group: string; state: 'installed' | 'failed' | 'missing' }[]
 }
 
 export interface ClaudeSetupStatus {
@@ -1160,6 +1174,15 @@ export interface CheckupItem {
   text: string
   /** A command to run yourself. Laramac never runs it. */
   fix?: string
+}
+/** Claude's advice about a server: what to change, with the command for each. A person runs them. */
+export interface ServerAdvice {
+  at: string
+  os: string
+  overall: string
+  items: { level: 'now' | 'soon' | 'later'; title: string; why: string; seen: string; command: string; check: string; undo: string; careful: string }[]
+  good: string[]
+  unknown: string[]
 }
 export interface CompareResult {
   same: number
@@ -1526,6 +1549,7 @@ export interface Channels {
   'ide:install': { args: []; result: IdeStatus }
   'ide:extensions': { args: []; result: IdeStatus }
   'ide:add-extension': { args: [string]; result: IdeStatus }
+  'ide:remove-extension': { args: [string]; result: IdeStatus }
   'ide:open': { args: [string | null]; result: void }
   /** Installs or updates the Laramac Code app from this version's release. */
   'ide:install-app': { args: []; result: IdeStatus }
@@ -1766,6 +1790,9 @@ export interface Channels {
   'ssh:config-import': { args: []; result: SshConfigHost[] }
   'ssh:audit': { args: [string]; result: ServerAuditEntry[] }
   'ssh:checkup': { args: [string, string | null]; result: { status: 'ok'; os: string; items: CheckupItem[] } | { status: 'unknown-host'; fingerprint: string } }
+  'ssh:advice': { args: [string, string | null]; result: { status: 'ok'; advice: ServerAdvice } | { status: 'unknown-host'; fingerprint: string } }
+  'ssh:advice-last': { args: [string]; result: ServerAdvice | null }
+  'ssh:advice-save': { args: [string]; result: string | null }
   'ssh:tunnels': { args: []; result: TunnelInfo[] }
   'ssh:tunnel-open': { args: [string, string | null, number]; result: { status: 'open'; tunnel: TunnelInfo } | { status: 'unknown-host'; fingerprint: string } }
   'ssh:tunnel-close': { args: [string]; result: TunnelInfo[] }
@@ -1797,6 +1824,7 @@ export interface Channels {
   'api:from-site': { args: [string]; result: ApiCollection }
   'api:cookies': { args: []; result: { host: string; names: string[] }[] }
   'api:clear-cookies': { args: []; result: void }
+  'git:working': { args: []; result: GitWorking[] }
   'github:account': { args: []; result: { account: GitHubAccount | null; cli: boolean } }
   'azure:account': { args: []; result: AzureAccount | null }
   'azure:sign-in': { args: [string, string]; result: AzureAccount }

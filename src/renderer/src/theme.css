@@ -7490,3 +7490,8 @@ html[data-glass='hound'] .update-mark, html[data-glass='hound'] .icon-btn[aria-p
 .wc-table td:first-child { font-family: var(--mono, ui-monospace, monospace); word-break: break-all; }
 .wc-table td[data-v='open'] { color: var(--ok); }
 .wc-table td[data-v='shut'] { color: var(--ink-3); }
+.ck-advice { display: grid; gap: 10px; margin-top: 4px; }
+.ck-advice > p { margin: 0; line-height: 1.55; }
+
+/* Many buttons next to a title go to a second line instead of making the page scroll sideways. */
+.page-head > .page-actions { flex-wrap: wrap; flex-shrink: 1; min-width: 0; justify-content: flex-end; }

@@ -1,3 +1,26 @@
+## New in 1.11.0: Omega remembers, and the web scan signs in
+
+**Omega and code reviews**
+- **Omega remembers each project.** On the next review it runs every old test again, reads what the developers changed first, tries what it could not test last time, and says what is fixed, what is not and what came back. No earlier finding can quietly disappear.
+- **Review a zip from anywhere.** Drop one zip, or several that belong together, such as an API and its front end. For a newer version, pick the earlier review and Omega checks the fixes.
+- **Better instructions for other models.** DeepSeek or your own model reads in three focused passes with examples and a fixed order of work, and Claude can be the second reviewer. The proof rules are the same for everybody.
+- **Quick review has a second look.** A fresh reviewer tries to prove each finding wrong and looks for what was missed. The Deep audit is gone: it only read, and Omega does more. Your old deep audits stay in Past reviews.
+
+**Web scan, new from the ground up**
+- **As a stranger, person A and person B.** You sign in yourself in a separate window. Laramac then checks who can open whose pages, and shows a table of it.
+- **More that it can prove.** Text from the address printed as it is, values that reach the database unchecked, links that send people anywhere, sites that believe a visitor about their own address, public files, weak sign-in cookies.
+- **Claude as a curious tester.** It suggests pages to try. It never sees page text or sign-ins, and Laramac opens and judges each one.
+- **A report to hand over**, as PDF or Word. It only opens pages: no forms, no deleting, no signing out.
+
+**Remote servers**
+- **Ask Claude what to change.** In the Check-up tab: a list by urgency, with the command, how to check it and how to undo it. Claude gets no way in, and nothing is installed on the server.
+- **Windows servers have a check-up too:** updates, firewall, Remote Desktop, SMB1, Defender, administrators, disks, certificates and more.
+
+**The rest**
+- **Laramac Code brings the tools each project needs:** PHP, Laravel, JavaScript, Vue, Python, Go, Rust, Java, C# or Docker. You can take any of them out. Omega’s findings appear on the lines they are about.
+- **Git opens on what you are working on**, with what is not pushed yet.
+- **Health and Overview now agree**, and the map shows a site as stopped when its own server is.
+
 ## New in 1.10.0: Laramac stands on its own
 
 - **Its own code scanners.** Code reviews and Omega no longer borrow anything from MacSec. The first time, Laramac downloads three free scanners and checks each file's fingerprint: Opengrep (risky patterns, following data from one file to another), Betterleaks (passwords and keys, from the author of Gitleaks) and OSV-Scanner (packages with published problems). They only read, and Betterleaks never tries a key it finds.

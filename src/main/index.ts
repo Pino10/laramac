@@ -1,7 +1,8 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, session, shell, systemPreferences, Tray, type IpcMainInvokeEvent } from 'electron'
 import * as phpdev from './phpdev'
-import { ideInstalled, ideLatest, ideLookChanged, ideNoteUpdate, ideOnStart, ideStatus, ideVersion, installApp, installExtensions, installIde, openIdeApp, openInIde } from './ide'
+import { failedExtensions, ideInstalled, ideLatest, ideLookChanged, ideNoteUpdate, ideOnStart, ideStatus, ideVersion, installApp, installExtensions, installIde, missingFor, openIdeApp, openInIde, removeExtension } from './ide'
 import { IDE_EXTENSIONS } from './idecore'
+import { packsOf } from './idepacks'
 import { EDITORS, isAppBundle, isEditorChoice } from './seckit/editors'
 import { latestRelease } from './seckit/ghapi'
 import { chmodSync, existsSync, mkdirSync, rmSync, statfsSync, statSync, writeFileSync } from 'fs'
@@ -54,6 +55,8 @@ import { packageRisk } from './pkgrisk'
 import { runLanes } from './lanes'
 import * as lab from './apilab'
 import { CHECKUP_COMMAND, parseCheckup } from './remote/checkup'
+import { adviceMarkdown, advicePrompt, parseAdvice, SECURITY_COMMAND } from './remote/advice'
+import { isWindows, parseWindows, WHICH_COMMAND, WINDOWS_COMMAND, WINDOWS_SCRIPT } from './remote/windows'
 import { compareCommand, compareSums, localSums, parseSums } from './remote/compare'
 import { cleanModelChoice } from './seckit/modelplan'
 import { ensurePython, installRuntime, latestVersions, listRuntimes, refreshRuntimeShims, RUNTIME_IDS } from './runtimes'
@@ -99,7 +102,7 @@ import { installAiTool, launchAiTool, listAiTools, refreshLoginShellPaths } from
 import * as ssh from './ssh'
 import { customIniPath, ensureCustomIni, ensureXdebug, importPhp, xdebugPath } from './php'
 import { safeStorage } from 'electron'
-import type { ProjectPackages, CommandsInfo, ProfilerInfo, SiteInfo as SiteInfoT, OverviewPulse, PhpQuick, PhpToolInfo, IntegrationsInfo, HostingConfig, WorkerConfig, SkillPackInfo, ApiEnvironment, AzureAccount, AzureRepo, ClaudeSetupStatus, UpdateItem, UpdatesReport, SwapChoice, PackageInfo, RuntimeId, NodeVersionsInfo, SiteNodeInfo, HealthIssue, ReviewFinding, ReviewInfo, ReconRequest, ReviewerKind, ReviewFocus, ApiRequest, ApiRunResult, ApiStore, GitPushOptions, KV, DatabaseInfo, McpStatus, ResetOptions, ServiceId, ServerCommand, SshClaudeRequest, SshServerInput, TransferInfo, UpdateInfo } from '../shared/types'
+import type { ProjectPackages, CommandsInfo, ProfilerInfo, SiteInfo as SiteInfoT, OverviewPulse, PhpQuick, PhpToolInfo, IntegrationsInfo, HostingConfig, WorkerConfig, SkillPackInfo, ApiEnvironment, AzureAccount, AzureRepo, ClaudeSetupStatus, UpdateItem, UpdatesReport, SwapChoice, PackageInfo, RuntimeId, NodeVersionsInfo, SiteNodeInfo, HealthIssue, ReviewFinding, ReviewInfo, ReconRequest, ReviewerKind, ReviewFocus, ApiRequest, ApiRunResult, ApiStore, GitPushOptions, GitWorking, KV, DatabaseInfo, McpStatus, ResetOptions, ServiceId, ServerAdvice, ServerCommand, SshClaudeRequest, SshServerInput, TransferInfo, UpdateInfo } from '../shared/types'
 import { activeMysql, installedMysqlVersions, installMysqlBuild, mysqlClientPath, createDatabase as createMysqlDb } from './svc/mysql'
 import { mariadbClient } from './svc/mariadb'
 import { runStreaming } from './creator'
@@ -727,7 +730,7 @@ function registerIpc(): void {
   handle('ide:status', () => ideStatus())
   handle('ide:install', async () => {
     await jobs.run(ideInstalled() ? 'Updating Laramac Code' : 'Installing Laramac Code', (u) => installIde(u, ideKinds()))
-    activity.push('success', 'Laramac Code is ready', 'PHP Intelephense, PHP Debug, Blade, Prettier, ESLint and Tailwind are in.')
+    activity.push('success', 'Laramac Code is ready', 'It has the tools for the kinds of project you have. More are added when a new kind turns up.')
     return ideStatus()
   })
   handle('ide:add-extension', async (id) => {
@@ -737,13 +740,25 @@ function registerIpc(): void {
     await jobs.run(`Adding ${ext.name} to Laramac Code`, (u) => installExtensions(u, [ext.id]))
     return ideStatus()
   })
+  handle('ide:remove-extension', async (id) => {
+    const ext = IDE_EXTENSIONS.find((e) => e.id === id)
+    if (!ideInstalled() || !ext) throw new ValidationError('That extension is not one Laramac offers.')
+    await jobs.run(`Taking ${ext.name} out of Laramac Code`, () => removeExtension(ext.id))
+    return ideStatus()
+  })
   handle('ide:extensions', async () => {
     if (!ideInstalled()) throw new ValidationError('Install Laramac Code first.')
-    await jobs.run('Adding extensions to Laramac Code', (u) => installExtensions(u))
+    // Try again what failed, and add what your projects need. Never everything.
+    await jobs.run('Adding extensions to Laramac Code', (u) => installExtensions(u, [...new Set([...failedExtensions(), ...missingFor(ideKinds())])]))
     return ideStatus()
   })
   handle('ide:open', async (path) => {
     if (!ideInstalled()) await jobs.run('Installing Laramac Code', (u) => installIde(u, ideKinds()))
+    // A new kind of project gets its tools the first time you open it. The editor does not wait for them.
+    if (typeof path === 'string' && path) {
+      const need = missingFor(packsOf(sitePath(path)))
+      if (need.length) void jobs.run('Adding extensions to Laramac Code', (u) => installExtensions(u, need)).catch(() => undefined)
+    }
     if (typeof path === 'string' && path) await openInIde(sitePath(path), undefined, projectRoots(), getSettings().wwwPath)
     else await openIdeApp()
   })
@@ -1823,6 +1838,7 @@ function registerIpc(): void {
       lastBackupAt: backups[0]?.createdAt ?? null,
       scheduleOn: schedule.on,
       sites: sites.length,
+      issues: await health().catch(() => []),
       composerReady: !!composerCmd(),
       nodeVersions: nodes.installedNodes().length
     })
@@ -2383,7 +2399,10 @@ function registerIpc(): void {
   handle('llm:delete', (id) => models.deleteServer(String(id)))
   handle('ssh:list', () => ssh.listServers())
   handle('ssh:save', (input) => ssh.saveServer(input as SshServerInput, keychain))
-  handle('ssh:delete', (id) => ssh.deleteServer(String(id)))
+  handle('ssh:delete', (id) => {
+    for (const x of ['md', 'advice.json']) rmSync(join(dirs.root(), 'server-reports', `${ssh.serverById(String(id)).id}.${x}`), { force: true })
+    return ssh.deleteServer(String(id))
+  })
   handle('ssh:terminal', (id) => ssh.openSshTerminal(String(id)))
   handle('ssh:trust', (id, fp) => ssh.trustHostKey(String(id), String(fp)))
   handle('health:open', (id, passphrase) => ssh.openHealth(String(id), typeof passphrase === 'string' ? passphrase : null, keychain))
@@ -2504,12 +2523,61 @@ function registerIpc(): void {
     return parseSshConfig(readFileSync(file, 'utf8')).hosts.filter((h) => !saved.some((s) => s.host === h.host && s.port === h.port && s.user === h.user))
   })
   handle('ssh:audit', (id) => serverLog.read(ssh.serverById(String(id)).name))
+  /** Reads a server with the script for its system: Linux or Windows. */
+  const readServer = async (id: string, pass: string | null): Promise<{ status: 'ok'; out: string; windows: boolean } | { status: 'unknown-host'; fingerprint: string }> => {
+    const which = await ssh.runScript(id, pass, keychain, WHICH_COMMAND, 20_000)
+    if (which.status !== 'ok') return which
+    const windows = isWindows(which.out)
+    const r = windows ? await ssh.runScript(id, pass, keychain, WINDOWS_COMMAND, 150_000, WINDOWS_SCRIPT) : await ssh.runScript(id, pass, keychain, CHECKUP_COMMAND, 90_000)
+    return r.status === 'ok' ? { ...r, windows } : r
+  }
   handle('ssh:checkup', async (id, pass) => {
     const srv = ssh.serverById(String(id))
-    const r = await jobs.run(`Checking ${srv.name}`, () => ssh.runScript(srv.id, typeof pass === 'string' ? pass : null, keychain, CHECKUP_COMMAND, 90_000))
+    const r = await jobs.run(`Checking ${srv.name}`, () => readServer(srv.id, typeof pass === 'string' ? pass : null))
     if (r.status !== 'ok') return r
     serverLog.record(srv.name, 'Check-up', 'Read only')
-    return { status: 'ok' as const, ...parseCheckup(r.out) }
+    return { status: 'ok' as const, ...(r.windows ? parseWindows(r.out) : parseCheckup(r.out, srv.port)) }
+  })
+  const adviceFile = (id: string): string => join(dirs.root(), 'server-reports', `${ssh.serverById(id).id}.advice.json`)
+  handle('ssh:advice', async (id, pass) => {
+    if (!getSettings().serversClaude) throw new ValidationError('Switch on "Help from Claude on servers" in Settings first.')
+    if (!findCli(['claude'])) throw new ValidationError('Claude Code is not installed on this Mac. Add it on the AI tools page.')
+    const srv = ssh.serverById(String(id))
+    const phrase = typeof pass === 'string' ? pass : null
+    return jobs.run(`Asking Claude about ${srv.name}`, async (u) => {
+      u(10, 'Reading the server')
+      const r = await readServer(srv.id, phrase)
+      if (r.status !== 'ok') return r
+      const seen = r.windows ? parseWindows(r.out) : parseCheckup(r.out, srv.port)
+      let facts = `What Laramac concluded:\n${seen.items.map((i) => `- [${i.level}] ${i.title}. ${i.text}`).join('\n')}`
+      if (r.windows) facts += `\n\nRaw facts:\n${r.out}`
+      else
+        for (const c of [SECURITY_COMMAND, DIAG_COMMAND]) {
+          const more = await ssh.runScript(srv.id, phrase, keychain, c, 90_000)
+          if (more.status === 'ok') facts += `\n\n${more.out}`
+        }
+      serverLog.record(srv.name, 'claude', 'Asked Claude what to change (read only facts, no access)')
+      u(45, 'Claude is reading the facts')
+      const advice = { at: new Date().toISOString(), os: seen.os, ...parseAdvice(await webruns.askClaude(advicePrompt(srv, seen.os, facts), cleanModelChoice(getSettings().claudeModels), () => undefined, 10)) }
+      const file = adviceFile(srv.id)
+      mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
+      writeFileSync(file, JSON.stringify(advice), { mode: 0o600 })
+      return { status: 'ok' as const, advice }
+    })
+  })
+  handle('ssh:advice-last', (id) => {
+    const f = adviceFile(String(id))
+    return existsSync(f) ? (JSON.parse(readFileSync(f, 'utf8')) as ServerAdvice) : null
+  })
+  handle('ssh:advice-save', async (id) => {
+    const srv = ssh.serverById(String(id))
+    const f = adviceFile(srv.id)
+    if (!existsSync(f)) throw new ValidationError('Ask Claude first.')
+    const to = await dialog.showSaveDialog(mainWindow!, { title: 'Save the advice', defaultPath: join(app.getPath('downloads'), `${srv.name.replace(/[^\p{L}\p{N} ._-]+/gu, ' ').trim() || 'server'} advice.md`) })
+    if (to.canceled || !to.filePath) return null
+    writeFileSync(to.filePath, adviceMarkdown(srv.name, JSON.parse(readFileSync(f, 'utf8')) as ServerAdvice), { mode: 0o600 })
+    shell.showItemInFolder(to.filePath)
+    return to.filePath
   })
   handle('ssh:tunnels', () => ssh.listTunnels())
   handle('ssh:tunnel-open', async (id, pass, port) => {
@@ -2562,7 +2630,11 @@ function registerIpc(): void {
     if (r.where === 'desktop' && !existsSync('/Applications/Claude.app') && !existsSync(join(homedir(), 'Applications', 'Claude.app'))) throw new ValidationError('The Claude desktop app is not installed. Get it at claude.ai/download, or use Claude Code in Terminal.')
     if (r.where === 'terminal' && !findCli(['claude'])) throw new ValidationError('Claude Code is not installed. Set it up under AI tools first.')
     const srv = ssh.serverById(r.id)
-    const out = await jobs.run(`Reading ${srv.name}`, () => ssh.runScript(srv.id, typeof r.passphrase === 'string' ? r.passphrase : null, keychain, DIAG_COMMAND))
+    const out = await jobs.run(`Reading ${srv.name}`, async () => {
+      const phrase = typeof r.passphrase === 'string' ? r.passphrase : null
+      const seen = await readServer(srv.id, phrase)
+      return seen.status !== 'ok' || seen.windows ? seen : ssh.runScript(srv.id, phrase, keychain, DIAG_COMMAND)
+    })
     if (out.status === 'unknown-host') return out
     const folder = join(dirs.root(), 'server-reports')
     mkdirSync(folder, { recursive: true, mode: 0o700 })
@@ -2604,6 +2676,10 @@ function registerIpc(): void {
     } catch {
       return null
     }
+  })
+  handle('git:working', async () => {
+    const list = await Promise.all(listSites().filter((x) => existsSync(join(x.path, '.git'))).slice(0, 40).map((x) => github.working(x.name, x.path).catch(() => null)))
+    return list.filter((x): x is GitWorking => !!x).sort((a, b) => b.at - a.at)
   })
   handle('github:account', () => ({ account: github.account(), cli: findCli(['gh']) !== null }))
   handle('github:sign-in', (tok) => github.signIn(String(tok), keychain))
@@ -4194,7 +4270,7 @@ function packsAnswer(): 'yes' | 'no' | null {
 /** The languages of the projects on this Mac, so Laramac Code only gets the extensions they need. */
 function ideKinds(): string[] {
   try {
-    return [...new Set(listSites().map((x) => x.kind as string))]
+    return [...new Set(listSites().slice(0, 80).flatMap((x) => packsOf(x.path)))]
   } catch {
     return []
   }

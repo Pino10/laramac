@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Check, Code2, Download, Puzzle, RefreshCw, X } from 'lucide-react'
+import { Code2, Download, RefreshCw } from 'lucide-react'
 import type { IdeStatus } from '@shared/types'
 import { useApp } from '../store'
 
@@ -11,7 +11,22 @@ const FONTS: [string, string][] = [
   ['menlo', 'Menlo']
 ]
 
-/** Laramac Code: the built-in editor (code-server, the open-source VS Code) and its PHP-first setup. */
+const GROUPS: [string, string][] = [
+  ['core', 'For every project'],
+  ['php', 'PHP'],
+  ['laravel', 'Laravel'],
+  ['js', 'JavaScript and TypeScript'],
+  ['vue', 'Vue'],
+  ['python', 'Python'],
+  ['go', 'Go'],
+  ['rust', 'Rust'],
+  ['java', 'Java'],
+  ['csharp', 'C# and .NET'],
+  ['docker', 'Docker'],
+  ['extra', 'Extras, only when you want them']
+]
+
+/** Laramac Code: the built-in editor (code-server, the open-source VS Code) with the tools each project needs. */
 export default function LaramacCode(): React.JSX.Element {
   const { act, busy, settings, updateSettings, jobs } = useApp()
   const api = window.laramac
@@ -30,8 +45,7 @@ export default function LaramacCode(): React.JSX.Element {
       <div className="mcp-body">
         <strong>{s.installed ? `Laramac Code ${s.appVersion ?? ''}`.trim() : 'Laramac Code'}</strong>
         <span>
-          Its own app, with its own icon in the Dock, set up for PHP first: Intelephense and Phpactor, breakpoints with Xdebug, Blade, Claude Code and Cline in the side panel, and a terminal where php, composer, node and claude
-          just work. It opens from every site’s code button; “Open with…” picks another editor.
+          Its own app, with its own icon in the Dock. It looks at each project and brings the right tools: PHP and Laravel, JavaScript, Vue, Python, Go, Rust, Java, C# or Docker. Claude Code sits in the side panel, and Omega’s findings appear on the lines they are about. It opens from every site’s code button; “Open with…” picks another editor.
         </span>
         {job && (
           <div className="ide-progress">
@@ -45,37 +59,34 @@ export default function LaramacCode(): React.JSX.Element {
           </div>
         )}
         {s.installed && (
-          <div className="ide-exts">
-            {s.extensions
-              .filter((e) => e.state !== 'missing')
-              .map((e) => (
-                <span key={e.id} className="ide-ext" data-state={e.state} title={e.why}>
-                  {e.state === 'installed' ? <Check size={12} /> : <X size={12} />}
-                  {e.name}
-                </span>
-              ))}
-          </div>
-        )}
-        {s.installed && s.extensions.some((e) => e.state === 'missing') && (
           <details className="hint">
             <summary>
-              {s.extensions.filter((e) => e.state === 'missing').length} more you can add: {s.extensions.filter((e) => e.state === 'missing').map((e) => e.name).slice(0, 4).join(', ')}
-              {s.extensions.filter((e) => e.state === 'missing').length > 4 ? ' and more' : ''}
+              {s.extensions.filter((e) => e.state === 'installed').length} tools in, {s.extensions.filter((e) => e.state !== 'installed').length} more on offer. Each language’s tools come in when you open a project that uses it.
             </summary>
-            <div className="ide-more">
-              {s.extensions
-                .filter((e) => e.state === 'missing')
-                .map((e) => (
-                  <div key={e.id} className="ide-more-row">
-                    <span>
-                      <strong>{e.name}</strong> {e.why}
-                    </span>
-                    <button className="btn btn-sm" disabled={!!job || busy.has(`ide-add-${e.id}`)} onClick={async () => setS((await act(`ide-add-${e.id}`, () => api.invoke('ide:add-extension', e.id))) ?? s)}>
-                      Add
-                    </button>
-                  </div>
-                ))}
-            </div>
+            {GROUPS.filter(([g]) => s.extensions.some((e) => e.group === g)).map(([g, title]) => (
+              <div key={g} className="ide-more">
+                <h4 style={{ margin: '14px 0 2px' }}>{title}</h4>
+                {s.extensions
+                  .filter((e) => e.group === g)
+                  .map((e) => (
+                    <div key={e.id} className="ide-more-row">
+                      <span>
+                        <strong>{e.name}</strong> {e.why}
+                        {e.state === 'failed' ? ' (could not be added last time)' : ''}
+                      </span>
+                      {e.state === 'installed' ? (
+                        <button className="btn btn-sm btn-quiet" disabled={!!job || busy.has(`ide-rm-${e.id}`)} onClick={async () => setS((await act(`ide-rm-${e.id}`, () => api.invoke('ide:remove-extension', e.id))) ?? s)}>
+                          Take out
+                        </button>
+                      ) : (
+                        <button className="btn btn-sm" disabled={!!job || busy.has(`ide-add-${e.id}`)} onClick={async () => setS((await act(`ide-add-${e.id}`, () => api.invoke('ide:add-extension', e.id))) ?? s)}>
+                          Add
+                        </button>
+                      )}
+                    </div>
+                  ))}
+              </div>
+            ))}
           </details>
         )}
         <div className="ide-prefs">

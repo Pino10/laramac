@@ -91,7 +91,7 @@ export function applySecondLook(md: string, look: SecondLook, root: string): { m
     const v = said.get(i + 1)
     return [v?.reason ? `${b}\nSecond reviewer: ${v.verdict === 'real' ? 'agrees' : 'not sure'}. ${v.reason}` : b]
   })
-  const have = new Set(blocks.map((b) => /`?([^\s`:]+\.[A-Za-z0-9]+):(\d+)/.exec(b)?.slice(1).join(':')))
+  const have = new Set(kept.map((b) => /`?([^\s`:]+\.[A-Za-z0-9]+):(\d+)/.exec(b)?.slice(1).join(':')))
   const added = look.missed.filter((m) => realPlace(root, m.file, m.line) && !have.has(`${m.file}:${m.line}`))
   const order = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW']
   const all = [...kept, ...added.map((m) => `### [${m.severity.toUpperCase()}] ${m.title}\nFile: ${m.file}:${m.line}\nWhat: ${m.what}\nFix: ${m.fix || 'Agree the fix with the developer who owns this code.'}${m.owasp ? `\nOWASP: ${m.owasp}` : ''}\nSecond reviewer: found this one, so only one reviewer has seen it.`)].sort((a, b) => order.indexOf(HEAD.exec(a.split('\n')[0])![1].toUpperCase()) - order.indexOf(HEAD.exec(b.split('\n')[0])![1].toUpperCase()))
@@ -99,5 +99,6 @@ export function applySecondLook(md: string, look: SecondLook, root: string): { m
   const agree = look.verdicts.filter((v) => v.verdict === 'real' && v.n >= 1 && v.n <= blocks.length).length
   const note = `A second reviewer checked it: ${agree} agreed, ${wrong.size} proved wrong, ${added.length} added.`
   const head = blocks.length ? before.trimEnd() : added.length ? before.replace(/\n## Findings[\s\S]*$/, '\n## Findings').trimEnd() : before.trimEnd()
+  if (blocks.length && !all.length) all.push('Nothing held up: see what was ruled out below.')
   return { md: [head, ...all, out.length ? `## Checked and ruled out\n${out.join('\n')}` : '', after.trim()].filter(Boolean).join('\n\n'), note }
 }

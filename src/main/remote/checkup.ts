@@ -40,8 +40,8 @@ function parts(out: string): Record<string, string[]> {
 }
 const list = (l: string[], n = 5): string => `${l.slice(0, n).join(', ')}${l.length > n ? ` and ${l.length - n} more` : ''}`
 
-/** Turns the output into a list, worst first. A part the account may not read says so instead of passing. */
-export function parseCheckup(out: string): { os: string; items: CheckupItem[] } {
+/** Turns the output into a list, worst first. The firewall command keeps the port you connect on open, or it would lock you out. A part the account may not read says so instead of passing. */
+export function parseCheckup(out: string, sshPort = 22): { os: string; items: CheckupItem[] } {
   const s = parts(out)
   if (!('end' in s)) throw new Error('This server did not answer like a Linux machine, so it could not be checked.')
   const items: CheckupItem[] = []
@@ -77,7 +77,7 @@ export function parseCheckup(out: string): { os: string; items: CheckupItem[] } 
   const wall = (s.firewall ?? []).join(' ')
   const walled = /ENABLED=yes/i.test(wall) || /(^|\s)active/.test(wall.replace(/inactive/g, ''))
   if (db.length) add(walled ? 'care' : 'bad', `${db.map((p) => PUBLIC_DB[p]).join(', ')} ${db.length === 1 ? 'listens' : 'listen'} to the whole network`, `${db.map((p) => `Port ${p}`).join(', ')}. ${walled ? 'A firewall is on and may block it, but it is safer to listen on 127.0.0.1 only.' : 'Nothing here shows a firewall in front. Make it listen on 127.0.0.1 only, and use a Laramac tunnel to reach it.'}`)
-  if (!walled) add('care', 'No firewall was seen', 'Your hosting company may have one in front. If not, allow only the ports you use.', 'sudo ufw allow OpenSSH && sudo ufw allow 80,443/tcp && sudo ufw enable')
+  if (!walled) add('care', 'No firewall was seen', 'Your hosting company may have one in front. If not, allow only the ports you use.', `sudo ufw allow ${Math.floor(sshPort)}/tcp && sudo ufw allow 80,443/tcp && sudo ufw enable`)
   if (open.length) add('info', `${open.length} ${open.length === 1 ? 'port is' : 'ports are'} open to the network`, open.sort((a, b) => Number(a) - Number(b)).join(', '))
 
   // sshd uses the first value it reads, and the .d files are read first.
