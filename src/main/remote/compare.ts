@@ -13,10 +13,18 @@ const MAX = 5 * 1024 * 1024
 
 export function compareCommand(folder: string): string {
   const p = cleanPath(folder)
-  return `cd ${q(p)} && find . -type d \\( ${SKIP.map((s) => `-name ${q(s)}`).join(' -o ')} \\) -prune -o -type f -size -${MAX}c -print0 2>/dev/null | head -z -n 20000 | xargs -0 -r sha256sum -- 2>/dev/null; echo '#done'`
+  // Only what Linux, BusyBox and BSD servers all have. A missing folder or tool is said, never read as "no files".
+  return [
+    `cd ${q(p)} 2>/dev/null || { echo '#nofolder'; exit 0; }`,
+    `if command -v sha256sum >/dev/null 2>&1; then h() { xargs -0 sha256sum; }; elif command -v shasum >/dev/null 2>&1; then h() { xargs -0 shasum -a 256; }; else echo '#notool'; exit 0; fi`,
+    `find . -type d \\( ${SKIP.map((s) => `-name ${q(s)}`).join(' -o ')} \\) -prune -o -type f -size -${MAX}c -print0 2>/dev/null | h 2>/dev/null | head -n 20000`,
+    `echo '#done'`
+  ].join('; ')
 }
 
 export function parseSums(out: string): Map<string, string> {
+  if (/^#nofolder$/m.test(out)) throw new Error('That folder is not on the server, or this account may not open it.')
+  if (/^#notool$/m.test(out)) throw new Error('This server has no tool to fingerprint files (sha256sum or shasum), so it cannot be compared.')
   if (!out.includes('#done')) throw new Error('The server did not finish reading that folder. Check the folder, or choose a smaller one.')
   const m = new Map<string, string>()
   for (const l of out.split('\n')) {
