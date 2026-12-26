@@ -1,3 +1,5 @@
+import * as signin from './signin'
+import { fixPlan, fixResult, fixScript } from './remote/fix'
 import * as apiscan from './apiscan'
 import type { ReviewResult } from '../shared/types'
 import { dropNote, noteForRestart, takeNote } from './omegaresume'
@@ -2795,6 +2797,85 @@ function registerIpc(): void {
   }
   setTimeout(() => void watch(), 5 * 60_000)
   setInterval(() => void watch(), 3 * 3600_000)
+  /** The command of a fix comes from the saved scan: the window only says which finding. */
+  const planFix = (id: unknown, scanId: unknown, pick: unknown) => {
+    const srv = scanServer(id)
+    const scan = serverscans.getScan(srv.id, String(scanId))
+    const p = (pick ?? {}) as { finding?: unknown; program?: unknown }
+    const program = typeof p.program === 'string' ? scan.packages.find((x) => !x.app && x.name === p.program) : undefined
+    const finding = program ? scan.findings.find((x) => x.source === 'system packages' && x.title.startsWith(`${program.name} has `)) : scan.findings.find((x) => x.id === p.finding)
+    if (!finding) throw new ValidationError('That finding is not in this scan.')
+    return { srv, scan, finding, plan: fixPlan(finding.command, { source: finding.source, packageName: program?.name }) }
+  }
+  handle('server:fix-plan', (id, scanId, pick) => planFix(id, scanId, pick).plan)
+  handle('server:fix', async (id, scanId, pick, pass, sudo) => {
+    const { srv, scan, finding, plan } = planFix(id, scanId, pick)
+    if ('refused' in plan) throw new ValidationError(plan.refused)
+    if (srv.readOnly) throw new ValidationError('This server is set to read only, so nothing is changed on it. Change that under its settings first.')
+    const phrase = typeof pass === 'string' ? pass : null
+    const sudoPass = typeof sudo === 'string' && sudo && sudo.length < 200 && !/[\r\n]/.test(sudo) ? sudo : null
+    return jobs.run(`Fixing on ${srv.name}: ${finding.title}`, async () => {
+      const windows = /windows/i.test(scan.os)
+      let root = false
+      if (!windows) {
+        const who = await ssh.runScript(srv.id, phrase, keychain, 'id -u', 20_000)
+        if (who.status !== 'ok') throw new Error('The server’s identity changed, so nothing was run.')
+        root = who.out.trim().startsWith('0')
+      }
+      const s = windows ? { script: WINDOWS_COMMAND, input: plan.command } : fixScript(plan.command, root, sudoPass)
+      const r = await ssh.runScript(srv.id, phrase, keychain, s.script, 600_000, s.input)
+      if (r.status !== 'ok') throw new Error('The server’s identity changed, so nothing was run.')
+      const res = windows ? { ok: !/#stderr/.test(r.out), needsSudo: false, out: r.out.slice(-6000) } : fixResult(r.out, sudoPass)
+      if (!res.needsSudo) serverLog.record(srv.name, res.ok ? 'Fix run' : 'Fix did not finish', plan.command.slice(0, 300))
+      return res
+    })
+  })
+  handle('net:signin', async (scanId, ips, accounts, owned) => {
+    if (owned !== true) throw new ValidationError('Confirm that these machines are yours, or that you may test them.')
+    const scan = netscan.getNetScan(String(scanId))
+    const wanted = new Set(Array.isArray(ips) ? ips.map(String) : [])
+    // Only machines that scan found with SSH open.
+    const machines = scan.hosts.flatMap((h) => {
+      const p = wanted.has(h.ip) ? h.ports.find((x) => x.service.toLowerCase() === 'ssh') : undefined
+      return p ? [{ ip: h.ip, port: p.port, name: h.name }] : []
+    })
+    if (!machines.length) throw new ValidationError('Choose a machine that has SSH open.')
+    let list: signin.Account[]
+    try {
+      list = signin.cleanAccounts(accounts)
+    } catch (e) {
+      throw new ValidationError((e as Error).message)
+    }
+    const results = await jobs.run('Signing in to your machines', () =>
+      signin.signIn(machines, list, {
+        list: ssh.listServers,
+        save: (x) => ssh.saveServer(x, keychain),
+        remove: (id) => void ssh.deleteServer(id),
+        trust: (id, fp) => void ssh.trustHostKey(id, fp),
+        knock: async (id) => {
+          const r = await ssh.runScript(id, null, keychain, 'echo ok', 20_000)
+          return r.status === 'ok' ? { status: 'ok' } : r
+        }
+      })
+    )
+    const open = results.flatMap((r) => (r.server ? [r.server] : []))
+    for (const r of results) if (r.status === 'in') serverLog.record(ssh.serverById(r.server!).name, 'Signed in from the network scan', `As ${r.user}`)
+    // Looked at one after another, without an AI. Each result is under that server’s Security tab.
+    void (async () => {
+      for (const id of open) {
+        try {
+          const srv = ssh.serverById(id)
+          const first = await readServer(srv.id, null)
+          if (first.status !== 'ok') continue
+          const x = await serverscans.startScan(srv, first, { run: async (c, ms) => { const o = await ssh.runScript(srv.id, null, keychain, c, ms); if (o.status !== 'ok') throw new Error('The server’s identity changed during the scan, so it stopped.'); return o.out }, ask: null, emit: (e) => send('server:scan-changed', e) }).done
+          activity.push(x.status === 'done' ? 'success' : 'error', x.status === 'done' ? `${srv.name} is scanned` : `The scan of ${srv.name} did not finish`, x.error ?? `${x.findings.length} to look at.`)
+        } catch (e) {
+          logError({ source: 'job', what: 'Scan after network sign-in', message: (e as Error).message })
+        }
+      }
+    })()
+    return results
+  })
   handle('server:scans', (id) => serverscans.listScans(scanServer(id).id))
   handle('server:scan-get', (id, scanId) => serverscans.getScan(scanServer(id).id, String(scanId)))
   handle('server:scan-delete', (id, scanId) => {

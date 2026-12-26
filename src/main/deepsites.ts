@@ -11,7 +11,7 @@ import { promises as dns } from 'dns'
 import { connect as tlsConnect } from 'tls'
 import { isIP } from 'net'
 import type { ReconFindingInfo, ReconSeverity, SiteDetail, SitePath } from '../shared/types'
-import { PARAMS, wordsFor } from './fuzzwords'
+import { INSIDE, ownFolders, PARAMS, variantsOf, wordsFor } from './fuzzwords'
 import { smartTests } from './smarttests'
 import { alike, cleanUrl, refused, runWebCheck, safeToAsk, showing, Stopped, WebClient, type Answer } from './webcheck'
 
@@ -101,14 +101,14 @@ export function judge(path: string, a: Answer): Judge | null {
     if (/adminer|phpmyadmin|pma|pgadmin|mongo-express/i.test(path) && html && /adminer|phpmyadmin|pgadmin|mongo.?express/i.test(b)) return { severity: 'medium', title: `A database tool is open to the internet: ${path}`, fix: 'Remove it, or allow only your own addresses.', why: 'It is a door straight to the database, with a password as the only lock.' }
     if (/jenkins|grafana|kibana|portainer|sonarqube|rabbitmq|solr|airflow|jupyter|hangfire|argocd|minio|telescope|horizon|log-viewer|h2-console|druid/i.test(path) && html && new RegExp(path.split('/')[0].replace(/[^a-z0-9]/gi, '.?'), 'i').test(b)) return { severity: refused(a) ? 'low' : 'high', title: `${refused(a) ? 'The sign-in of an internal tool' : 'An internal tool'} is open to the internet: ${path}`, fix: 'Put it behind a VPN, or allow only your own addresses.', why: refused(a) ? 'Tools like this get a new weakness every year, and passwords can be guessed.' : 'It opened without a sign-in.' }
     if (/(^|\/)(composer\.lock|package-lock\.json|yarn\.lock|Gemfile\.lock|requirements\.txt|pom\.xml)$/i.test(path) && !html && b.length > 40) return { severity: 'low', title: `The list of packages and versions is public: ${path}`, fix: 'Block it in the web server. Only the public folder should be reachable.', why: 'It tells exactly which known weaknesses to try.' }
-    if (/(^|\/)(terraform\.tfstate|docker-compose\.ya?ml|\.vscode\/sftp\.json|sftp-config\.json|appsettings.*\.json|web\.config.*|.*\.(bak|old|save)|.*~)$/i.test(path) && !html && b.length > 20) return { severity: 'high', title: `A settings file or old copy can be read: ${path}`, fix: 'Remove it, and change every password or key in it.', why: 'The server shows it as text instead of running it.' }
+    if (/(^|\/)(terraform\.tfstate|docker-compose\.ya?ml|\.vscode\/sftp\.json|sftp-config\.json|appsettings.*\.json|web\.config.*|.*\.(bak|old|save|orig|swp)|.*~)$/i.test(path) && !html && b.length > 20) return { severity: 'high', title: `A settings file or old copy can be read: ${path}`, fix: 'Remove it, and change every password or key in it.', why: 'The server shows it as text instead of running it.' }
   }
   if (/(^|\/)(admin|administrator|adminpanel|admin-panel|backoffice|backend|cpanel|manage|manager|cms\/admin|wp-admin|admin\/login|administrator\/index\.php)(\.php|\.aspx)?$/i.test(path) && kindOf(a) === 'opens' && html && /\b(users|settings|dashboard|manage|log ?out)\b/i.test(b)) return { severity: 'medium', title: `An admin page opened without a sign-in: ${path}`, fix: 'Check the sign-in on the server for every admin page.', why: 'It answered a stranger with a page, not with a sign-in.' }
   if (/(^|\/)(admin|administrator|adminpanel|backoffice|wp-login\.php|wp-admin|admin\/login|cms)(\.php|\.aspx)?$/i.test(path) && kindOf(a) === 'sign-in') return { severity: 'info', title: `The admin sign-in is public: ${path}`, fix: 'Allow only your own addresses, or add a second step to the sign-in.', why: 'Anyone can try passwords on it.' }
   return null
 }
 
-async function fuzz(c: WebClient, h: DeepHost, words: string[], ctx: DeepContext, found: SitePath[], findings: ReconFindingInfo[]): Promise<string> {
+async function fuzz(c: WebClient, h: DeepHost, words: string[], full: boolean, ctx: DeepContext, found: SitePath[], findings: ReconFindingInfo[]): Promise<string> {
   const origin = new URL(h.url).origin
   const base = await misses(c, origin)
   const hits: string[] = []
@@ -144,15 +144,29 @@ async function fuzz(c: WebClient, h: DeepHost, words: string[], ctx: DeepContext
   }
   const crew = async (): Promise<void> => void (await Promise.all([0, 1, 2, 3].map(work)))
   await crew()
-  // One level into the folders that exist: that is where the interesting files are.
-  const folders = hits.filter((p) => !/\.[a-z0-9]+$/i.test(p) && !ORDINARY.test(p)).slice(0, 6)
-  if (!blocked && folders.length) {
+  const asked = new Set(words)
+  const more = (list: string[]): void => void queue.push(...list.filter((p) => !asked.has(p) && !!asked.add(p)))
+  /** Goes into folders that exist, after learning what each says to a name that cannot. */
+  const into = async (folders: string[]): Promise<void> => {
     for (const f of folders) {
+      if (blocked || ctx.cancelled()) return
       const n = Math.random().toString(36).slice(2, 11)
       const a = await c.get(`${origin}/${f}/${n}`, 'out', {}, 200_000)
       inner.set(f, { status: a.status, body: without(a.body, n), location: (a.headers.get('location') ?? '').replaceAll(`${f}/${n}`, '*') })
     }
-    queue.push(...folders.flatMap((f) => ['index.php', 'login', 'login.php', 'backup.zip', 'backup.sql', 'config.php.bak', 'error_log', '.env', 'admin', 'test.php', 'upload.php', 'uploads', 'logs', 'old', 'users', 'install.php'].map((n) => `${f}/${n}`)))
+    more(folders.flatMap((f) => INSIDE.map((n) => `${f}/${n}`)))
+    await crew()
+  }
+  const isFolder = (p: string): boolean => !/\.[a-z0-9]+$/i.test(p) && !ORDINARY.test(p)
+  // The folders that answered, then the ones this site is known to use from archives and its own scripts.
+  const own = ownFolders(h.known, h.host, full ? 16 : 6)
+  await into([...new Set([...hits.filter(isFolder).slice(0, full ? 12 : 6), ...own])])
+  // In a deep look, one level further down.
+  if (full) await into(hits.filter((p) => p.includes('/') && isFolder(p) && !inner.has(p)).slice(0, 6))
+  // Copies left beside the files that exist, or that the site is known to have had.
+  if (!blocked) {
+    const known = h.known.flatMap((k) => { try { const u = new URL(k, origin); return u.hostname === new URL(origin).hostname ? [u.pathname.slice(1)] : [] } catch { return [] } })
+    more(variantsOf([...hits, ...known], full ? 320 : 80))
     await crew()
   }
   if (blocked) return 'The firewall began to refuse everything, so the search for hidden pages stopped there.'
@@ -311,7 +325,7 @@ export async function lookDeep(all: DeepHost[], depth: 'standard' | 'deep', ctx:
     const site: SiteDetail = { host: h.host, url: h.url, status: h.status, title: h.title, tech: h.tech, ip: h.ips[0], paths: [], params: [], forms: [], pages: 0, requests: 0, notes: [] }
     sites.push(site)
     const mine: ReconFindingInfo[] = []
-    const c = new WebClient({ url: h.url }, {}, { cap: full ? 2600 : 1100, pause: ctx.pause ?? 350, cancelled: ctx.cancelled })
+    const c = new WebClient({ url: h.url }, {}, { cap: full ? 4200 : 1500, pause: ctx.pause ?? 350, cancelled: ctx.cancelled })
     try {
       const [cert, net] = await Promise.all([origin.startsWith('https:') ? certificateOf(h.host) : null, networkOf(h.ips[0])])
       site.network = net
@@ -324,7 +338,7 @@ export async function lookDeep(all: DeepHost[], depth: 'standard' | 'deep', ctx:
       }
       const words = wordsFor(h.host, h.tech, full)
       ctx.progress(`${done} of ${hosts.length} sites done. ${h.host}: trying ${words.length} names`)
-      const stopped = await fuzz(c, h, words, ctx, site.paths, mine)
+      const stopped = await fuzz(c, h, words, full, ctx, site.paths, mine)
       if (stopped) site.notes.push(stopped)
 
       // The API: its own documentation first, then the addresses its scripts name.

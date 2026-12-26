@@ -24,6 +24,7 @@ import { dedupe, lookDeep, type DeepHost } from './deepsites'
 import { think } from './think'
 import { compareTwins, findTwins, likelyNames, meet, mentioned, openStores, storesIn, whichExist } from './twins'
 import { lookUpNpm } from './remote/vulns'
+import { chainFindings, followChain } from './redirects'
 import { mailFindings, outsideReportHtml, pageFindings, plainHttpFindings } from './outside'
 
 export const reconDir = (): string => join(dirs.root(), 'recon')
@@ -289,6 +290,11 @@ async function run(info: ReconInfo, req: ReconRequest, emit: Emit, line: Line): 
     if (req.depth !== 'passive')
       await extra('visitors', 'Check how the pages protect visitors (headers, cookies, plain http)', async () => {
         const f = [...pageFindings(result.pages ?? []), ...(isLocalDomain(info.domain) ? [] : await plainHttpFindings(result.hosts, fetch, () => r.cancelled))]
+        // Where each name really sends a visitor.
+        if (!isLocalDomain(info.domain)) for (const h of result.hosts.filter((x) => x.live).slice(0, 15)) {
+          if (r.cancelled) break
+          f.push(...chainFindings(await followChain(`http://${h.host}/`, fetch, () => r.cancelled)))
+        }
         findings.push(...f)
         return f.length ? `${f.length} to look at` : 'Nothing stood out'
       })

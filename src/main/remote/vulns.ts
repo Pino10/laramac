@@ -167,7 +167,7 @@ export async function lookUp(i: Installed, onLine: (t: string) => void, get: Pos
     const hot = cves.filter((c) => exploited.has(c))
     const worst = fixed.map(({ v }) => severityOf(v)).sort((a, b) => RANK.indexOf(a) - RANK.indexOf(b))[0]
     const top = fixed.find(({ v }) => severityOf(v) === worst && (v.summary || v.details))?.v
-    packages.push({ name: p.name, version: p.version, ids: [...hot, ...cves.filter((c) => !hot.includes(c))].slice(0, 40), worst: hot.length ? 'critical' : worst, fixedIn: fixed.map((f) => f.at).sort(compareLoose).pop() ?? null, ...(hot.length ? { exploited: true } : {}), summary: (top?.details ?? top?.summary ?? '').replace(/\s+/g, ' ').slice(0, 220) })
+    packages.push({ name: p.name, version: p.version, ids: (cves.length ? [...hot, ...cves.filter((c) => !hot.includes(c))] : fixed.map(({ v }) => v.id)).slice(0, 40), worst: hot.length ? 'critical' : worst, fixedIn: fixed.map((f) => f.at).sort(compareLoose).pop() ?? null, ...(hot.length ? { exploited: true } : {}), summary: (top?.details ?? top?.summary ?? '').replace(/\s+/g, ' ').replace(/^(.{200}\S*)\s[\s\S]*$/, '$1…').slice(0, 240) })
   }
   return { packages: packages.sort((a, b) => RANK.indexOf(a.worst) - RANK.indexOf(b.worst) || b.ids.length - a.ids.length), waiting, skipped: all.length - todo.length }
 }
@@ -183,7 +183,7 @@ export async function lookUpNpm(list: { name: string; version: string }[], get: 
     const top = [...all].sort((a, b) => RANK.indexOf(severityOf(a)) - RANK.indexOf(severityOf(b)))[0]
     // The lowest version that is past every range it is in: a fix of another line does not help here.
     const fixes = all.flatMap((v) => (v.affected ?? []).filter((a) => a.package?.name === p.name).flatMap((a) => (a.ranges ?? []).flatMap((x) => (x.events ?? []).flatMap((e) => (e.fixed && compareLoose(e.fixed, p.version) > 0 ? [e.fixed] : []))).sort(compareLoose).slice(0, 1)))
-    out.push({ ...p, ids: [...new Set(all.map((v) => (v.aliases ?? []).find((x) => /^CVE-/.test(x)) ?? v.id))], severity: severityOf(top), fixedIn: fixes.sort(compareLoose).pop() ?? null, summary: (top.summary ?? top.details ?? '').replace(/\s+/g, ' ').slice(0, 220) })
+    out.push({ ...p, ids: [...new Set(all.map((v) => (v.aliases ?? []).find((x) => /^CVE-/.test(x)) ?? v.id))], severity: severityOf(top), fixedIn: fixes.sort(compareLoose).pop() ?? null, summary: (top.summary ?? top.details ?? '').replace(/\s+/g, ' ').replace(/^(.{200}\S*)\s[\s\S]*$/, '$1…').slice(0, 240) })
   }
   return out
 }

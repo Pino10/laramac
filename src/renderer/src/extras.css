@@ -808,3 +808,119 @@ html[data-tone='light'] .hist-counts span[data-n='true'] {
 .code-features.code-features {
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
 }
+
+/* ---------- A finding explains itself, and can be fixed ---------- */
+.cves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.cves button {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 11.5px;
+  padding: 3px 9px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.fix-go {
+  margin-top: 8px;
+}
+.fix-box {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 13px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, currentColor 4%, transparent);
+}
+.fix-box[data-ok='true'] {
+  border-color: color-mix(in srgb, var(--ok) 55%, var(--line));
+}
+.fix-box[data-ok='false'],
+.fix-warn {
+  border-color: color-mix(in srgb, var(--bad) 55%, var(--line));
+}
+.fix-warn {
+  color: var(--warn);
+  margin: 0;
+}
+.fix-box pre {
+  margin: 0;
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 12px;
+}
+.fix-box label {
+  display: grid;
+  gap: 4px;
+  font-size: 12.5px;
+  max-width: 320px;
+}
+.fix-acts {
+  display: flex;
+  gap: 8px;
+}
+
+/* ---------- Pop-ups follow the look you chose (theme.css dresses them in an older one) ---------- */
+html:root[data-glass='hound'] .dialog,
+html:root[data-glass='hound'] .wizard,
+html:root[data-glass='hound'] .popover,
+html:root[data-glass='hound'] .palette,
+html:root[data-glass='hound'] .menu,
+html:root[data-glass='hound'] .notice-card,
+html:root[data-glass='hound'] .toast-mini,
+html:root[data-glass='hound'] .scrim > .glass {
+  background: var(--glass-strong);
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  box-shadow: var(--float-hi);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+html:root[data-glass='hound'] .scrim {
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+html:root[data-glass='graphite'] :is(.dialog, .wizard, .popover, .palette, .menu, .notice-card, .toast-mini),
+html:root[data-glass='spectrum'] :is(.dialog, .wizard, .popover, .palette, .menu, .notice-card, .toast-mini),
+html:root[data-glass='graphite'] .scrim > .glass,
+html:root[data-glass='spectrum'] .scrim > .glass {
+  background: var(--glass-strong);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--float-hi);
+}
+.look-in > div {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.look-hosts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+.look-hosts label {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+.look-acc {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.look-in summary {
+  gap: 10px;
+}
+
+.leaks { display: grid; gap: 6px; margin-bottom: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; }

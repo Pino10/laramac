@@ -52,6 +52,17 @@ export function myNetworks(ifs = networkInterfaces()): { range: string; name: st
 
 /** "192.168.1.0/24", "192.168.1.10-40", one address, or a name. */
 export async function targetsOf(input: string, owned: boolean, resolve: (h: string) => Promise<string[]> = dns.resolve4): Promise<string[]> {
+  // Several at once: addresses, names and ranges with commas or spaces between them.
+  const parts = input.replace(/\s*-\s*(?=\d)/g, '-').split(/[\s,;]+/).filter(Boolean)
+  if (parts.length > 1) {
+    if (parts.length > 32) throw new Error('Write at most 32 addresses or ranges at a time.')
+    const all: string[] = []
+    for (const p of parts) all.push(...(await targetsOf(p, owned, resolve)))
+    const list = [...new Set(all)]
+    if (list.length > 1024) throw new Error('That is more than 1,024 addresses. Scan a smaller part.')
+    if (list.length > 1 && list.some((ip) => !isPrivate(ip))) throw new Error('On the internet, one machine at a time. A list can only be on your own network.')
+    return list
+  }
   const t = input.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/[/:]?$/, '')
   let list: string[]
   const cidr = /^(\d+\.\d+\.\d+\.\d+)\/(\d+)$/.exec(t)

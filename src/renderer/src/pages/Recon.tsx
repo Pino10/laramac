@@ -2,6 +2,7 @@ import History from '../components/History'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, CheckCircle2, ChevronRight, Circle, CircleSlash, Download, ExternalLink, Loader2, Radar, Square, Trash2, XCircle } from 'lucide-react'
 import type { ReconDiff, ReconDepth, ReconDetail, ReconInfo, ReconSeverity, SiteDetail, AiChoice } from '@shared/types'
+import { leakSearches } from '@shared/leaks'
 import { useApp } from '../store'
 import { PageHead } from '../ui'
 import AiPicker from '../components/AiPicker'
@@ -69,7 +70,7 @@ export default function Recon({ embedded = false }: { embedded?: boolean }): Rea
           <label className="check-row">
             <input type="checkbox" checked={sites} onChange={(e) => setSites(e.target.checked)} />
             <span>
-              <strong>Go into each site.</strong> Tries hundreds of names for hidden pages, backups and tools (fuzzing), asks the API as a stranger, looks for hidden parameters, and tests every page that needs no sign-in. {depth === 'deep' ? 'Up to 25 sites. Allow an hour or more.' : 'Up to 8 sites. Allow 10 to 25 minutes.'}
+              <strong>Go into each site.</strong> Tries hundreds of names for hidden pages, backups and tools (fuzzing), goes into the folders your site really uses, looks for forgotten copies of real files, asks the API as a stranger, looks for hidden parameters, and tests every page that needs no sign-in. {depth === 'deep' ? 'Up to 25 sites. Allow one to two hours.' : 'Up to 8 sites. Allow 15 to 30 minutes.'}
             </span>
           </label>
         )}
@@ -262,6 +263,20 @@ function ReconView({ id, info, onBack }: { id: string; info?: ReconInfo; onBack:
           </button>
         ))}
       </div>
+
+      {tab === 'findings' && !running && leakSearches(d.domain).length > 0 && (
+        <div className="leaks">
+          <strong>Has someone published a secret about {d.domain}?</strong>
+          <span className="hint">These open a search of public code on GitHub in your browser. A real password or key you find there should be changed at once.</span>
+          <div className="cves">
+            {leakSearches(d.domain).map((l) => (
+              <button key={l.label} className="link" onClick={() => void api.invoke('tools:open-external', l.url)}>
+                {l.label} <ExternalLink size={11} />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {tab === 'findings' && (
         <div className="panel">

@@ -1,4 +1,6 @@
 import History from '../History'
+import { explain } from '@shared/explain'
+import FixButton from './FixButton'
 import ReportButtons from '../ReportButtons'
 import DoFirst from '../DoFirst'
 import { useCallback, useEffect, useState } from 'react'
@@ -110,7 +112,7 @@ export default function SecurityScan({ server, passphrase, onUnknownHost }: { se
           </ol>
         )}
       </div>
-      {open && !now && <Result s={open} />}
+      {open && !now && <Result s={open} passphrase={passphrase} onAgain={() => void start()} />}
       <History
         title="Scans"
         acts={34}
@@ -135,7 +137,7 @@ export default function SecurityScan({ server, passphrase, onUnknownHost }: { se
   )
 }
 
-function Result({ s }: { s: ServerScan }): React.JSX.Element {
+function Result({ s, passphrase, onAgain }: { s: ServerScan; passphrase: string | null; onAgain: () => void }): React.JSX.Element {
   const { act, busy } = useApp()
   const packs = s.findings.filter((f) => f.source === 'system packages')
   const rest = s.findings.filter((f) => f.source !== 'system packages')
@@ -167,7 +169,7 @@ function Result({ s }: { s: ServerScan }): React.JSX.Element {
         </details>
       )}
       {rest.map((f) => (
-        <Finding key={f.id} f={f} compared={!!s.previous} />
+        <Finding key={f.id} f={f} scan={s} passphrase={passphrase} onAgain={onAgain} />
       ))}
       {packs.length > 0 && (
         <>
@@ -178,42 +180,31 @@ function Result({ s }: { s: ServerScan }): React.JSX.Element {
               <span className="hint">One update cures all of these. Take a snapshot or a backup first, and plan a restart when the kernel is among them.</span>
             </span>
           )}
-          <div className="dbb-grid">
-            <table>
-              <thead>
-                <tr>
-                  <th>Program</th>
-                  <th>Installed</th>
-                  <th>Fixed in</th>
-                  <th>Worst</th>
-                  <th>Problems</th>
-                </tr>
-              </thead>
-              <tbody>
-                {s.packages
-                  .filter((p) => !p.app)
-                  .map((p) => (
-                    <tr key={p.name}>
-                      <td>
-                        <strong>{p.name}</strong>
-                        {p.exploited && <div className="hint">Used in real attacks: do this one first</div>}
-                      </td>
-                      <td className="mono">{p.version}</td>
-                      <td className="mono">{p.fixedIn}</td>
-                      <td>
-                        <span className="sev" data-sev={p.worst}>
-                          {p.worst}
-                        </span>
-                      </td>
-                      <td title={p.ids.join(', ')}>
-                        {p.ids.slice(0, 2).join(', ')}
-                        {p.ids.length > 2 ? ` and ${p.ids.length - 2} more` : ''}
-                      </td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-          </div>
+          {s.packages
+            .filter((p) => !p.app)
+            .map((p) => (
+              <details key={p.name} className="ss-find">
+                <summary>
+                  <span className="sev" data-sev={p.worst}>
+                    {p.worst}
+                  </span>
+                  <strong>{p.name}</strong>
+                  <span className="tag">
+                    {p.version} to {p.fixedIn}
+                  </span>
+                  {p.exploited && <span className="tag">Used in real attacks</span>}
+                </summary>
+                <div>
+                  <p>{p.summary || 'The published notes are linked below.'}</p>
+                  <p>
+                    <b>Why it matters:</b> A published problem has instructions that anyone can read. Scanners look for unpatched servers within days of the announcement.
+                  </p>
+                  <p className="hint">Where it comes from: {p.name} {p.version} is installed. The fixed version is {p.fixedIn}.</p>
+                  <Cves list={p.ids.map((id) => ({ id, url: id.startsWith('CVE') ? `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(id)}` : `https://osv.dev/vulnerability/${encodeURIComponent(id)}` }))} />
+                  <FixButton server={s.server} scan={s.id} pick={{ program: p.name }} passphrase={passphrase} onAgain={onAgain} careful="Take a snapshot or a backup first. A kernel update needs a restart." />
+                </div>
+              </details>
+            ))}
         </>
       )}
       {s.waiting > 0 && <p className="hint">{s.waiting} more {s.waiting === 1 ? 'program has' : 'programs have'} a published problem without a fix yet. There is nothing to install for those.</p>}
@@ -268,7 +259,22 @@ function CopyCode({ text }: { text: string }): React.JSX.Element {
   )
 }
 
-function Finding({ f, compared }: { f: ServerFinding; compared: boolean }): React.JSX.Element {
+function Cves({ list }: { list: { id: string; url: string }[] }): React.JSX.Element | null {
+  if (!list.length) return null
+  return (
+    <p className="cves">
+      {list.slice(0, 12).map((c) => (
+        <button key={c.id} type="button" onClick={() => void api().invoke('tools:open-external', c.url)}>
+          {c.id}
+        </button>
+      ))}
+      {list.length > 12 && <span className="hint">and {list.length - 12} more, in the report</span>}
+    </p>
+  )
+}
+
+function Finding({ f, scan, passphrase, onAgain }: { f: ServerFinding; scan: ServerScan; passphrase: string | null; onAgain: () => void }): React.JSX.Element {
+  const x = explain(f, scan.packages)
   return (
     <details className="ss-find">
       <summary>
@@ -277,11 +283,16 @@ function Finding({ f, compared }: { f: ServerFinding; compared: boolean }): Reac
         </span>
         <strong>{f.title}</strong>
         {f.status === 'possible' && <span className="tag">Possible</span>}
-        {compared && f.state && <span className="tag">{STATE[f.state]}</span>}
+        {scan.previous && f.state && <span className="tag">{STATE[f.state]}</span>}
       </summary>
       <div>
         <p>{f.what}</p>
+        <p>
+          <b>Why it matters:</b> {x.why}
+        </p>
+        <p className="hint">Where it comes from: {x.from}</p>
         <p className="hint">Seen on the server: {f.seen}</p>
+        <Cves list={x.cves} />
         {f.careful && (
           <p>
             <b>Careful:</b> {f.careful}
@@ -294,6 +305,7 @@ function Finding({ f, compared }: { f: ServerFinding; compared: boolean }): Reac
         )}
         {f.check && <p>{f.command ? `Check it: ${f.check}` : f.check}</p>}
         {f.undo && <p>Undo it: {f.undo}</p>}
+        {f.command && <FixButton server={scan.server} scan={scan.id} pick={{ finding: f.id }} passphrase={passphrase} onAgain={onAgain} careful={f.careful} />}
       </div>
     </details>
   )

@@ -1283,6 +1283,8 @@ export interface ServerFinding {
   what: string
   /** The fact it rests on. */
   seen: string
+  /** Why it matters, when the AI wrote it. Fixed checks are explained by explain.ts. */
+  why?: string
   command?: string
   check?: string
   undo?: string
@@ -2034,6 +2036,9 @@ export interface Channels {
   'net:export': { args: [string, 'pdf' | 'docx']; result: string | null }
   'server:scan': { args: [string, string | null, AiChoice | null]; result: { status: 'started'; info: ServerScanInfo } | { status: 'unknown-host'; fingerprint: string } }
   'server:watch': { args: [string, boolean]; result: boolean }
+  'server:fix-plan': { args: [string, string, { finding?: string; program?: string }]; result: { command: string; lockout: boolean } | { refused: string } }
+  'server:fix': { args: [string, string, { finding?: string; program?: string }, string | null, string | null]; result: { ok: boolean; needsSudo: boolean; out: string } }
+  'net:signin': { args: [string, string[], { user: string; password: string }[], boolean]; result: { ip: string; status: 'in' | 'refused' | 'no-answer' | 'saved-before'; user?: string; server?: string; note: string }[] }
   'server:scans': { args: [string]; result: ServerScanInfo[] }
   'server:scan-get': { args: [string, string]; result: ServerScan }
   'server:scan-delete': { args: [string, string]; result: ServerScanInfo[] }

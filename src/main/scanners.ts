@@ -276,6 +276,20 @@ export async function scanCode(root: string, onLine: (l: string) => void, deps: 
       r.lines.push(...list.slice(0, 40))
       r.ran.push({ name: 'Betterleaks', what: 'Passwords and keys left in files. It never tries them.', result: `${count(list.length, 'hint')} for the reviewer to check.` })
     } else failed('Betterleaks', o.err)
+    if (existsSync(join(root, '.git'))) {
+      onLine('Betterleaks is looking through old commits')
+      const old = report('json')
+      const g = await run('betterleaks', ['git', '.', '--redact', '--no-banner', '--no-color', '--silent', '--exit-code', '0', '-o', old], root, 10)
+      const past = existsSync(old) ? parseBetterleaks(readFileSync(old, 'utf8'), root) : null
+      rmSync(old, { force: true })
+      if (past) {
+        // Only what is no longer in the files today: the rest was said above.
+        const today = new Set((list ?? []).map((l) => l.replace(/:\d+ /, ' ')))
+        const gone = [...new Set(past.filter((l) => !today.has(l.replace(/:\d+ /, ' '))))]
+        r.lines.push(...gone.slice(0, 20).map((l) => `${l} (in the Git history)`))
+        r.ran.push({ name: 'Git history', what: 'Passwords and keys that were committed and later removed. They still work until you change them.', result: `${count(gone.length, 'hint')} for the reviewer to check.` })
+      } else failed('Git history', g.err)
+    }
   }
   if (existsSync(scannerPath('osv-scanner'))) {
     onLine('OSV-Scanner is checking the packages')
