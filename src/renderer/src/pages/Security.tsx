@@ -1,4 +1,5 @@
 import History from '../components/History'
+import ModelPick from '../components/ModelPick'
 import { useEffect, useState } from 'react'
 import SkillPicker from '../components/SkillPicker'
 import Omega, { OmegaFiles } from '../components/Omega'
@@ -397,18 +398,7 @@ export default function Security(): React.JSX.Element {
                 </div>
               </div>
             </div>
-            {reviewer === 'claude' && (
-              <div className="field">
-                <label htmlFor="claude-models">Claude model</label>
-                <select id="claude-models" className="input" style={{ maxWidth: 420 }} value={settings?.claudeModels ?? 'auto'} onChange={(e) => void updateSettings({ claudeModels: e.target.value as 'auto' })}>
-                  <option value="auto">The right one for each job (Sonnet reads, Opus attacks)</option>
-                  <option value="opus">Always Opus: strongest, uses the most of your limit</option>
-                  <option value="sonnet">Always Sonnet: quick and strong</option>
-                  <option value="haiku">Always Haiku: fastest and lightest</option>
-                  <option value="default">Whatever Claude Code is set to</option>
-                </select>
-              </div>
-            )}
+            {reviewer === 'claude' && <ModelPick />}
             {reviewer.startsWith('claude') && <SkillPicker site={kind === 'site' ? site || null : null} reviewer={reviewer} onChange={setSkills} />}
               </>
             )}

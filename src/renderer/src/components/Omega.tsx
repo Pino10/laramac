@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import ModelPick from './ModelPick'
 import { AlertTriangle, Check, Copy, Eye, Lock, Play, RotateCcw, ScrollText, Wrench, Square, Swords } from 'lucide-react'
 import type { AiChoice, OmegaPaused, OmegaProgress, ReviewInfo, ReviewResult } from '@shared/types'
 import { useApp } from '../store'
@@ -196,6 +197,7 @@ export default function Omega({ source, canRun, name, history, again, onResult }
               {retest && <div className="hint">This is the newer version. Omega runs every old test again, reads what changed first, tries what it could not test last time, and says what is fixed, what is not, and what came back.</div>}
             </div>
           )}
+          {!other && <ModelPick />}
           <div className="field">
             <label>How far should it go?</label>
             <label className="check-row">
@@ -224,7 +226,6 @@ export default function Omega({ source, canRun, name, history, again, onResult }
               {why && !ready.ok ? <AlertTriangle size={14} /> : <Swords size={14} />} {retest ? 'Start the retest' : 'Start Omega'}
             </button>
           </div>
-          {settings?.claudeModels && settings.claudeModels !== 'auto' && !other && <div className="hint">You chose {settings.claudeModels === 'default' ? 'Claude Code’s own default model' : `Claude ${settings.claudeModels}`} for reviews, so Omega uses it too.</div>}
         </>
       )}
     </section>

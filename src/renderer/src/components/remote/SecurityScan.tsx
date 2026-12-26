@@ -1,6 +1,8 @@
 import History from '../History'
+import ReportButtons from '../ReportButtons'
+import DoFirst from '../DoFirst'
 import { useCallback, useEffect, useState } from 'react'
-import { AlertTriangle, Check, Copy, FileText, Loader2, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
+import { AlertTriangle, Check, Copy, Loader2, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
 import type { AiChoice, ReconSeverity, ServerFinding, ServerScan, ServerScanInfo, SshServer } from '@shared/types'
 import { useApp } from '../../store'
 import { Switch } from '../../ui'
@@ -148,14 +150,10 @@ function Result({ s }: { s: ServerScan }): React.JSX.Element {
           </span>
         </div>
         <Counts s={s} />
-        <button className="btn btn-sm" disabled={busy.has('server-report')} onClick={() => save('pdf')}>
-          <FileText size={13} /> PDF
-        </button>
-        <button className="btn btn-sm" disabled={busy.has('server-report')} onClick={() => save('docx')}>
-          <FileText size={13} /> Word
-        </button>
+        <ReportButtons busy={busy.has('server-report')} onSave={save} />
       </div>
-      {s.overall && <p>{s.overall}</p>}
+      {s.overall && <p className="ss-overall">{s.overall}</p>}
+      <DoFirst items={rest.map((f) => ({ severity: f.severity, title: f.title, fix: f.what }))} />
       {s.fixedNow.length > 0 && (
         <details className="om-log" open>
           <summary>Fixed since last time ({s.fixedNow.length})</summary>

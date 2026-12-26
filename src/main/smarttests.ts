@@ -8,6 +8,7 @@
  */
 import { createHash } from 'crypto'
 import type { ReconFindingInfo, ReconSeverity } from '../shared/types'
+import { corsReflection, dirListing, TEST_ORIGIN } from './seckit/confirm'
 import { endpointsIn, secretsIn, sourceMapUrl } from './seckit/recon'
 import { alike, cleanUrl, pathOf, refused, safeToAsk, shapeOf, showing, Stopped, type Answer, type WebClient, type WebOutcome, type Who } from './webcheck'
 
@@ -265,6 +266,43 @@ export async function tryValue(c: WebClient, u: string, key: string, who: Who = 
   return null
 }
 
+// ---------------------------------------------------------------- Folders that list files, and answers other sites may read
+
+async function foldersAndSharing(w: WebOutcome, more: Map<string, Answer>, ctx: SmartContext, r: SmartResult): Promise<void> {
+  const c = w.client
+  const seen = new Set<string>()
+  for (const a of [...w.read.out.values(), ...more.values()]) if (a.status < 400) for (const m of a.body.matchAll(/(?:src|href)=["']([^"'?#]+\/)[^"'/?#]+\.\w{2,5}["'?#]/gi)) {
+    try {
+      const u = new URL(m[1], a.url)
+      if (u.origin === c.origin && u.pathname !== '/') seen.add(u.href)
+    } catch {
+      // Not an address.
+    }
+  }
+  for (const u of ['/uploads/', '/backup/', '/files/', '/storage/', '/logs/']) seen.add(c.origin + u)
+  for (const u of [...seen].slice(0, 16)) {
+    if (ctx.cancelled()) return
+    if (!safeToAsk(u, c.origin)) continue
+    const a = await get(c, u)
+    const list = a?.status === 200 ? dirListing(a.body) : null
+    if (!a || !list) continue
+    const risky = /backup|log|storage|tmp|old|dev|upload/i.test(new URL(u).pathname)
+    r.findings.push({ id: fid('list', u), kind: 'listing', severity: risky ? 'high' : 'medium', title: `The folder ${new URL(u).pathname} lists its files`, url: cleanUrl(u), description: 'The web server shows every file in this folder to anyone who asks.', fix: 'Turn off directory listing (Nginx: autoindex off; Apache: Options -Indexes) and check what is in the folder.', confidence: 'confirmed', proof: showing({ ...a, body: '' }, list.shows) })
+    ctx.line(`${new URL(u).pathname} lists its files`)
+  }
+  // Data addresses are where this matters most, and they often have their own rules.
+  const data = [...w.read.a, ...w.read.out, ...more].filter(([, a]) => a.status === 200 && /json/i.test(a.headers.get('content-type') ?? ''))
+  for (const [u] of [...new Map(data).entries()].slice(0, 6)) {
+    if (ctx.cancelled()) return
+    const who: Who = w.read.a.has(u) ? 'a' : 'out'
+    const x = await get(c, u, who, { Origin: TEST_ORIGIN })
+    const found = x?.status === 200 ? corsReflection(TEST_ORIGIN, x.headers) : null
+    if (!x || !found || found.severity === 'low') continue
+    r.findings.push({ id: fid('corsdata', shapeOf(u)), kind: 'cors', severity: found.severity, title: `Other websites may read ${pathOf(u)} as the visitor`, url: cleanUrl(u), description: 'This data address repeats whatever website asks and allows the visitor’s cookies, so a page somewhere else can read it for them.', fix: 'Allow only your own addresses, by name.', confidence: 'confirmed', proof: showing({ ...x, body: '' }, found.shows, who, { Origin: TEST_ORIGIN }) })
+    break
+  }
+}
+
 // ---------------------------------------------------------------- All of it
 
 export async function smartTests(w: WebOutcome, ctx: SmartContext, look: (l: { name: string; version: string }[]) => Promise<{ name: string; version: string; ids: string[]; severity: ReconSeverity; fixedIn: string | null; summary: string }[]> = async () => []): Promise<SmartResult> {
@@ -304,6 +342,7 @@ export async function smartTests(w: WebOutcome, ctx: SmartContext, look: (l: { n
 
   await closedDoors(w, more, ctx, r)
   await countRecords(w, more, ctx, r)
+  await foldersAndSharing(w, more, ctx, r)
 
   const places = new Map<string, { u: string; key: string; who: Who }>()
   for (const [who, list] of [['out', [...w.read.out, ...more]], ['a', [...w.read.a]]] as [Who, [string, Answer][]][])

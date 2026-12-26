@@ -37,7 +37,7 @@ export default function Repositories(): React.JSX.Element {
         </div>
       </PageHead>
       {working && <GitNow list={working} />}
-      {(picked || working) && <SubPage.Provider value={true}>{host === 'github' ? <GitHub /> : <Azure />}</SubPage.Provider>}
+      {(picked || working) && <div className="git-sub"><SubPage.Provider value={true}>{host === 'github' ? <GitHub /> : <Azure />}</SubPage.Provider></div>}
     </>
   )
 }

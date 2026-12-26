@@ -12,7 +12,7 @@ import { fromFacts } from './remote/factrules'
 import { parseCheckup } from './remote/checkup'
 import { DIAG_COMMAND } from './remote/claudehelp'
 import { q } from './remote/ops'
-import { applyDoubt, compareScans, countsOf, doubtPrompt, fromApps, fromCheckup, fromPackages, parseScan, portsIn, reach, scanPrompt, serverReportHtml, type AiPart } from './remote/serverscan'
+import { applyDoubt, compareScans, countsOf, doubtPrompt, fromApps, fromCheckup, fromPackages, parseScan, plainSummary, portsIn, reach, scanPrompt, serverReportHtml, type AiPart } from './remote/serverscan'
 import { lookUp, PACKAGES_COMMAND, parseInstalled } from './remote/vulns'
 import { parseWindows } from './remote/windows'
 import { scanPackages, type PackageProblem } from './scanners'
@@ -209,6 +209,7 @@ export function startScan(server: SshServer, first: { out: string; windows: bool
       const seen = new Set<string>()
       const c = compareScans(found.filter((f) => !seen.has(f.id) && !!seen.add(f.id)), prev, ran, (ai as AiPart | null)?.before)
       Object.assign(s, { findings: c.findings, fixedNow: c.fixed, fixed: prev ? c.fixed.length : undefined, counts: countsOf(c.findings), status: 'done' })
+      if (!s.overall) s.overall = plainSummary(c.findings)
     } catch (e) {
       Object.assign(s, { status: 'failed', error: (e as Error).message })
     } finally {

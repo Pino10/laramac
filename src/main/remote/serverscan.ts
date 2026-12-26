@@ -216,3 +216,25 @@ export function serverReportHtml(s: ServerScan, before?: string): string {
       `<h2>Scope and limits</h2><p>The server was read with fixed commands through its own SSH connection, as the account you use. Nothing was attacked, installed or changed. A command here is a suggestion: read it, and try it on a test server first.</p>${s.limits.length ? `<ul>${s.limits.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}`
   )
 }
+
+/** Two weaknesses that are much worse together, found by what the findings are about. */
+const TOGETHER: [RegExp, RegExp, string][] = [
+  [/password/i, /fail2ban|guess|no limit|brute/i, 'Passwords can be used to sign in and nothing stops somebody guessing them, so these two belong together.'],
+  [/(mysql|mariadb|postgres|redis|mongo|database).*(outside|everyone|internet|port)/i, /password|without|no sign/i, 'A database that answers from outside and a weak sign-in is the shortest way to the data.'],
+  [/firewall/i, /answers from outside/i, 'With no firewall, everything that listens is reachable. Turning it on closes several of these at once.'],
+  [/root/i, /password/i, 'The most powerful account can be reached with a password: whoever guesses it owns the server.'],
+  [/docker/i, /user|group|socket/i, 'Access to Docker is as good as full control of the server.'],
+  [/published problem/i, /answers from outside/i, 'Out of date programs matter most where strangers can reach them: update before anything else.']
+]
+
+/** The words for the owner when no AI reads the scan: the state, what goes first, and what belongs together. */
+export function plainSummary(findings: { severity: string; title: string; status?: string }[]): string {
+  if (!findings.length) return 'Nothing that needs attention was seen by the checks that ran.'
+  const rank = ['critical', 'high', 'medium', 'low', 'info']
+  const sorted = [...findings].sort((a, b) => rank.indexOf(a.severity) - rank.indexOf(b.severity))
+  const urgent = sorted.filter((f) => f.severity === 'critical' || f.severity === 'high').length
+  const state = urgent ? `This server needs work soon: ${urgent} of ${findings.length} ${findings.length === 1 ? 'finding' : 'findings'} ${urgent === 1 ? 'is' : 'are'} serious.` : `Nothing serious was seen. There ${findings.length === 1 ? 'is 1 smaller thing' : `are ${findings.length} smaller things`} to tidy up.`
+  const titles = findings.map((f) => f.title)
+  const pair = TOGETHER.find(([a, b]) => titles.some((x) => a.test(x) && titles.some((y) => y !== x && b.test(y))))
+  return [state, `Start with: ${sorted[0].title}.`, pair?.[2]].filter(Boolean).join(' ')
+}

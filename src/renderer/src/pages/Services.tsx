@@ -4,7 +4,7 @@ import { Monogram, PageHead, Switch } from '../ui'
 import StatStrip from '../components/StatStrip'
 import NextLine from '../components/NextLine'
 import ServiceRow from '../components/ServiceRow'
-import StackMap from '../components/StackMap'
+import ServiceRack from '../components/ServiceRack'
 import Tools from './Tools'
 
 /** What each service is for, in the order the page shows them. */
@@ -67,7 +67,7 @@ export default function Services(): React.JSX.Element {
           <strong>{installed.length - running} {installed.length - running === 1 ? 'service is' : 'services are'} off.</strong> Sites that need {installed.length - running === 1 ? 'it' : 'them'} will not open until {installed.length - running === 1 ? 'it runs' : 'they run'}.
         </NextLine>
       )}
-      {installed.length > 0 && <StackMap />}
+      {installed.length > 0 && <ServiceRack />}
 
       {apps.length > 0 && (
         <section className="svc-section">

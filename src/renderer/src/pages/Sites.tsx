@@ -512,11 +512,14 @@ export default function Sites(): React.JSX.Element {
       )}
 
       {sites.length === 0 ? (
-        <div className="panel empty" style={{ padding: '56px 24px' }}>
-          <strong style={{ fontSize: 15 }}>Your projects folder is empty</strong>
-          <p className="dim" style={{ margin: '4px auto 18px', maxWidth: '46ch' }}>
-            Start something new, or bring a site in from Laragon or a backup with its database.
-          </p>
+        <div className="panel empty launch">
+          <div className="windows" aria-hidden>
+            <i />
+            <i />
+            <i />
+          </div>
+          <h2>Your first site goes here</h2>
+          <p>Start something new, or bring a site in from Laragon or a backup with its database.</p>
           <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
             <button className="btn" onClick={() => setImportOpen(true)}>
               <Upload size={14} /> Import a project
