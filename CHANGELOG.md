@@ -1,4 +1,8 @@
-## 1.18.0
+# Change log
+
+What changed in each version of Laramac, newest first. The **Upkeep, Updates** page in the app shows the same notes, taken from each [release](https://github.com/Pino10/laramac/releases). Older entries describe the app as it was then: the [README](README.md) describes it as it is now.
+
+## 1.18.0 (26 December 2026)
 
 **Servers**
 - Every finding and program now says why it matters, where it comes from, and shows its CVE links.
@@ -19,7 +23,7 @@
 **Looks**
 - Pop-up windows now follow your theme.
 
-## New in 1.17.0
+## 1.17.0 (26 December 2026)
 
 - API client: a security test for a whole collection (also one imported from Postman). It checks sign-in, made-up tokens, a second account, address lists that can be fooled, exposed files and settings. Run it outside and inside your network and compare. Nothing that could change data is sent. PDF and Word report.
 - Code review and Omega: choose "Opus where it counts", Sonnet, or Opus for everything.
@@ -28,12 +32,12 @@
 - "Do these first" on scan results, and the same easy report buttons everywhere.
 - Services has a new live picture. Tidier empty pages for Sites and the API client, a livelier Laramac Code page, gentle animations, and a cleaner Git page.
 
-## New in 1.16.1
+## 1.16.1 (26 December 2026)
 
 - An Omega review that is running when you update Laramac now carries on by itself after the restart.
 - A paused review is shown as soon as you open Code review, and Laramac tells you one is waiting when it starts.
 
-## New in 1.16.0
+## 1.16.0 (25 December 2026)
 
 **Databases and services**
 - Click a database or service to see which versions are on this Mac, how much space each takes, and which one runs. Switch to another or remove it there.
@@ -49,7 +53,7 @@
 **Updates**
 - "Check now" asks GitHub straight away.
 
-## New in 1.15.0
+## 1.15.0 (25 December 2026)
 
 **Servers**
 - Files, Health and the scans now share one sign-in per server, so a server no longer times out "waiting for handshake" when several tabs are open.
@@ -68,14 +72,14 @@
 - Past checks, scans and reviews are grouped into clear cards.
 - Notifications and menus are solid and easy to read.
 
-## New in 1.14.1
+## 1.14.1 (25 December 2026)
 
 - Fixed: MySQL (and other services) could keep running unseen after being stopped and started quickly. Laramac then said "stopped" and the next start failed with "stopped unexpectedly".
 - A start now waits for the stop before it, and two starts at once make one.
 - If an earlier copy of a service was left running, Laramac stops it before starting a new one.
 - If another program is using the port, Laramac says so instead of saying the service started.
 
-## New in 1.14.0: solutions that are proven, sharper attacks, and your whole network
+## 1.14.0 (25 December 2026): solutions that are proven, sharper attacks, and your whole network
 
 **Omega**
 - **Tested solutions.** For each proven problem, Omega writes the fix on its private copy, runs the same attack again, tries other ways round it, and checks that ordinary use still works. You get it in the report and as a patch file for the developers. Laramac never changes your code and never pushes anything.
@@ -106,7 +110,7 @@
 - Updates, health, backups and packages are one place: **Upkeep**.
 - Laramac Code shows how many findings each site still has open.
 
-## New in 1.13.0: nothing gets lost halfway
+## 1.13.0 (25 December 2026): nothing gets lost halfway
 
 **Omega can be interrupted**
 - **It pauses instead of ending early.** A weekly limit, no internet, a signed-out Claude, closing Laramac or updating it: the review waits, and **Carry on** goes on in the same conversation. Nothing that was done is done again.
@@ -126,7 +130,7 @@
 - **Add DeepSeek** is on the quick review too.
 - Laramac no longer mentions MacSec: it needs no other app.
 
-## New in 1.12.0: every AI you have, server security scans, and a deeper domain check
+## 1.12.0 (25 December 2026): every AI you have, server security scans, and a deeper domain check
 
 **Remote servers: a security scan (new Security tab)**
 - **Finds what is unsafe and writes it up.** Every installed program on Ubuntu, Debian, AlmaLinux, Rocky and Alpine against the published problems, with the ones used in real attacks marked. The packages of the sites and apps on it. Settings, accounts, firewall and updates. And it knocks from your Mac to see which ports really answer from outside.
@@ -152,7 +156,7 @@
 **Services**
 - Open any service to see its memory, processor use, how long it runs and the end of its log, and to restart it.
 
-## New in 1.11.0: Omega remembers, and the web scan signs in
+## 1.11.0 (25 December 2026): Omega remembers, and the web scan signs in
 
 **Omega and code reviews**
 - **Omega remembers each project.** On the next review it runs every old test again, reads what the developers changed first, tries what it could not test last time, and says what is fixed, what is not and what came back. No earlier finding can quietly disappear.
@@ -175,7 +179,7 @@
 - **Git opens on what you are working on**, with what is not pushed yet.
 - **Health and Overview now agree**, and the map shows a site as stopped when its own server is.
 
-## New in 1.10.0: Laramac stands on its own
+## 1.10.0 (25 December 2026): Laramac stands on its own
 
 - **Its own code scanners.** Code reviews and Omega no longer borrow anything from MacSec. The first time, Laramac downloads three free scanners and checks each file's fingerprint: Opengrep (risky patterns, following data from one file to another), Betterleaks (passwords and keys, from the author of Gitleaks) and OSV-Scanner (packages with published problems). They only read, and Betterleaks never tries a key it finds.
 - **Omega checks your packages.** Its safe area has no internet, so this check could not run there. Laramac now does it before the review, and the report has a table with the version to update to.
@@ -184,7 +188,7 @@
 - **A report you can hand over.** The domain check saves a PDF or Word report with the evidence, the attacker’s view, the risk, how to repeat it and how to fix it for every finding. It says plainly that nothing was exploited.
 - **Every page opens at its top.** It used to stay where the page before was scrolled to.
 
-## New in 1.9.0: the Christmas edition
+## 1.9.0 (25 December 2026): the Christmas edition
 
 - **Omega review (Code review, Omega review).** The most careful review Laramac has. It copies your project, swaps your real passwords and keys for made-up ones, reads everything, runs the copy with made-up data and attacks it. Then a second, separate reviewer gets a fresh copy, repeats every test and tries to prove the first one wrong. Laramac itself checks the evidence: a finding is only called Proven when both runs left output. You get a report and a fix guide (PDF or Word) and a test pack you can run again.
   - Reviewed by Claude, or by DeepSeek if you choose it. Claude is the default.
@@ -200,7 +204,7 @@
 - **Free LLM API is gone.** It was slow and often failed. Laramac removes its claudefree command, its saved server and its own copy of the key. The Free LLM API app itself is not touched.
 - **Fixed:** the rows on the Health page were stacked instead of side by side.
 
-## New in 1.8.0
+## 1.8.0 (22 December 2026)
 
 - **Project packages (new page).** Every project's PHP and JavaScript packages in one place: the version installed, the newest one, and any published security warning, with a link to read about it.
 - **Move to a newer major version from Laramac.** Press Move next to a package. Laramac asks first, saves a snapshot, then updates it. Some code may need changes, so try your project afterwards.
@@ -208,11 +212,11 @@
 - **Safer checks.** Looking for newer Composer versions no longer loads a project's Composer plugins.
 - **Fixed:** moving a development-only package to a new version keeps it development-only.
 
-## New in 1.7.1
+## 1.7.1 (22 December 2026)
 
 - **Better help when Composer blocks a package for a security problem.** The message now names the real package and the range your composer.json asked for (it used to show an example that did not match), lists the advisory IDs, and gives both ways forward: move to a newer major version, or accept that one advisory with a written reason under `config.policy.advisories.ignore-id` when you have checked it cannot be reached in your code. It tells you not to turn security blocking off for everything.
 
-## New in 1.7.0
+## 1.7.0 (22 December 2026)
 
 - **Health and backups (new page).** One look at your whole setup: disk space, services, updates, problems and backups. Each row that needs care has a button.
 - **Nightly backups.** Turn them on and every site's files and database are saved each night at the hour you pick. A Mac that was asleep catches up when it wakes. Laramac keeps the last 3, 7, 14 or 30 of each site and never removes a backup you made yourself. A list on the same page lets you go back to any of them.
@@ -221,7 +225,7 @@
 - **Fixed: MySQL 9.x would not start.** Laramac wrote a setting that MySQL removed in 9.0. It is now only written for 8.4.
 - **Each site page shows what it runs on** (PHP, Node.js, packages) with one button to update all of it.
 
-## New in 1.6.0
+## 1.6.0 (22 December 2026)
 
 - **An error log for everything that fails.** Failed updates and failed installs (Node.js, Composer, PHP and the rest) are now kept in a Problems list on the Updates page, with the time, what Laramac was doing and the reason in plain words. Open the arrow for the full message. Passwords and tokens are blanked, and nothing leaves your Mac. The file is `~/.laramac/logs/laramac-errors.log`.
 - **Retry.** Every failed update has a Retry button, and a Retry all button when more than one failed. It runs the same update again.
@@ -229,11 +233,11 @@
 - **Fixed: black, unreadable notifications.** On a light look the pop-up notices had a dark surface with dark words. The surface and the words now always match the look you chose.
 - **MySQL 9.7 notice.** When the next long-term MySQL line is out, Updates tells you. Laramac still keeps you on your line and never moves your data by itself.
 
-## New in 1.5.1
+## 1.5.1 (9 December 2026)
 
 - **Fixed: a site update failing with "The .git directory is missing".** Composer had installed a package from source and the .git folder was gone, so it could not update in place. Laramac now rebuilds the vendor folder from composer.lock and tries once more, and it asks Composer for normal downloads from now on.
 
-## New in 1.5.0
+## 1.5.0 (8 December 2026)
 
 - **Failed updates now say why.** A failed Composer update used to be cut off before the reason. Laramac now explains it in plain words and keeps the full message. The common case: Composer refuses packages with known security problems (PHPMailer 6 right now), and the fix is to allow the newer major version in composer.json.
 - **PHP update banner on Overview** when a PHP you use has a newer patch release, with an Update PHP button.
@@ -241,70 +245,70 @@
 - **Fix all** in the Doctor when more than one problem has a fix.
 - Backups already exist as Snapshots (files and database together): site menu, then Snapshots.
 
-## New in 1.4.4
+## 1.4.4 (8 December 2026)
 
 - **Fixed: the ... menu on a site was hidden.** The speed-up in 1.4.3 clipped the menu inside its card or row. It is gone, and the menu now sits above the sites after it and has a solid background, so a bright site preview can never show through the text.
 - A Terminal button on the site page too, next to Folder.
 
-## New in 1.4.3
+## 1.4.3 (8 December 2026)
 
 - **Open Terminal in a site's folder.** A new Terminal button on every site (list, gallery and the ... menu) opens Terminal right in that folder, with that site's own PHP, Node and Composer ready. Run `composer require phpmailer/phpmailer` and it installs for the right PHP.
 - **Click a site to see it.** In the gallery, the picture and the name now open the site's page. The Open button still opens the live site in your browser.
 - **Built for many sites.** Sort by name, running first or kind; a "3 of 40" count while you filter; cards and rows are only drawn when scrolled near, so long lists stay fast.
 - The AI button now has a sparkle icon, so it is not confused with Terminal. Gallery previews are grey in Hound.
 
-## New in 1.4.2
+## 1.4.2 (7 December 2026)
 
 - **Hound sidebar is flat:** it now runs the full height of the window with one thin line on its right edge, instead of a rounded floating card. Buttons and cards keep their small rounded corners.
 
-## New in 1.4.1
+## 1.4.1 (7 December 2026)
 
 - **Laramac Code now has the same three looks as Laramac:** **Hound** (the default: black, white and grey in the Outfit typeface, hairlines, a white underline on the active tab, red for errors and green for done), **Spectrum** (flat dark panels, a wide AI panel, blue to violet accents) and **Ion** (floating glass cards over deep space). Spectrum and Ion are dark only.
 - If you used another Code look, Orbit becomes Spectrum, Aurora becomes Ion and the rest become Hound.
 
-## New in 1.4.0
+## 1.4.0 (7 December 2026)
 
 - **PHP updates work again.** The daily PHP build failed on the brand-new 8.6 line, and it was the only line being built, so 8.5 and 8.4 never got their newest fixes. Laramac now builds the newest line and the two before it, so one broken new release can no longer block updates. The app also stops offering a new PHP line until it has a build you can install.
 - **The web server map is back** on Overview and Sites: your sites, the web server and the lines between them.
 - **Looks:** only three remain. **Hound** is the new default: black, white and grey in the Outfit typeface, with red for problems and green for done. It is inspired by the calm style of strikehound.ai, an original take and not a copy. **Spectrum** and **Ion** stay, as dark looks only. Everyone moves to Hound unless they were on Spectrum or Ion.
 
-## New in 1.3.1
+## 1.3.1 (29 November 2026)
 
 - **Studio is the default look again.** The Graphite and Spectrum looks are still in Settings, Look, but nothing switches to them on its own. Spectrum no longer uses pink or purple: it follows your accent colour only.
 
-## New in 1.3.0
+## 1.3.0 (26 November 2026)
 
 - **Sites opens as cards.** Each site is a big colourful card with its first letter, address, type and quick actions. The List view is one click away and your choice is remembered. A site with a preview picture shows it instead of the colour.
 - **First-run plan** (Set up your stack) is a set of numbered cards instead of one long list, so the page is no longer mostly empty.
 
-## New in 1.2.1
+## 1.2.1 (26 November 2026)
 
 - **Laramac has its own look: Spectrum.** Deep indigo, bold gradients from your accent colour, big rounded cards and a glowing current page, so it no longer looks like MacSec. It is the default once; Settings, Look switches to Graphite (flat and plain) or any older look. Light mode follows the same style.
 
-## New in 1.2.0
+## 1.2.0 (26 November 2026)
 
 - **A new look: Graphite.** Flat graphite surfaces, thin borders, a quiet sidebar with an accent bar on the page you are on, and small solid buttons. It matches MacSec, works in light and dark, and uses your accent colour. It is the default for everyone once; Settings, Look switches back to Studio, Prism, Ion, Aurora, Smoked or Frosted, which are unchanged.
 
-## New in 1.1.6
+## 1.1.6 (26 November 2026)
 
 - **Claude desktop no longer times out on Laramac.** The small script the Claude app starts only answered an error in one exact case. If Laramac was closed, or the saved token no longer matched, the Claude app got no answer and waited until it said "Request timed out". The script now always answers, and says plainly what is wrong (Laramac is not running, or the token was refused). Laramac also refreshes the script when it opens, so you do not need to connect again.
 
-## New in 1.1.5
+## 1.1.5 (23 November 2026)
 
 - **DeepSeek shows up as a reviewer.** Once the DeepSeek servers and your key are saved, "Claude Code on DeepSeek" and "DeepSeek (API)" appear in the reviewer lists of code review, the deep audit and recon. One click picks the server and the model too, so nothing else has to be set first. Code sent to DeepSeek is said so in the description.
 
-## New in 1.1.4
+## 1.1.4 (22 November 2026)
 
 - **DeepSeek for Claude Code.** A new ready-made server, "DeepSeek for Claude Code", uses your DeepSeek key in the format Claude Code speaks. Add it in Model servers, pick its model in the Assistant, then choose the reviewer "Claude Code on your own model". The key stays in the Keychain and goes to Claude Code only for that run. The existing "DeepSeek" server still works for the reviewer "Your model" (the API).
 - Reviews and recon that run on an online model now say that the code is sent to that provider.
 - Not tried against a live DeepSeek account here. The model names (deepseek-v4-pro, deepseek-v4-flash) come from DeepSeek's documentation.
 
-## New in 1.1.3
+## 1.1.3 (21 November 2026)
 
 - **Remove a site.** The menu on every site has a new Remove site option. Laramac stops the site, moves its folder to the Trash so you can put it back, and tells you plainly that anything the app saved inside that folder goes with it. Your languages and packages stay.
 - **Your apps on the Services page.** Python, Node.js and other apps that run their own server now show at the top of Services, with their port, whether they are running and a switch to start or stop them.
 
-## New in 1.1.2
+## 1.1.2 (21 November 2026)
 
 Python apps now go from "not found" to running in one click.
 
@@ -313,7 +317,7 @@ Python apps now go from "not found" to running in one click.
 - **Python apps are recognised.** A folder of Python scripts, such as Invariant, is now labelled Python instead of Static. Websites with a home page and a helper script stay static.
 - **Python setup tells you when it fails.** If Laramac cannot add its own Python after an update, you now get a notice, and it works around a changed uv option.
 
-## New in 1.1.1
+## 1.1.1 (21 November 2026)
 
 Python projects now work properly in Laramac.
 
@@ -321,7 +325,7 @@ Python projects now work properly in Laramac.
 - **Python stays inside Laramac.** It is kept in Laramac's own folder, not in your home folder. If you already had Python from the Languages page, Laramac adds the missing pieces once in the background.
 - **Languages in Packages.** The Packages page now lists Python, Node.js, Bun, uv, Go, .NET and Rust, with their size and a way to remove each one.
 
-## New in 1.1.0
+## 1.1.0 (17 November 2026)
 
 Remote servers, rebuilt: faster and safer file copying, a real terminal, and help from Claude when you ask for it.
 
@@ -363,7 +367,7 @@ Remote servers, rebuilt: faster and safer file copying, a real terminal, and hel
 ### Known limits
 - The speed limit works for SFTP, not FTP.
 - Touch ID and opening Claude from the app could not be tested outside a real Mac.
-## New in 1.0.0
+## 1.0.0 (16 November 2026)
 
 Version 1.0: a full review of every screen, with pages made shorter and clearer.
 

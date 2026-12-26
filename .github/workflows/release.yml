@@ -110,8 +110,8 @@ jobs:
           REPO: ${{ vars.RELEASES_REPO || github.repository }}
           TAG: ${{ inputs.tag }}
         run: |
-          # Only this release's notes: the top section of RELEASE_NOTES.md.
-          awk '/^## /{n++} n==1' RELEASE_NOTES.md > notes.md
+          # Only this release's notes: the top section of CHANGELOG.md.
+          awk '/^## /{n++} n==1' CHANGELOG.md > notes.md
           target=""
           [ "$REPO" = "$GITHUB_REPOSITORY" ] && target="--target $GITHUB_SHA"
           gh release create "$TAG" dist/*.dmg dist/*.zip dist/SHA256SUMS.txt --repo "$REPO" $target \
@@ -124,6 +124,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
         run: |
-          awk '/^## /{n++} n==1' RELEASE_NOTES.md > notes.md
+          awk '/^## /{n++} n==1' CHANGELOG.md > notes.md
           gh release create "$TAG" dist/*.dmg dist/*.zip dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Laramac $TAG" --notes-file notes.md --latest
