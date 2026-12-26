@@ -32,7 +32,7 @@ partners/login client/login user/login users/login admin/login admin/index admin
 export const PAGES = split('index admin login test test1 test2 info phpinfo php i pi config configuration settings setup install installer upgrade db dbconn connect connection database conn functions common header footer upload uploader uploadfile file files download export import report search users user register forgot reset-password dashboard home main default old backup status health debug error phpversion version adminer shell console cron-status mail sendmail contact api ajax data json feed ping check demo sample temp')
 
 /** Whole files that should never be on a web server. */
-export const LEFTOVERS = split(`.env .env.bak .env.old .env.save .env.local .env.dev .env.production .env.example .git/HEAD .git/config .gitignore .svn/entries .hg/requires .DS_Store .htaccess .htpasswd .bash_history .ssh/id_rsa .aws/credentials .npmrc .dockerenv .vscode/settings.json .vscode/sftp.json .idea/workspace.xml .idea/dataSources.xml sftp-config.json ftpsync.settings
+export const LEFTOVERS = split(`.env.backup .env.prod .env.staging .env~ .env.swp .git/logs/HEAD .git/index .svn/wc.db .env .env.bak .env.old .env.save .env.local .env.dev .env.production .env.example .git/HEAD .git/config .gitignore .svn/entries .hg/requires .DS_Store .htaccess .htpasswd .bash_history .ssh/id_rsa .aws/credentials .npmrc .dockerenv .vscode/settings.json .vscode/sftp.json .idea/workspace.xml .idea/dataSources.xml sftp-config.json ftpsync.settings
 backup.zip backup.tar.gz backup.sql backup.sql.gz backup.rar backup.7z site.zip website.zip www.zip web.zip html.zip public_html.zip htdocs.zip app.zip source.zip src.zip code.zip project.zip old.zip new.zip dist.zip build.zip release.zip archive.zip files.zip uploads.zip data.zip db.zip db.sql db.sql.gz database.sql database.sql.gz dump.sql dump.sql.gz data.sql mysql.sql export.sql users.sql users.csv customers.csv export.csv data.csv employees.csv contacts.csv users.xlsx data.xlsx
 wp-config.php.bak wp-config.php.old wp-config.php~ wp-config.php.save wp-config.txt config.php.bak config.php.old config.php~ config.inc.php.bak config.bak config.old configuration.php.bak database.php.bak db.php.bak index.php.bak index.php.old index.php~ login.php.bak settings.php.bak web.config.old web.config.txt
 composer.json composer.lock package.json package-lock.json yarn.lock Gemfile.lock requirements.txt Pipfile.lock go.mod pom.xml build.gradle Dockerfile docker-compose.yml docker-compose.yaml docker-compose.override.yml Jenkinsfile .gitlab-ci.yml .travis.yml azure-pipelines.yml bitbucket-pipelines.yml terraform.tfstate terraform.tfvars ansible.cfg inventory Vagrantfile Makefile
@@ -59,3 +59,48 @@ export function wordsFor(host: string, tech: string[], full: boolean): string[] 
   const all = [...LEFTOVERS, ...ownNames(host), ...pages, ...NAMES]
   return [...new Set(full ? all : [...LEFTOVERS.slice(0, 110), ...ownNames(host).slice(0, 12), ...pages.slice(0, 45), ...NAMES.slice(0, 330)])]
 }
+
+const PAGE = /\.(php\d?|aspx?|jsp|cgi|pl)$/i
+const SETTINGS = /\.(json|ya?ml|ini|conf|config|xml|env|js)$/i
+
+/** What people leave next to a file that exists: copies an editor or a quick fix made. */
+export function variantsOf(paths: string[], most = 160): string[] {
+  const out = new Set<string>()
+  for (const raw of paths) {
+    const p = raw.replace(/^\/+/, '').split(/[?#]/)[0]
+    if (!p || p.length > 120 || !/^[\w\-./]+$/.test(p) || p.includes('..') || !(PAGE.test(p) || SETTINGS.test(p))) continue
+    if (/(^|\/)[^/]*(\.min\.js|jquery|bootstrap|chunk|bundle|vendor|polyfill)/i.test(p)) continue
+    const cut = p.lastIndexOf('/') + 1
+    const [dir, name] = [p.slice(0, cut), p.slice(cut)]
+    const stem = name.replace(/\.[^.]+$/, '')
+    for (const v of [`${name}.bak`, `${name}.old`, `${name}~`, `${name}.save`, `${name}.orig`, `.${name}.swp`, `${stem}.zip`, `${stem}_old${name.slice(stem.length)}`]) out.add(dir + v)
+    if (out.size >= most) break
+  }
+  return [...out].slice(0, most)
+}
+
+/** Folder names this site really uses, from addresses seen in archives, scripts and pages. */
+export function ownFolders(known: string[], host: string, most = 12): string[] {
+  const seen = new Map<string, number>()
+  for (const k of known) {
+    let path = k
+    try {
+      if (/^https?:/i.test(k)) {
+        const u = new URL(k)
+        if (u.hostname !== host) continue
+        path = u.pathname
+      }
+    } catch {
+      continue
+    }
+    const parts = path.split(/[?#]/)[0].split('/').filter(Boolean).slice(0, -1)
+    for (let n = 1; n <= Math.min(parts.length, 2); n++) {
+      const f = parts.slice(0, n).join('/')
+      if (/^[a-z][\w\-]{1,30}(\/[a-z][\w\-]{1,30})?$/i.test(f) && !/^(images?|img|css|js|fonts?|assets|static|media|wp-content|wp-includes|_next|node_modules)(\/|$)/i.test(f)) seen.set(f, (seen.get(f) ?? 0) + 1)
+    }
+  }
+  return [...seen].sort((a, b) => b[1] - a[1]).slice(0, most).map(([f]) => f)
+}
+
+/** Files worth trying inside a folder that exists. */
+export const INSIDE = split('index.php login login.php backup.zip backup.sql config.php.bak error_log .env .git/HEAD admin test.php upload.php uploads logs old users install.php info.php db.sql export.csv')

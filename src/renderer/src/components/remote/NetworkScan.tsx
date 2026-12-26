@@ -1,4 +1,5 @@
 import History from '../History'
+import LookInside from './LookInside'
 import ReportButtons from '../ReportButtons'
 import { useCallback, useEffect, useState } from 'react'
 import { AlertTriangle, Check, ExternalLink, Loader2, Network, Plus, Radar, ShieldCheck, Square, Trash2 } from 'lucide-react'
@@ -65,7 +66,7 @@ export default function NetworkScan({ onAdd }: { onAdd: (s: SshServerInput) => v
           <>
             <div className="field">
               <label htmlFor="net-target">What to scan</label>
-              <input id="net-target" className="input mono" style={{ maxWidth: 420 }} placeholder="192.168.1.0/24, 192.168.1.10-40, or one address" value={target} onChange={(e) => setTarget(e.target.value)} />
+              <input id="net-target" className="input mono" style={{ maxWidth: 420 }} placeholder="192.168.1.0/24, 192.168.1.10-40, or several addresses" value={target} onChange={(e) => setTarget(e.target.value)} />
               <span className="net-mine">
                 {mine.map((m) => (
                   <button key={m.range} className="chip" aria-pressed={target === m.range} onClick={() => setTarget(m.range)}>
@@ -166,6 +167,7 @@ function Result({ s, onAdd }: { s: NetScan; onAdd: (x: SshServerInput) => void }
         <ReportButtons busy={busy.has('net-report')} onSave={save} />
       </div>
       {s.overall && <p>{s.overall}</p>}
+      <LookInside scan={s} />
       {!!s.next?.length && (
         <ol className="net-next">
           {s.next.map((n) => (

@@ -17,6 +17,7 @@ import type { ReconFindingInfo, ReconSeverity, WebPageRow } from '../shared/type
 import { corsReflection, errorLeak, proofOf, TEST_ORIGIN } from './seckit/confirm'
 import { EXPOSURE_PATHS, exposureReal, MORE_EXPOSURE_PATHS, pageInfo, type PageInfo } from './seckit/recon'
 import { pageFindings, plainHttpFindings } from './outside'
+import { chainFindings, followChain } from './redirects'
 
 export type Who = 'out' | 'a' | 'b'
 export const WHO_WORDS: Record<Who, string> = { out: 'a stranger', a: 'person A', b: 'person B' }
@@ -509,6 +510,7 @@ export async function runWebCheck(target: WebTarget, o: WebOptions, ctx: WebCont
     const own = pageFindings(infos.filter((p) => new URL(p.url).origin === origin))
     for (const f of own) if (!(f.kind === 'cookies' && found.some((x) => x.kind === 'cookies'))) add(f)
     if (origin.startsWith('https:') && !target.local) for (const f of await plainHttpFindings([{ host: new URL(origin).host, live: { url: `${origin}/`, status: 200 } }], fetch, ctx.cancelled)) add(f)
+    if (!target.local) for (const f of chainFindings(await followChain(`http://${new URL(origin).host}/`, fetch, ctx.cancelled))) add(f as ReconFindingInfo)
     const forms = new Set<string>()
     for (const p of infos) for (const f of p.forms) {
       if (f.method !== 'post' || f.csrf || f.offsite) continue

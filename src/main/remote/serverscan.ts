@@ -5,6 +5,7 @@ import { esc, page, sevCell } from '../omegareport'
 import type { PackageProblem } from '../scanners'
 import { NEVER } from './facts'
 import { redact } from './redact'
+import { explain } from '../../shared/explain'
 import { severityOfScore } from './vulns'
 
 /**
@@ -92,7 +93,7 @@ Go through these one by one: accounts and who may use sudo, SSH, keys, firewall 
 Report only what the facts show. "seen" must be copied word for word from the facts, so it can be checked. Keep severities realistic. Give the exact command for this system, how to check it worked, and how to undo it. If a change could lock the owner out, say in "careful" how to do it safely.
 
 Answer with one JSON object only:
-{"overall":"three plain sentences for the owner: the state, the most urgent thing, what is good","findings":[{"severity":"critical|high|medium|low","title":"short and plain","what":"what someone could do with it, in plain words","seen":"copied from the facts","command":"exact command or empty","check":"","undo":"","careful":""}],"before":[{"id":"ai-1234","state":"fixed|still|unclear","seen":"copied from the facts"}],"good":["what is already right"],"limits":["what the facts could not show"]}`
+{"overall":"three plain sentences for the owner: the state, the most urgent thing, what is good","findings":[{"severity":"critical|high|medium|low","title":"short and plain","what":"what someone could do with it, in plain words","why":"why this is a weakness, with the CVE number only if the facts name it","seen":"copied from the facts","command":"exact command or empty","check":"","undo":"","careful":""}],"before":[{"id":"ai-1234","state":"fixed|still|unclear","seen":"copied from the facts"}],"good":["what is already right"],"limits":["what the facts could not show"]}`
 }
 
 export interface AiPart {
@@ -126,7 +127,7 @@ export function parseScan(text: string, facts: string): AiPart {
       const seen = line(f.seen, 300)
       const cmd = typeof f.command === 'string' ? f.command.trim().slice(0, 800) : ''
       const bad = NEVER.test(cmd)
-      return [{ id: `ai-${sha(title.toLowerCase().replace(/\d+/g, '#'))}`, source: 'AI' as const, severity: sev, status: real(seen) ? ('confirmed' as const) : ('possible' as const), title, what: line(f.what, 700), seen: real(seen) ? seen : `${seen ? `The AI pointed at “${seen}”, which is not word for word in what the server said.` : 'The AI named no fact.'} Check this by hand.`, command: bad ? '' : cmd, check: line(f.check, 400), undo: NEVER.test(line(f.undo, 400)) ? '' : line(f.undo, 400), careful: bad ? 'Laramac left out a command here because it could destroy data. Ask somebody who knows this server.' : line(f.careful, 400) }]
+      return [{ id: `ai-${sha(title.toLowerCase().replace(/\d+/g, '#'))}`, source: 'AI' as const, severity: sev, status: real(seen) ? ('confirmed' as const) : ('possible' as const), title, what: line(f.what, 700), why: line(f.why, 600) || undefined, seen: real(seen) ? seen : `${seen ? `The AI pointed at “${seen}”, which is not word for word in what the server said.` : 'The AI named no fact.'} Check this by hand.`, command: bad ? '' : cmd, check: line(f.check, 400), undo: NEVER.test(line(f.undo, 400)) ? '' : line(f.undo, 400), careful: bad ? 'Laramac left out a command here because it could destroy data. Ask somebody who knows this server.' : line(f.careful, 400) }]
     }),
     before: rows(j.before).flatMap((b) => (typeof b.id === 'string' && ['fixed', 'still', 'unclear'].includes(String(b.state)) ? [{ id: b.id, state: b.state as 'fixed', proof: real(line(b.seen, 300)) }] : [])),
     good: strings(j.good),
@@ -199,7 +200,7 @@ export function serverReportHtml(s: ServerScan, before?: string): string {
   const full = [...s.findings.filter((f) => f.source !== 'system packages'), ...pk.slice(0, 12)].sort(bySeverity)
   const one = (f: ServerFinding, i: number): string =>
     `<h3>F${i + 1}: ${esc(f.title)}</h3><table><tr><th>Severity</th><th>Status</th><th>Found in</th>${re ? '<th>Since last time</th>' : ''}</tr><tr><td>${sevCell(f.severity)}</td><td>${f.status === 'confirmed' ? 'Confirmed' : 'Possible'}</td><td>${esc(f.source === 'AI' ? 'the facts, by the AI' : f.source)}</td>${re ? `<td>${STATE[f.state ?? 'new']}</td>` : ''}</tr></table>` +
-    `<h4>What it means</h4><p>${esc(f.what)}</p><h4>Evidence</h4><pre>${esc(f.seen)}</pre>` +
+    `<h4>What it means</h4><p>${esc(f.what)}</p><h4>Why it matters</h4><p>${esc(explain(f, s.packages).why)}</p><h4>Where it comes from</h4><p>${esc(explain(f, s.packages).from)}${explain(f, s.packages).cves.length ? ` Published as ${esc(explain(f, s.packages).cves.slice(0, 12).map((c) => c.id).join(', '))}.` : ''}</p><h4>Evidence</h4><pre>${esc(f.seen)}</pre>` +
     `<h4>How to fix it</h4>${f.careful ? `<p><b>Careful:</b> ${esc(f.careful)}</p>` : ''}${f.command ? `<pre>${esc(f.command)}</pre>` : ''}${f.check ? `<p>${f.command ? 'Check: ' : ''}${esc(f.check)}</p>` : ''}${f.undo ? `<p>Undo: ${esc(f.undo)}</p>` : ''}`
   return page(
     `Server security scan: ${s.name}`,

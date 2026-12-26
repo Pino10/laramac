@@ -1,4 +1,25 @@
-## 1.17.0
+## 1.18.0
+
+**Servers**
+- Every finding and program now says why it matters, where it comes from, and shows its CVE links.
+- A "Fix it" button: it shows the exact command, asks you, runs it, and shows what the server answered. Your sudo password is used once and not kept.
+
+**Network**
+- Scan several addresses or ranges at once.
+- "Sign in and look inside": type up to 4 accounts, and Laramac checks every machine it can get into.
+
+**Domain check and web scan**
+- Goes into the folders your site really uses, and looks for forgotten copies of real files.
+- Notices redirect loops, long chains and drops from https to http.
+- Ready-made GitHub searches for secrets people may have published about your domain.
+
+**Code review**
+- Also looks for passwords and keys in old Git commits.
+
+**Looks**
+- Pop-up windows now follow your theme.
+
+## New in 1.17.0
 
 - API client: a security test for a whole collection (also one imported from Postman). It checks sign-in, made-up tokens, a second account, address lists that can be fooled, exposed files and settings. Run it outside and inside your network and compare. Nothing that could change data is sent. PDF and Word report.
 - Code review and Omega: choose "Opus where it counts", Sonnet, or Opus for everything.
