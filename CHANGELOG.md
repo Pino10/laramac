@@ -2,6 +2,12 @@
 
 What changed in each version of Laramac, newest first. The **Upkeep, Updates** page in the app shows the same notes, taken from each [release](https://github.com/Pino10/laramac/releases). Older entries describe the app as it was then: the [README](README.md) describes it as it is now.
 
+## 1.19.1 (26 December 2026)
+
+- The Omega web scan now reports addresses that hand out passwords, account numbers or balances, and no longer mistakes the examples in an API description for real data.
+- Signing in for a web scan and "Record a visit" now follow links and forms. Laramac's own safety guard was blocking them.
+- No more blank window while an update restarts: the window closes at once, and Laramac restarts within 20 seconds.
+
 ## 1.19.0 (26 December 2026)
 
 **Web scan: a new Omega level**
