@@ -55,6 +55,7 @@ import { dirs } from './paths'
 import { homedir } from 'os'
 import { checkForUpdate, installUpdate, prepareUpdate, releaseNotes, updateReady } from './updater'
 import * as omega from './omega'
+import { mayNavigate, settleWithin } from './winrules'
 import * as patchdrop from './patchdrop'
 import * as trial from './trial'
 import { packageRisk } from './pkgrisk'
@@ -337,6 +338,7 @@ app.on('open-url', (e, url) => {
 })
 
 function showWindow(): void {
+  if (quitting) return
   if (!mainWindow) createWindow()
   else {
     if (mainWindow.isMinimized()) mainWindow.restore()
@@ -354,7 +356,7 @@ function isAppUrl(url: string): boolean {
 function hardenWebContents(): void {
   app.on('web-contents-created', (_e, contents) => {
     contents.on('will-navigate', (event, url) => {
-      if (!isAppUrl(url)) event.preventDefault()
+      if (!mayNavigate(contents, url, isAppUrl(url))) event.preventDefault()
     })
     contents.on('will-attach-webview', (event) => event.preventDefault())
     contents.setWindowOpenHandler(({ url }) => {
@@ -4642,10 +4644,13 @@ app.on('before-quit', (event) => {
   if (quitting) return
   event.preventDefault()
   quitting = true
+  // The window goes at once. Stopping services takes a while, and after an update this copy of the
+  // app has already been replaced on disk, so an open window would sit there blank.
+  for (const w of BrowserWindow.getAllWindows()) w.hide()
   ssh.disconnectAll()
   dumps.stopDumpServer()
   if (getSettings().resumeServices) rememberRunning()
-  void Promise.allSettled([omega.leaveOmega(), stopAllTunnels(), services.stopAll(), stopAllFpm(), stopAllDev(), stopAllWorkers(), stopAllBackends(), Promise.resolve(stopAllRuns())]).then(() => {
+  void settleWithin([omega.leaveOmega(), stopAllTunnels(), services.stopAll(), stopAllFpm(), stopAllDev(), stopAllWorkers(), stopAllBackends(), Promise.resolve(stopAllRuns())], 20_000).then(() => {
     stopDnsServer()
     app.exit(0)
   })

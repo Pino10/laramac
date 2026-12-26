@@ -5,6 +5,7 @@
  * to disk: the window's storage disappears with it, and quitting Laramac forgets everything.
  */
 import { BrowserWindow, session } from 'electron'
+import { markBrowsing } from './winrules'
 import type { WebSignIns } from '../shared/types'
 import type { SignIn } from './webcheck'
 import { addFlow, flowOf, type Flow } from './webflow'
@@ -70,6 +71,7 @@ export function signIn(url: string, who: 'a' | 'b' | 'out', parent: BrowserWindo
   })
   const title = who === 'out' ? 'Use the site the way a visitor would, then close this window' : `Sign in as ${who === 'a' ? 'person A' : 'person B'}, use the site, then close this window`
   const w = new BrowserWindow({ width: 1180, height: 820, title, parent: parent ?? undefined, webPreferences: { partition, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true } })
+  markBrowsing(w.webContents)
   open = w
   w.on('page-title-updated', (e) => e.preventDefault())
   w.webContents.setWindowOpenHandler(({ url: to }) => {

@@ -86,6 +86,19 @@ interface Verdict {
   note: string
 }
 
+/** A file that describes an API is full of made-up examples: its "password" is nobody's password. */
+export const describesApi = (body: string): boolean => /^\s*\{[\s\S]{0,4000}"(openapi|swagger)"\s*:/.test(body) || /^\s*(openapi|swagger)\s*:/.test(body)
+
+/** Values that should never reach a visitor, as field names in a data answer. Names only, never the values. */
+export function secretsShown(body: string): { passwords: boolean; money: string[] } {
+  if (describesApi(body)) return { passwords: false, money: [] }
+  const names = (re: RegExp): string[] => [...new Set([...body.matchAll(re)].map((m) => m[1].toLowerCase()))]
+  return {
+    passwords: names(/"(password|password_?hash|passwd|pin|cvv)"\s*:\s*(?:"(?!\*|string\b|")[^"]|\d)/gi).length > 0,
+    money: names(/"(account_?number|iban|card_?number|balance|national_?id|ghana_?card|passport|salary|date_?of_?birth|dob)"\s*:\s*"?[^"\s,}\]]/gi)
+  }
+}
+
 /** Opens one address and says what the answer shows. Nothing the AI wrote is evidence. */
 export async function judge(w: WebOutcome, url: string, as: Who, marks: Record<'a' | 'b', string[]>, nf: Answer, scenario: string): Promise<Verdict> {
   const c = w.client
@@ -132,7 +145,18 @@ export async function judge(w: WebOutcome, url: string, as: Who, marks: Record<'
       }
     }
   }
-  if (as === 'out' && !w.read.out.has(url) && (people(r.body, host) >= 2 || fields.length >= 3))
+  // Passwords in an answer are a finding whoever asks, linked or not. Money and identity numbers are one for a stranger.
+  const secret = secretsShown(r.body)
+  if (secret.passwords || (as === 'out' && secret.money.length)) {
+    const again = secretsShown((await c.get(url, as)).body)
+    if (again.passwords === secret.passwords && again.money.join() === secret.money.join()) {
+      const viewer = as === 'out' ? 'a stranger' : `person ${as.toUpperCase()}`
+      return secret.passwords
+        ? { note: `${note}, gives out passwords`, finding: base('critical', 'access', `${pathOf(url)} gives passwords to ${viewer}`, 'The answer holds a password or PIN field with a value in it. Only the field names were looked at, and no value was kept.', 'Remove this address, or ask for an administrator sign-in. Never send password fields in any answer, and change every password it showed.', 'confirmed', showing({ ...r, body: '' }, ['A password field with a value is in the answer', 'Asked twice with the same result'], as)) }
+        : { note: `${note}, money or identity numbers for a stranger`, finding: base('high', 'access', `${pathOf(url)} gives ${secret.money.slice(0, 3).join(', ')} to a stranger`, 'Without signing in, the answer holds these fields with values in them. Only the field names were looked at.', 'Ask for a sign-in, and load the record through the person who signed in.', 'possible', showing({ ...r, body: '' }, [`Fields: ${secret.money.join(', ')}`, 'Asked twice with the same result'], as)) }
+    }
+  }
+  if (as === 'out' && !w.read.out.has(url) && !describesApi(r.body) && (people(r.body, host) >= 2 || fields.length >= 3))
     return { note: `${note}, personal data for a stranger`, finding: base('medium', 'access', `${pathOf(url)} gives personal data to a stranger`, `Nothing a stranger sees links here, and it answers with personal data${fields.length ? ` (${fields.join(', ')})` : ''}. Only the kinds were looked at.`, 'If it is not meant for everyone, ask for a sign-in and check the role.', 'possible', showing({ ...r, body: '' }, [`Answer 200 with ${fields.length} kinds of personal fields`], as)) }
   return { note }
 }
