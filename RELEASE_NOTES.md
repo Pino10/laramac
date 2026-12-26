@@ -1,3 +1,8 @@
+## New in 1.16.1
+
+- An Omega review that is running when you update Laramac now carries on by itself after the restart.
+- A paused review is shown as soon as you open Code review, and Laramac tells you one is waiting when it starts.
+
 ## New in 1.16.0
 
 **Databases and services**

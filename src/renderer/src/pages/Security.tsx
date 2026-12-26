@@ -95,6 +95,8 @@ export default function Security(): React.JSX.Element {
     void api.invoke('review:list').then(setHistory)
     // Come back to an Omega review that is still running.
     void api.invoke('omega:state').then((o) => o?.status === 'running' && setMode('omega'))
+    // A paused review is the first thing to see, not something to go looking for.
+    void api.invoke('omega:paused').then((p) => p.length && setMode('omega'))
     void api.invoke('review:reviewers').then(setReviewers)
     void api
       .invoke('github:repos')
