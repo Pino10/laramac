@@ -1,3 +1,5 @@
+import type { ReviewResult } from '../shared/types'
+import { dropNote, noteForRestart, takeNote } from './omegaresume'
 import { importedAddresses } from './webimport'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, session, shell, systemPreferences, Tray, type IpcMainInvokeEvent } from 'electron'
 import * as phpdev from './phpdev'
@@ -1002,7 +1004,14 @@ function registerIpc(): void {
     if (busy) throw new ValidationError(`Laramac is still busy: ${busy.label}. Update when it is done.`)
     return jobs.run('Updating Laramac', async (update) => {
       rememberRunning()
-      await installUpdate(update)
+      const reviewing = omega.omegaState()
+      if (reviewing?.status === 'running') noteForRestart(reviewing.id)
+      try {
+        await installUpdate(update)
+      } catch (e) {
+        dropNote()
+        throw e
+      }
     })
   })
   handle('app:reset', async (opts) => {
@@ -1235,14 +1244,25 @@ function registerIpc(): void {
     omega.dropOmega(String(id))
     return omega.pausedOmegas()
   })
-  handle('omega:continue', async (id, how) => {
+  const carryOn = async (id: string, how: 'go' | 'report'): Promise<ReviewResult> => {
     const p = omega.pausedOmegas().find((x) => x.id === id)
     if (!p) throw new ValidationError('That review can no longer go on. Start a new one.')
     const m = omega.pausedModel(p.id)
-    const result = await jobs.run(`Omega review of ${p.name}`, (update) => omega.continueOmega(p.id, how === 'report' ? 'report' : 'go', m && models.serverFor(m.baseUrl, m.model), update))
+    const result = await jobs.run(`Omega review of ${p.name}`, (update) => omega.continueOmega(p.id, how, m && models.serverFor(m.baseUrl, m.model), update))
     activity.push('success', `Omega finished ${p.name}`, `${result.omega?.proven ?? 0} proven, ${result.omega?.possible ?? 0} possible. Open Code review, Past reviews to read it.`)
     return result
-  })
+  }
+  handle('omega:continue', (id, how) => carryOn(String(id), how === 'report' ? 'report' : 'go'))
+  // After an update, the review that was running goes on by itself. Any other paused one only says it waits.
+  setTimeout(() => {
+    const id = takeNote()
+    const waiting = omega.pausedOmegas()
+    const mine = waiting.find((x) => x.id === id)
+    if (mine) {
+      activity.push('info', `Carrying on the review of ${mine.name}`, 'It was running when Laramac updated.')
+      void carryOn(mine.id, 'go').catch((e) => activity.push('info', `The review of ${mine.name} is paused`, (e as Error).message))
+    } else if (waiting.length) activity.push('info', `A review of ${waiting[0].name} is waiting to go on`, 'Open Code review, Omega, and press Carry on.')
+  }, 8000)
   handle('omega:cancel', () => omega.cancelOmega())
   handle('omega:ready', () => {
     const bin = findCli(['claude'])
