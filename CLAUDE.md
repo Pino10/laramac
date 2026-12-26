@@ -47,4 +47,4 @@ npx vitest run --exclude tests/v13.test.ts   # v13 creates real projects and is 
 npm run build
 ```
 
-Add a test file per release (`tests/vNN.test.ts`) for new logic. Bump `package.json` and add notes at the top of `RELEASE_NOTES.md` for each release.
+Add a test file per release (`tests/vNN.test.ts`) for new logic. Bump `package.json` and add notes at the top of `CHANGELOG.md` for each release.

@@ -8,7 +8,7 @@ your chats or your memory of how it works, start here.
 
 | I want to | Do this |
 | --- | --- |
-| Ship a new version | Change `version` in `package.json`, add notes at the top of `RELEASE_NOTES.md`, push, then run **Build and release** with the new tag (below). |
+| Ship a new version | Change `version` in `package.json`, add notes at the top of `CHANGELOG.md`, push, then run **Build and release** with the new tag (below). |
 | Get a new PHP release | Nothing. **Build latest PHP** runs every day and builds it. |
 | Fix a broken PHP build | Run **Build latest PHP** by hand with **force** on. |
 | Check everything still works | Push to `main`; **CI** runs the tests. Or run `npm test` on your Mac. |
@@ -28,7 +28,7 @@ All four are in `.github/workflows/` and run on GitHub's own Macs, for free on a
 ## Releasing a new version
 
 1. Edit `package.json`: `"version": "0.18.0"` (no `v`).
-2. Add a `## New in 0.20` section at the top of `RELEASE_NOTES.md`. The app shows this text on its Updates page.
+2. Add a `## 0.20` section at the top of `CHANGELOG.md`. The app shows this text on its Updates page.
 3. Commit and push to `main`. Wait for the green tick from **CI**.
 4. On GitHub: **Actions** › **Build and release** › **Run workflow**, tag `v0.18.0` (with the `v`). Or tag and push it: `git tag v0.18.0 && git push origin v0.18.0`.
 5. In about 10 to 15 minutes the release appears with 3 files: a `.dmg` for Apple Silicon, one for Intel, and `SHA256SUMS.txt`.
