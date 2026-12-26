@@ -10,6 +10,7 @@ import { createHash } from 'crypto'
 import type { ReconFindingInfo, ReconSeverity } from '../shared/types'
 import { corsReflection, dirListing, TEST_ORIGIN } from './seckit/confirm'
 import { endpointsIn, secretsIn, sourceMapUrl } from './seckit/recon'
+import { sluice } from './jsluice'
 import { alike, cleanUrl, pathOf, refused, safeToAsk, shapeOf, showing, Stopped, type Answer, type WebClient, type WebOutcome, type Who } from './webcheck'
 
 const fid = (...p: string[]): string => createHash('sha1').update(p.join('|')).digest('hex').slice(0, 12)
@@ -21,6 +22,8 @@ export interface SmartResult {
   opened: string[]
   notes: string[]
   tried: { scripts: number; hidden: number; closed: number; records: number; values: number }
+  /** Calls the scripts make that change something: named, never sent. */
+  writes?: string[]
 }
 export interface SmartContext {
   line: (t: string) => void
@@ -98,7 +101,19 @@ async function readScripts(w: WebOutcome, ctx: SmartContext, r: SmartResult): Pr
         // Not an address.
       }
     }
+    const js = await sluice(a.body)
+    for (const e of js?.reads ?? []) {
+      try {
+        const n = new URL(e, c.origin)
+        if (n.origin === c.origin && safeToAsk(n.href, c.origin)) paths.add(n.href)
+      } catch {
+        // Not an address.
+      }
+    }
+    for (const w of js?.writes ?? []) if (!(r.writes ??= []).includes(w) && r.writes.length < 80) r.writes.push(w)
     const keys = secretsIn(a.body)
+    // What only jsluice saw.
+    for (const k of js?.secrets ?? []) if (!keys.length) r.findings.push({ id: fid('jskey', u, k.kind), kind: 'secret', severity: 'medium', title: `A ${k.kind} is in a public script`, url: cleanUrl(u), description: 'Everybody who opens the site can read its scripts. Some keys are meant to be public and limited to your site; others are not.', fix: '1. Check what the key may do.\n2. If it is not meant for browsers, replace it and keep the new one on the server.', confidence: 'possible', proof: showing({ ...a, body: '' }, [`${k.kind}: ${k.masked}`]) })
     for (const k of keys.slice(0, 5)) r.findings.push({ id: fid('jskey', u, k.kind), kind: 'secret', severity: k.severity, title: `A ${k.kind} is in a public script`, url: cleanUrl(u), description: 'Everybody who opens the site can read its scripts. Some keys are meant to be public and limited to your site; others are not.', fix: '1. Check what the key may do.\n2. If it is not meant for browsers, replace it and keep the new one on the server.', confidence: 'possible', proof: showing({ ...a, body: '' }, [`${k.kind}: ${k.masked}`]) })
     const map = sourceMapUrl(a.body, u, a.headers.get('sourcemap'))
     if (map && new URL(map, u).origin === c.origin && !r.findings.some((f) => f.kind === 'sourcemap')) {
@@ -179,9 +194,9 @@ export function neighbour(u: string, by: number): string | null {
   return x.href
 }
 
-const kindsOf = (b: string): string[] => [...new Set([...b.matchAll(PERSONAL)].map((m) => m[1].toLowerCase()))]
+export const kindsOf = (b: string): string[] => [...new Set([...b.matchAll(PERSONAL)].map((m) => m[1].toLowerCase()))]
 /** E-mail addresses, counted and never kept. The site's own ones do not count. */
-const people = (b: string, host: string): number => new Set((b.match(/[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+/gi) ?? []).map((x) => x.toLowerCase()).filter((x) => !x.endsWith(host.split('.').slice(-2).join('.')) && !/example|noreply|sentry|\.(png|jpg|svg)$/.test(x))).size
+export const people = (b: string, host: string): number => new Set((b.match(/[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+/gi) ?? []).map((x) => x.toLowerCase()).filter((x) => !x.endsWith(host.split('.').slice(-2).join('.')) && !/example|noreply|sentry|\.(png|jpg|svg)$/.test(x))).size
 
 async function countRecords(w: WebOutcome, more: Map<string, Answer>, ctx: SmartContext, r: SmartResult): Promise<void> {
   const c = w.client

@@ -691,8 +691,8 @@ html[data-glass='hound'] {
   --surface: #0a0a0a;
   --surface-2: #111111;
   --ink: #f2f2f2;
-  --ink-2: #a3a3a3;
-  --ink-3: #737373;
+  --ink-2: #c9c9c9;
+  --ink-3: #a3a3a3;
   --line: #262626;
   --line-strong: #404040;
   --sel: rgba(255, 255, 255, 0.06);
@@ -723,8 +723,8 @@ html[data-glass='hound'][data-tone='light'] {
   --surface: #ffffff;
   --surface-2: #f7f7f7;
   --ink: #171717;
-  --ink-2: #525252;
-  --ink-3: #737373;
+  --ink-2: #3f3f3f;
+  --ink-3: #5c5c5c;
   --line: #d4d4d4;
   --line-strong: #a3a3a3;
   --sel: rgba(0, 0, 0, 0.05);
@@ -1324,4 +1324,14 @@ html[data-glass='spectrum'] .plan li::before {
 }
 html[data-glass='spectrum'] .onboard {
   max-width: 1000px;
+}
+
+/* Pop-ups stand a step above the page, with an edge you can see. */
+html[data-glass='hound'][data-tone='dark'] .dialog,
+html[data-glass='hound'][data-tone='dark'] .popover,
+html[data-glass='hound'][data-tone='dark'] .palette,
+html[data-glass='hound'][data-tone='dark'] .menu,
+html[data-glass='hound'][data-tone='dark'] .toast {
+  background: #161616;
+  border-color: rgba(255, 255, 255, 0.24);
 }

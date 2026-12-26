@@ -55,7 +55,8 @@ function Tile({ s }: { s: Stat }): React.JSX.Element {
 export default function StatStrip({ stats }: { stats: Stat[] }): React.JSX.Element {
   return (
     <div className="stat-strip" role="group" aria-label="Summary">
-      {stats.map((s) => (
+      {/* A bare zero says nothing: it stays only when it has a scale or a warning. */}
+      {stats.filter((s) => s.value !== 0 || s.unit || s.tone).map((s) => (
         <Tile key={s.label} s={s} />
       ))}
     </div>

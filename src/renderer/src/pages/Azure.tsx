@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CircleCheck, CircleDashed, CircleX, Download, ExternalLink, GitPullRequest, Info, Lock, LogOut, Plus, RefreshCw, Search, X } from 'lucide-react'
 import type { AzureAccount, AzureProject, AzureRepo, AzureRepoDetails } from '@shared/types'
-import { useApp } from '../store'
+import { readable, useApp } from '../store'
 import { PageHead } from '../ui'
 import AfterClone from '../components/AfterClone'
 
@@ -20,6 +20,7 @@ export default function Azure(): React.JSX.Element {
   const api = window.laramac
   const [acc, setAcc] = useState<AzureAccount | null | undefined>(undefined)
   const [repos, setRepos] = useState<AzureRepo[] | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
   const [projects, setProjects] = useState<AzureProject[]>([])
   const [project, setProject] = useState('all')
   const [query, setQuery] = useState('')
@@ -30,7 +31,16 @@ export default function Azure(): React.JSX.Element {
   const [cloned, setCloned] = useState<string | null>(null)
 
   const load = useCallback(async () => {
-    const [r, p] = await Promise.all([act('az-repos', () => api.invoke('azure:repos')), api.invoke('azure:projects').catch(() => [])])
+    setFailed(null)
+    const [r, p] = await Promise.all([
+      act('az-repos', () =>
+        api.invoke('azure:repos').catch((e) => {
+          setFailed(readable(e))
+          return null
+        })
+      ),
+      api.invoke('azure:projects').catch(() => [])
+    ])
     if (r) setRepos(r)
     setProjects(p)
   }, [act, api])
@@ -123,7 +133,14 @@ export default function Azure(): React.JSX.Element {
         </select>
       </div>
       {cloned && <AfterClone name={cloned} onClose={() => setCloned(null)} />}
-      {repos === null ? (
+      {failed ? (
+        <div className="group empty-state" role="alert">
+          Azure DevOps did not give the list: {failed} If your token has expired, press Sign out and connect with a new one.{' '}
+          <button className="link" onClick={() => void load()}>
+            Try again
+          </button>
+        </div>
+      ) : repos === null ? (
         <div className="group empty-state">Loading your repositories…</div>
       ) : shown.length === 0 ? (
         <div className="group empty-state">No repository matches.</div>

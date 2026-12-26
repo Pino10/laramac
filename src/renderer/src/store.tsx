@@ -80,7 +80,7 @@ export function useApp(): AppCtx {
 const api = (): Window['laramac'] => window.laramac
 
 /** Turns Electron's wrapped IPC error into a readable message. */
-function readable(err: unknown): string {
+export function readable(err: unknown): string {
   const msg = err instanceof Error ? err.message : String(err)
   return msg.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 }

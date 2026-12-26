@@ -1,3 +1,4 @@
+import { showProject } from './Projects'
 import { useEffect, useRef, useState } from 'react'
 import OpenWith from '../components/OpenWith'
 import SiteCommands from '../components/SiteCommands'
@@ -5,7 +6,7 @@ import SiteProfiler from '../components/SiteProfiler'
 import { ReviewOwasp } from '../components/OwaspList'
 import { ArtisanPanel } from '../components/PhpDev'
 import { Activity, ArrowLeft, Bot, Camera, Code2, Cog, Database, ExternalLink, FileCog, FlaskConical, FolderOpen, Gauge, GitBranch, Globe, Lock, Network, Package, Play, Rocket, ScrollText, Share2, ShieldCheck, Sparkles, Square, SquareTerminal, Stethoscope } from 'lucide-react'
-import type { OutdatedPackage, ReviewFinding, SiteFacts, SiteInfo } from '@shared/types'
+import type { ReviewFinding, SiteFacts, SiteInfo } from '@shared/types'
 import { useApp } from '../store'
 import { Monogram } from '../ui'
 import Doctor from '../components/Doctor'
@@ -346,58 +347,27 @@ function EnvEditor({ site, files }: { site: SiteInfo; files: { file: string; exi
 }
 
 function Packages({ site }: { site: SiteInfo }): React.JSX.Element {
-  const { act, busy } = useApp()
-  const [list, setList] = useState<OutdatedPackage[] | null>(null)
-  const [consent, setConsent] = useState(false)
-  const safe = list?.filter((p) => !p.major && p.wanted && p.wanted !== p.current) ?? []
-  const update = async (o: { names?: string[]; latest?: boolean }, key: string): Promise<void> => {
-    const r = await act(key, () => window.laramac.invoke('site:update-packages', site.name, o))
-    if (r) setList(r)
-  }
-  const working = [...busy].some((b) => b.startsWith(`pkg-${site.name}`))
+  const { setPage } = useApp()
   return (
     <div className="site-grid">
       <div className="panel">
         <div className="rt-row">
           <Package size={16} />
           <div className="row-main">
-            <div className="row-title">Outdated packages</div>
-            <div className="row-sub">From npm and Composer’s own reports. Checking runs nothing in the project.</div>
+            <div className="row-title">Packages</div>
+            <div className="row-sub" style={{ whiteSpace: 'normal' }}>Newer versions, security warnings and updates for every project are on one page.</div>
           </div>
-          {safe.length > 0 && (
-            <button className="btn btn-sm" disabled={!consent || working} onClick={() => update({}, `pkg-${site.name}-safe`)}>
-              {busy.has(`pkg-${site.name}-safe`) ? 'Updating…' : `Update ${safe.length} safe ${safe.length === 1 ? 'one' : 'ones'}`}
-            </button>
-          )}
-          <button className="btn btn-primary btn-sm" disabled={busy.has('outdated')} onClick={async () => setList((await act('outdated', () => window.laramac.invoke('site:outdated', site.name))) ?? null)}>
-            {busy.has('outdated') ? 'Checking…' : list ? 'Check again' : 'Check now'}
+          <button
+            className="btn btn-primary btn-sm"
+            onClick={() => {
+              showProject(site.name)
+              setPage('projects')
+            }}
+          >
+            Open this project’s packages
           </button>
         </div>
-        {list?.length === 0 && <div className="empty dim">Everything is up to date (or the packages are not installed yet).</div>}
-        {list?.map((p) => (
-          <div key={`${p.manager}-${p.name}`} className="rt-row">
-            <span className="tag">{p.manager}</span>
-            <div className="row-main">
-              <div className="row-title mono">{p.name}</div>
-              <div className="row-sub">
-                {p.current} → {p.latest}
-                {p.major ? ' · new major version: read its changes first' : p.wanted && p.wanted !== p.current ? ` · ${p.wanted} is a safe update` : ''}
-                {p.abandoned ? ' · abandoned' : ''}
-              </div>
-            </div>
-            {p.major && <span className="sev" data-sev="medium">major</span>}
-            <button className="btn btn-sm" disabled={!consent || working} onClick={() => update({ names: [p.name], latest: true }, `pkg-${site.name}-${p.name}`)}>
-              {busy.has(`pkg-${site.name}-${p.name}`) ? 'Updating…' : `Update to ${p.latest}`}
-            </button>
-          </div>
-        ))}
       </div>
-      {list && list.length > 0 && (
-        <label className="panel pad upd-consent">
-          <input type="checkbox" checked={consent} onChange={() => setConsent(!consent)} />
-          <span>Updating runs this project’s own install scripts (npm and Composer do this). Laramac saves a snapshot first, so you can go back under Snapshots. Then run your tests.</span>
-        </label>
-      )}
     </div>
   )
 }

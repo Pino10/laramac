@@ -1938,7 +1938,7 @@ export interface Channels {
   'review:delete': { args: [string]; result: ReviewInfo[] }
   'review:open': { args: [string, 'report' | 'folder' | 'agent']; result: void }
   'web:people': { args: [WebCheckRequest['target']]; result: WebSignIns }
-  'web:signin': { args: [WebCheckRequest['target'], 'a' | 'b', boolean]; result: WebSignIns }
+  'web:signin': { args: [WebCheckRequest['target'], 'a' | 'b' | 'out', boolean]; result: WebSignIns }
   'web:forget': { args: []; result: void }
   'web:start': { args: [WebCheckRequest]; result: WebCheckInfo }
   'web:list': { args: []; result: WebCheckInfo[] }
@@ -2455,6 +2455,17 @@ export interface SiteDetail {
 }
 
 /** One address of a web scan, and what each visitor got there. */
+export interface WebHunt {
+  scenarios: { title: string; why: string; tries: string[]; found: number }[]
+  /** Ideas that would change something: written down, never sent. */
+  byHand: { title: string; why: string; request: string }[]
+  /** Findings that together go further. A possible path, not a proven one. */
+  chains: { title: string; steps: string[]; how: string; fix: string }[]
+  writes: string[]
+  /** How many different calls were learned from real use. */
+  flows: number
+}
+
 export interface WebPageRow {
   url: string
   title?: string
@@ -2467,7 +2478,8 @@ export interface WebCheckRequest {
   /** Also look at the addresses imported for this site. */
   imported?: boolean
   target: { kind: 'site'; site: string } | { kind: 'url'; url: string }
-  depth: 'quick' | 'full'
+  /** 'omega' is a thorough scan followed by AI-planned scenarios. It needs an AI. */
+  depth: 'quick' | 'full' | 'omega'
   /** Text only person A should see. Used during the check, never saved. */
   marker?: string
   /** Also run Nuclei's library of known problems. */
@@ -2482,7 +2494,7 @@ export interface WebCheckInfo {
   paused?: boolean
   id: string
   target: string
-  depth: 'quick' | 'full'
+  depth: 'quick' | 'full' | 'omega'
   createdAt: string
   finishedAt?: string
   status: 'running' | 'done' | 'failed' | 'cancelled'
@@ -2500,12 +2512,15 @@ export interface WebCheckDetail extends WebCheckInfo {
   /** What Claude's suggestions turned up, one line each. */
   tries?: string[]
   owasp?: OwaspChecklistInfo
+  hunt?: WebHunt
 }
 
 /** Who has signed in for the next check of a site. */
 export interface WebSignIns {
   a: { cookies: number; seen: number } | null
   b: { cookies: number; seen: number } | null
+  /** Calls learned from the windows and imports, for this site. */
+  flows?: number
 }
 
 export interface ReconRequest {

@@ -266,7 +266,7 @@ html[data-tone='light'] .hist-counts span[data-n='true'] {
 /* ---------- Web scan: what each level does ---------- */
 .wc-levels {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 10px;
 }
 .wc-levels button {
@@ -924,3 +924,7 @@ html:root[data-glass='spectrum'] .scrim > .glass {
 }
 
 .leaks { display: grid; gap: 6px; margin-bottom: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; }
+
+/* The start button of a long form stays in reach. */
+.step-go.go-bar { position: sticky; bottom: 0; z-index: 5; padding: 12px 16px; border-radius: 14px 14px 0 0; background: var(--glass-strong); }
+.onboard-need { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 12px 16px; text-align: left; }

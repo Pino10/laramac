@@ -1,13 +1,13 @@
 import History from '../components/History'
 import ModelPick from '../components/ModelPick'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import SkillPicker from '../components/SkillPicker'
 import Omega, { OmegaFiles } from '../components/Omega'
 import { Bot, Download, FileText, FolderOpen, GitBranch, Globe2, KeyRound, Laptop, ListChecks, Package, FileArchive, RotateCcw, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
-import type { PickedZip, ReviewFinding, ReviewerKind, ReviewerOption, AuditResult, GitHubRepo, ReviewFocus, ReviewInfo, ReviewResult } from '@shared/types'
+import type { PickedZip, ReviewFinding, ReviewerKind, ReviewerOption, GitHubRepo, ReviewFocus, ReviewInfo, ReviewResult, AzureAccount, AzureRepo } from '@shared/types'
 import { ReviewOwasp } from '../components/OwaspList'
 import SkillPacks, { PacksAsk } from '../components/SkillPacks'
-import { useApp } from '../store'
+import { useApp, readable as plainError } from '../store'
 import { PageHead } from '../ui'
 import { Answer } from '../components/Answer'
 import Recon from './Recon'
@@ -57,7 +57,7 @@ const REVIEWER_ABOUT: Record<string, string> = {
 export default function Security(): React.JSX.Element {
   const { page, sites, settings, act, busy, llms, setPage, notify, reviewSite, setReviewSite, updateSettings } = useApp()
   const api = window.laramac
-  const [tab, setTab] = useState<'review' | 'scan' | 'domain' | 'deps'>(page === 'webscan' ? 'scan' : page === 'domain' ? 'domain' : 'review')
+  const [tab, setTab] = useState<'review' | 'past' | 'scan' | 'domain'>(page === 'webscan' ? 'scan' : page === 'domain' ? 'domain' : 'review')
   const [kind, setKind] = useState<SourceKind>('site')
   const [site, setSite] = useState('')
   const [repos, setRepos] = useState<GitHubRepo[] | null>(null)
@@ -65,6 +65,11 @@ export default function Security(): React.JSX.Element {
   const [url, setUrl] = useState('')
   const [token, setToken] = useState('')
   const [org, setOrg] = useState('')
+  // The Azure DevOps connection saved on the Git page, so nobody pastes that token twice.
+  const [az, setAz] = useState<AzureAccount | null>(null)
+  const [azRepos, setAzRepos] = useState<AzureRepo[] | null>(null)
+  const [azError, setAzError] = useState<string | null>(null)
+  const [otherToken, setOtherToken] = useState(false)
   const [listed, setListed] = useState<Picked[] | null>(null)
   const [reviewer, setReviewer] = useState<ReviewerKind>('claude')
   const [reviewers, setReviewers] = useState<ReviewerOption[]>([])
@@ -104,6 +109,21 @@ export default function Security(): React.JSX.Element {
       .then(setRepos)
       .catch(() => setRepos([]))
   }, [api])
+  const loadAzure = useCallback(async (): Promise<void> => {
+    setAzError(null)
+    setAzRepos(null)
+    try {
+      setAzRepos((await api.invoke('azure:repos')).filter((r) => !r.disabled && !r.empty))
+    } catch (e) {
+      setAzError(plainError(e))
+    }
+  }, [api])
+  useEffect(() => {
+    void api.invoke('azure:account').then((a) => {
+      setAz(a)
+      if (a) void loadAzure()
+    })
+  }, [api, loadAzure])
   useEffect(() => {
     if (!site && sites[0]) setSite(sites[0].name)
   }, [sites, site])
@@ -122,10 +142,11 @@ export default function Security(): React.JSX.Element {
         ? 'Choose the zip in step 1.'
       : kind === 'github' && connected
         ? 'Choose a repository in step 1.'
-        : 'Paste a token and choose a repository in step 1, or type its address.'
+        : 'Choose a repository in step 1, or type its address.'
     : reviewer === 'model' && !model
       ? 'Choose a model on the AI tools page first.'
       : null
+  const saved = kind === 'git' && !!az && !otherToken
   const switchKind = (k: SourceKind): void => {
     setKind(k)
     setListed(null)
@@ -190,21 +211,25 @@ export default function Security(): React.JSX.Element {
   return (
     <>
       <PageHead
-        title={tab === 'review' ? 'Code review' : tab === 'scan' ? 'Web scan' : tab === 'domain' ? 'Domain check' : 'Dependencies'}
-        desc={tab === 'review' ? 'An AI reviewer reads your project with Laramac’s security skills and every scanner result, and tells you what to fix first. Nothing here changes your code.' : tab === 'scan' ? 'Tests a running site as a stranger and as the people who use it: who can open whose pages, what the address lets in, and what was left lying around. Only reads.' : tab === 'domain' ? 'Everything a stranger can learn about a domain: forgotten subdomains and test sites, what each one runs, old pages, and what the JavaScript and public files give away. Only reads.' : 'Every package your project uses, checked against public lists of known flaws.'}
+        title={tab === 'review' || tab === 'past' ? 'Code review' : tab === 'scan' ? 'Web scan' : 'Domain check'}
+        desc={tab === 'past' ? 'Every review you have run. Open one to read it, or retest it.' : tab === 'review' ? 'An AI reviewer reads your project with Laramac’s security skills and every scanner result, and tells you what to fix first. Nothing here changes your code.' : tab === 'scan' ? 'Tests a running site as a stranger and as the people who use it: who can open whose pages, what the address lets in, and what was left lying around. Only reads.' : 'Everything a stranger can learn about a domain: forgotten subdomains and test sites, what each one runs, old pages, and what the JavaScript and public files give away. Only reads.'}
       >
-        {(tab === 'review' || tab === 'deps') && <div className="seg-tabs" role="tablist">
+        {(tab === 'review' || tab === 'past') && <div className="seg-tabs" role="tablist">
           <button role="tab" aria-selected={tab === 'review'} onClick={() => setTab('review')}>
             <ShieldCheck size={14} /> The code
           </button>
-          <button role="tab" aria-selected={tab === 'deps'} onClick={() => setTab('deps')}>
+          <button role="tab" aria-selected={tab === 'past'} onClick={() => setTab('past')}>
+            <RotateCcw size={14} /> Past reviews{history.length ? ` (${history.length})` : ''}
+          </button>
+          <button role="tab" aria-selected={false} onClick={() => setPage('projects')} data-tip="Opens Project packages, where every package check lives">
             <Package size={14} /> Its packages
           </button>
         </div>}
       </PageHead>
 
-      {tab === 'review' ? (
+      {tab === 'review' || tab === 'past' ? (
         <>
+          {tab === 'review' && (<>
           <PacksAsk />
           <div className="steps">
           <section className="step glass">
@@ -263,7 +288,42 @@ export default function Security(): React.JSX.Element {
               ))}
             {kind === 'git' && (
               <>
-                {picker}
+                {saved ? (
+                  <>
+                    {azError ? (
+                      <div className="hint" role="alert" style={{ color: 'var(--warn)' }}>
+                        Azure DevOps did not give the list: {azError}{' '}
+                        <button className="link" onClick={() => void loadAzure()}>
+                          Try again
+                        </button>
+                      </div>
+                    ) : (
+                      <select className="input" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="Repository" disabled={!azRepos}>
+                        <option value="">{azRepos ? (azRepos.length ? 'Pick a repository' : 'No repositories in this organization') : 'Loading your repositories…'}</option>
+                        {azRepos?.map((r) => (
+                          <option key={r.id} value={r.cloneUrl}>
+                            {r.project}/{r.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    <div className="hint">
+                      Using your saved connection to {az?.org}.{' '}
+                      <button className="link" onClick={() => { setOtherToken(true); setUrl('') }}>
+                        Use another token or organization
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    {picker}
+                    {az && (
+                      <button className="link" onClick={() => { setOtherToken(false); setToken(''); setListed(null); setUrl('') }}>
+                        Use the saved connection to {az.org}
+                      </button>
+                    )}
+                  </>
+                )}
                 <details className="hint">
                   <summary>Another Git host, or type the address yourself</summary>
                   <input
@@ -440,14 +500,16 @@ export default function Security(): React.JSX.Element {
                   ? `${model} reads the most important files in parts (routes, controllers, login, database code first). Local models are private but slower; large projects take a while.`
                   : 'Pick a model on the AI tools page first.'}
             </div>
-              <div className="step-go">
-                <span className="hint">{whyNot ?? 'Nothing in your project is changed. You can keep working while it runs.'}</span>
-                <button className="btn btn-primary" disabled={!!whyNot || busy.has('review')} onClick={run}>
-                  <ShieldCheck size={14} /> {busy.has('review') ? 'Reviewing… you can keep working' : 'Start review'}
-                </button>
-              </div>
             </div>
           </section>
+          )}
+          {mode === 'standard' && (
+            <div className="step-go go-bar glass">
+              <span className="hint">{whyNot ?? 'Nothing in your project is changed. You can keep working while it runs.'}</span>
+              <button className="btn btn-primary" disabled={!!whyNot || busy.has('review')} onClick={run}>
+                <ShieldCheck size={14} /> {busy.has('review') ? 'Reviewing… you can keep working' : 'Start review'}
+              </button>
+            </div>
           )}
           </div>
             {mode !== 'omega' && (
@@ -476,6 +538,7 @@ export default function Security(): React.JSX.Element {
             }}
           />
           )}
+          </>)}
           {(result || opened) && (
             <ReportView
               solved={(result && !opened ? result.omega : opened?.info.omega)?.solved}
@@ -491,6 +554,7 @@ export default function Security(): React.JSX.Element {
             />
           )}
 
+          {tab === 'review' && (
           <details className="fold">
             <summary>
               <strong>Skills and skill packs</strong>
@@ -499,7 +563,9 @@ export default function Security(): React.JSX.Element {
             <ClaudeConnect />
             <SkillPacks />
           </details>
+          )}
 
+          {tab === 'past' && (
           <History
             title="Past reviews"
             acts={158}
@@ -523,6 +589,7 @@ export default function Security(): React.JSX.Element {
                         className="btn btn-sm"
                         title="Omega runs every old test again and says what is fixed"
                         onClick={() => {
+                          setTab('review')
                           setMode('omega')
                           setKind('site')
                           setSite(sites.find((s) => s.path === h.folder)!.name)
@@ -558,13 +625,12 @@ export default function Security(): React.JSX.Element {
               )
             }))}
           />
+          )}
         </>
       ) : tab === 'domain' ? (
         <Recon embedded />
-      ) : tab === 'scan' ? (
-        <WebCheck />
       ) : (
-        <Packages />
+        <WebCheck />
       )}
     </>
   )
@@ -707,89 +773,6 @@ export function FindingsList({ id, findings, onChange, canFix = true }: { id: st
         </details>
       ))}
     </div>
-  )
-}
-
-function Packages(): React.JSX.Element {
-  const { sites, act, busy } = useApp()
-  const [site, setSite] = useState(sites[0]?.name ?? '')
-  const [res, setRes] = useState<(AuditResult & { site: string }) | null>(null)
-  return (
-    <>
-      <div className="sec-form glass">
-        <div className="hint" style={{ marginBottom: 4 }}>
-          Checks every Composer and npm package a site uses against the public lists of known security problems. Nothing is installed or changed. It reads composer.lock and
-          package-lock.json, so run composer install or npm install first.
-        </div>
-        <select className="input" value={site} onChange={(e) => setSite(e.target.value)} aria-label="Site">
-          {sites.length === 0 && <option value="">No sites yet</option>}
-          {sites.map((s) => (
-            <option key={s.name} value={s.name}>
-              {s.name}
-            </option>
-          ))}
-        </select>
-        <div className="end">
-          <button
-            className="btn btn-primary"
-            disabled={!site || busy.has('audit')}
-            onClick={async () => {
-              const r = await act('audit', () => window.laramac.invoke('audit:run', site))
-              if (r) setRes({ ...r, site })
-            }}
-          >
-            <Package size={14} /> {busy.has('audit') ? 'Checking…' : 'Check packages'}
-          </button>
-        </div>
-      </div>
-      {res && (
-        <div className="report glass">
-          <div className="report-head">
-            <div>
-              <strong>
-                {res.site}:{' '}
-                {res.checked.length === 0
-                  ? 'no lock file found'
-                  : res.findings.length === 0
-                    ? 'no known problems'
-                    : `${res.findings.length} ${res.findings.length === 1 ? 'problem' : 'problems'}`}
-              </strong>
-              {res.checked.length > 0 && <span className="hint">Checked {res.checked.join(' and ')}</span>}
-            </div>
-          </div>
-          {res.problems.map((p) => (
-            <div key={p} className="hint" style={{ color: 'var(--warn)' }}>
-              {p}
-            </div>
-          ))}
-          <div className="scan-list">
-            {res.findings.map((f, i) => (
-              <div key={i} className="scan-item">
-                <span className="sev" data-sev={f.severity === 'unknown' ? 'low' : f.severity}>
-                  {f.severity}
-                </span>
-                <div className="grow">
-                  <strong>
-                    {f.package} <span className="hint">({f.tool})</span>
-                  </strong>
-                  <p>
-                    {f.title}
-                    {f.id ? ` (${f.id})` : ''}
-                  </p>
-                  {f.affected && <span className="mono hint">Affected: {f.affected}</span>}
-                  {f.fix && <p className="hint">Fix: {f.fix}</p>}
-                  {f.link && (
-                    <button className="link" onClick={() => window.laramac.invoke('tools:open-external', f.link!)}>
-                      Details
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-    </>
   )
 }
 

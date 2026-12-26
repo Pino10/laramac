@@ -220,7 +220,7 @@ export default function Omega({ source, canRun, name, history, again, onResult }
           <label className="check-row">
             <input type="checkbox" checked={downloads} onChange={(e) => setDownloads(e.target.checked)} /> Allow package downloads (npm, Packagist, PyPI, GitHub), if the project’s packages are not installed yet
           </label>
-          <div className="step-go">
+          <div className="step-go go-bar glass">
             <span className="hint">{why ?? 'This can take several hours and uses a good part of your AI limit. When your Claude limit runs out it waits, then carries on by itself.'}</span>
             <button className="btn btn-primary" disabled={!!why || busy.has('review')} onClick={start}>
               {why && !ready.ok ? <AlertTriangle size={14} /> : <Swords size={14} />} {retest ? 'Start the retest' : 'Start Omega'}
