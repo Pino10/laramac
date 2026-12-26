@@ -2,6 +2,11 @@
 
 What changed in each version of Laramac, newest first. The **Upkeep, Updates** page in the app shows the same notes, taken from each [release](https://github.com/Pino10/laramac/releases). Older entries describe the app as it was then: the [README](README.md) describes it as it is now.
 
+## 1.20.1 (26 December 2026)
+
+- Full and Omega web scans now read a site's own API description (OpenAPI or Swagger), ask every address in it that only reads, and report what a stranger gets back.
+- The same exposed file is no longer counted several times when the published list (Nuclei) finds it too.
+
 ## 1.20.0 (26 December 2026)
 
 **Findings you can act on**

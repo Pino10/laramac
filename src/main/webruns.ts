@@ -14,6 +14,7 @@ import { findCli } from './aitools'
 import { esc, page } from './omegareport'
 import { findingSections, reportFindings, resultsTable } from './outside'
 import type { BrowserOutcome } from './browsercheck'
+import { readApi } from './apiread'
 import { dirs } from './paths'
 import { runtimeEnv } from './runtimes'
 import { modelArgs, type ModelChoice } from './seckit/modelplan'
@@ -96,6 +97,26 @@ export function askClaude(prompt: string, models: ModelChoice, onChild: (c: Chil
   }).finally(() => rmSync(cwd, { recursive: true, force: true }))
 }
 
+/** The published list often reports what Laramac already proved, and once per template. One is enough. */
+export function newKnown(known: ReconFindingInfo[], have: ReconFindingInfo[]): ReconFindingInfo[] {
+  const at = (u?: string): string => {
+    try {
+      const x = new URL(u ?? '')
+      return `${x.host}${x.pathname.replace(/\/{2,}/g, '/')}`
+    } catch {
+      return u ?? ''
+    }
+  }
+  const taken = new Set(have.filter((f) => f.confidence === 'confirmed' && (f.kind === 'exposure' || f.kind === 'found')).map((f) => at(f.url)))
+  return known.filter((f) => {
+    const key = at(f.url)
+    if (f.severity === 'info' || !/env|git|config|backup|sql|disclosure|exposure|discovery/i.test(f.title)) return true
+    if (taken.has(key)) return false
+    taken.add(key)
+    return true
+  })
+}
+
 const fromNuclei = (f: ScanFinding, i: number): ReconFindingInfo => ({
   id: `nuclei-${i}-${f.template}`.slice(0, 80),
   kind: 'known',
@@ -160,6 +181,24 @@ export function startWebCheck(o: WebRun, emit: (i: WebCheckInfo) => void, line: 
       Object.assign(d, { findings: w.findings, pages: w.pages, notes: w.notes, requests: w.requests })
       if (d.steps[0]?.status === 'failed') throw new Error(d.steps[0].detail)
       let writes: string[] = []
+      if (o.depth !== 'quick' && !r.cancelled) {
+        const label = 'Read the site’s own API description, and ask its reading addresses'
+        step('api', label, 'running')
+        try {
+          const a = await readApi(w, { line: (x) => line(id, x), cancelled: () => r.cancelled })
+          d.findings.push(...a.findings.filter((f) => !d.findings.some((x) => x.id === f.id || (x.kind === f.kind && x.url === f.url))))
+          w.findings = d.findings
+          for (const { url, answer } of a.opened) {
+            w.read.out.set(url, answer)
+            if (!d.pages.some((p) => p.url === cleanUrl(url))) d.pages.push({ url: cleanUrl(url), out: '200', title: 'From the API description' })
+          }
+          w.pages = d.pages
+          d.requests = w.client.sent
+          step('api', label, 'done', a.described ? `${a.tried} of ${a.described} reading addresses asked, ${a.opened.length} answered. ${a.findings.length} found` : 'No API description found')
+        } catch (e) {
+          step('api', label, r.cancelled ? 'skipped' : 'failed', (e as Error).message.slice(0, 200))
+        }
+      }
       if (o.browser && o.depth !== 'quick' && !r.cancelled) {
         const label = 'Open the pages in a real browser, and put a harmless marker in their addresses'
         step('browser', label, 'running')
@@ -248,7 +287,7 @@ export function startWebCheck(o: WebRun, emit: (i: WebCheckInfo) => void, line: 
         step('known', label, 'running')
         try {
           const list = await o.known((t) => line(id, t))
-          d.findings.push(...list.map(fromNuclei))
+          d.findings.push(...newKnown(list.map(fromNuclei), d.findings))
           step('known', label, 'done', `${list.length} matched`)
         } catch (e) {
           step('known', label, 'failed', (e as Error).message.slice(0, 200))
