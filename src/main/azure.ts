@@ -186,4 +186,7 @@ export function authFor(pat: string, acc: AzureAccount): GitAuth {
 }
 
 /** True for https://dev.azure.com/<org>/<project>/_git/<repo> addresses. */
+/** The saved token may only go to a repository of the connected organization. */
+export const isOwnRepo = (url: string, org: string): boolean => isAzureRemote(url) && url.split('/')[3].toLowerCase() === org.toLowerCase()
+
 export const isAzureRemote = (url: string): boolean => /^https:\/\/dev\.azure\.com\/[A-Za-z0-9-]+\/[^/]+\/_git\/[^/]+$/.test(url)

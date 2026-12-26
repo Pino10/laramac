@@ -16,7 +16,10 @@ const item = (url: string, method = 'GET'): string => `<item><url><![CDATA[${url
 describe('addresses from Burp Suite', () => {
   it('takes only safe page requests on the same site', () => {
     const xml = `<?xml version="1.0"?><items burpVersion="2026.1">${[item(`${origin}/orders?id=7`), item(`${origin}/pay`, 'POST'), item(`${origin}/logout`), item('https://other.example/x'), item(`${origin}/orders?id=7#top`)].join('')}</items>`
-    expect(importedAddresses(xml, origin)).toEqual({ urls: [`${origin}/orders?id=7`], total: 5 })
+    const r = importedAddresses(xml, origin)
+    expect(r).toMatchObject({ urls: [`${origin}/orders?id=7`], total: 5 })
+    // Calls are learned by name. The cookie in the saved request is never taken.
+    expect(JSON.stringify(r.flows)).not.toContain('secret')
   })
   it('reads a HAR file and a plain list', () => {
     const har = JSON.stringify({ log: { entries: [{ request: { url: `${origin}/a`, method: 'GET' } }, { request: { url: `${origin}/b`, method: 'DELETE' } }] } })

@@ -5,6 +5,10 @@ directories:
 files:
   - out/**/*
   - package.json
+# jsluice, built by scripts/build-jsluice.sh before packaging.
+extraResources:
+  - from: build/jsluice/${arch}
+    to: .
 asarUnpack:
   - node_modules/electron-liquid-glass/**/*
 mac:

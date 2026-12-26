@@ -1,4 +1,5 @@
 import CareNav from '../components/CareNav'
+import AuditCheck from '../components/AuditCheck'
 import { useEffect, useState } from 'react'
 import { ChevronDown, ChevronRight, ExternalLink, RefreshCw, ShieldAlert } from 'lucide-react'
 import type { ProjectPackage, ProjectPackages, TrialResult } from '@shared/types'
@@ -70,6 +71,12 @@ export default function Projects(): React.JSX.Element {
     await check(site)
   }
 
+  const updateSafe = async (site: string): Promise<void> => {
+    const done = await act(`up-safe-${site}`, () => api.invoke('site:update-packages', site, {}))
+    if (done) notify({ kind: 'info', text: `Safe updates done in ${site}. Try your project before you carry on.` })
+    await check(site)
+  }
+
   const tryIt = async (site: string, p: ProjectPackage): Promise<void> => {
     if (trial?.id) void api.invoke('projects:try-drop', trial.id)
     setTrial(null)
@@ -133,6 +140,15 @@ export default function Projects(): React.JSX.Element {
               </button>
             </div>
             {shown && trial?.site === p.site && <TryUpdate trial={trial} busy={busy.has('up-keep')} onKeep={keepIt} onDrop={() => { if (trial.id) void api.invoke('projects:try-drop', trial.id); setTrial(null) }} />}
+            {shown && <AuditCheck site={p.site} />}
+            {shown && p.packages.some((x) => x.safe && x.status === 'update') && (
+              <div className="rt-row">
+                <div className="row-main hint">Safe updates stay within the version your project asks for.</div>
+                <button className="btn btn-sm" data-tip={consent ? undefined : 'Tick the box above first'} disabled={!consent || working || checking} onClick={() => updateSafe(p.site)}>
+                  {busy.has(`up-safe-${p.site}`) ? 'Updating…' : 'Update all the safe ones'}
+                </button>
+              </div>
+            )}
             {shown && p.notes.map((n) => <div key={n} className="rt-row hint">{n}</div>)}
             {shown &&
               p.packages.map((x) => (

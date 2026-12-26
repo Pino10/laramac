@@ -134,7 +134,7 @@ The reviewer is Claude Code, or another AI you add. When you choose an online AI
 
 <img src="docs/screenshots/web-scan.png" alt="Web scan" width="820">
 
-Opens a running site as a stranger and as up to two people you sign in yourself, then compares who can open what. It only opens pages: it never sends a form or presses a button. Optional: an AI that suggests pages, a comparison with published problems (Nuclei), and addresses imported from Burp Suite or a HAR file.
+Opens a running site as a stranger and as up to two people you sign in yourself, then compares who can open what. It only opens pages: it never sends a form or presses a button. The Omega level adds AI-planned attack scenarios from how the site is really used, proves each one itself and shows possible attack paths. Optional: an AI that suggests pages, a comparison with published problems (Nuclei), and addresses imported from Burp Suite or a HAR file.
 
 ### Domain check
 

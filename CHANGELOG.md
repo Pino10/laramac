@@ -2,6 +2,30 @@
 
 What changed in each version of Laramac, newest first. The **Upkeep, Updates** page in the app shows the same notes, taken from each [release](https://github.com/Pino10/laramac/releases). Older entries describe the app as it was then: the [README](README.md) describes it as it is now.
 
+## 1.19.0 (26 December 2026)
+
+**Web scan: a new Omega level**
+- An AI works out what your site is for and plans attack scenarios. Laramac tests each one itself and keeps only what the answer shows.
+- "Record a visit": use your site in a window and Laramac learns which calls it makes. Names only, never what you type.
+- Possible attack paths, built only from things that were found.
+- Ideas that would change data are listed for you to try on a copy. They are never sent.
+- Each level now says how long it is likely to take.
+- jsluice now reads your site's scripts, to find hidden addresses and keys.
+
+**Code review**
+- Past reviews have their own tab.
+
+**Looks**
+- Grey text is brighter and easier to read.
+
+### Easier to use
+
+- Code review uses your saved Azure DevOps connection, so you no longer paste the token again. It is only ever sent to repositories of your own organization.
+- A repository list that fails now says why, with Try again, instead of loading forever.
+- Start review stays in reach at the bottom while you set up a review.
+- Packages have one home: Project packages. The site page and Code review open it, and it gained "Check everything" and "Update all the safe ones".
+- Count cards that only say zero are gone, pop-ups have a clearer edge, and the first run says plainly that Apache needs Homebrew.
+
 ## 1.18.0 (26 December 2026)
 
 **Servers**

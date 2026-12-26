@@ -149,6 +149,16 @@ export default function Dashboard(): React.JSX.Element {
                 <span>Add the PHP stack later, any time, from this page</span>
               </li>
             </ol>
+            {tools && !tools.homebrew && (
+              <div className="banner onboard-need" role="note">
+                <span>
+                  <strong>Apache needs Homebrew first.</strong> Install Homebrew, then come back. Everything else downloads directly.
+                </span>
+                <button className="btn btn-sm" onClick={() => api.invoke('tools:open-external', 'https://brew.sh')}>
+                  Get Homebrew
+                </button>
+              </div>
+            )}
             <div className="onboard-actions">
               <button className="btn btn-primary btn-lg" onClick={() => setPage('starters')}>
                 Start a project
@@ -195,17 +205,6 @@ export default function Dashboard(): React.JSX.Element {
               <button className="btn btn-lg" onClick={() => setPage('starters')}>
                 Or start a project: Laramac sets up what it needs
               </button>
-              <span className="hint">
-                {tools && !tools.homebrew ? (
-                  <>
-                    Apache installs with{' '}
-                    <button className="link" onClick={() => api.invoke('tools:open-external', 'https://brew.sh')}>
-                      Homebrew
-                    </button>
-                    . Everything else downloads directly.
-                  </>
-                ) : null}
-              </span>
             </div>
           </>
         )}

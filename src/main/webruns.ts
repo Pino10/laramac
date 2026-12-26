@@ -3,6 +3,8 @@
  * keeps the result in ~/.laramac/webscans, and writes the report. No page text and no sign-in is kept.
  */
 import { smartTests, tryValue } from './smarttests'
+import { runHunt } from './webhunt'
+import type { Flow } from './webflow'
 import { spawn, type ChildProcess } from 'child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
@@ -109,7 +111,9 @@ export type Ask = (prompt: string, models: ModelChoice, onChild?: (c: ChildProce
 export interface WebRun {
   name: string
   target: WebTarget
-  depth: 'quick' | 'full'
+  depth: 'quick' | 'full' | 'omega'
+  /** How the site was used, from the windows and imported files. */
+  flows?: Flow[]
   people: Partial<Record<'a' | 'b', SignIn>>
   marker?: string
   models: ModelChoice
@@ -149,14 +153,16 @@ export function startWebCheck(o: WebRun, emit: (i: WebCheckInfo) => void, line: 
   push()
   const work = async (): Promise<WebCheckDetail> => {
     try {
-      const w = await runWebCheck(o.target, { people: o.people, marker: o.marker, depth: o.depth, seeds: o.seeds }, { step, line: (t) => line(id, t), cancelled: () => r.cancelled, paused: () => r.paused, pause: o.pause })
+      const w = await runWebCheck(o.target, { people: o.people, marker: o.marker, depth: o.depth === 'quick' ? 'quick' : 'full', seeds: o.seeds }, { step, line: (t) => line(id, t), cancelled: () => r.cancelled, paused: () => r.paused, pause: o.pause })
       Object.assign(d, { findings: w.findings, pages: w.pages, notes: w.notes, requests: w.requests })
       if (d.steps[0]?.status === 'failed') throw new Error(d.steps[0].detail)
+      let writes: string[] = []
       if (!r.cancelled) {
         const label = 'Smarter tests: the site’s own scripts, closed pages under other spellings, records, values'
         step('smart', label, 'running')
         try {
-          const t = await smartTests(w, { line: (x) => line(id, x), cancelled: () => r.cancelled, most: o.depth === 'full' ? 120 : 40 }, o.look)
+          const t = await smartTests(w, { line: (x) => line(id, x), cancelled: () => r.cancelled, most: o.depth === 'quick' ? 40 : 120 }, o.look)
+          writes = t.writes ?? []
           d.findings.push(...t.findings.filter((f) => !d.findings.some((x) => x.id === f.id)))
           // Later steps, the AI too, see what the scripts led to.
           w.findings = d.findings
@@ -168,7 +174,21 @@ export function startWebCheck(o: WebRun, emit: (i: WebCheckInfo) => void, line: 
           step('smart', label, r.cancelled ? 'skipped' : 'failed', (e as Error).message.slice(0, 200))
         }
       }
-      if (o.ai && !r.cancelled) {
+      if (o.ai && o.depth === 'omega' && !r.cancelled) {
+        const label = 'Omega: plan scenarios, test each one, take a second look and join what was found'
+        step('claude', label, 'running')
+        try {
+          w.findings = d.findings
+          const h = await runHunt(w, { name: o.name, flows: o.flows ?? [], writes, ask: (p) => ask(p, o.models, (c) => (r.child = c)), line: (x) => line(id, x), step: (x) => step('claude', label, 'running', x), cancelled: () => r.cancelled })
+          d.findings.push(...h.findings.filter((f) => !d.findings.some((x) => x.id === f.id)))
+          d.hunt = h.hunt
+          d.requests = w.client.sent
+          step('claude', label, 'done', `${h.hunt.scenarios.length} scenarios tested, ${h.findings.length} found, ${h.hunt.chains.length} possible paths, ${h.hunt.byHand.length} ideas left for you to try on a copy`)
+        } catch (e) {
+          step('claude', label, r.cancelled ? 'skipped' : 'failed', (e as Error).message.slice(0, 200))
+        }
+      }
+      if (o.ai && o.depth !== 'omega' && !r.cancelled) {
         const label = 'The AI thinks along: it suggests pages, sees what they answer, and goes on from there'
         step('claude', label, 'running')
         const rows: string[] = []
@@ -244,6 +264,11 @@ export function webReportHtml(d: WebCheckDetail): string {
       (main.length ? `<h2>Findings</h2>${findingSections(main, d.target)}` : '') +
       (notes.length ? `<h2>For your information</h2><table><tr><th>What was seen</th><th>Where</th></tr>${notes.slice(0, 60).map((f) => `<tr><td>${esc(f.title)}</td><td>${esc(f.url ?? '')}</td></tr>`).join('')}</table>` : '') +
       (d.pages.length ? `<h2>Who could open what</h2><p>The number is the site’s answer: 200 is a page, 302 sends the visitor elsewhere, 401 and 403 are refusals. An empty box means nothing led that visitor there.</p><table><tr><th>Address</th><th>Stranger</th>${col.map((c) => `<th>Person ${c.toUpperCase()}</th>`).join('')}</tr>${d.pages.slice(0, 120).map((p) => `<tr><td>${esc(p.url.replace(new URL(d.target).origin, '') || '/')}</td><td>${esc(p.out ?? '')}</td>${col.map((c) => `<td>${esc(p[c] ?? '')}</td>`).join('')}</tr>`).join('')}</table>` : '') +
+      (d.hunt
+        ? (d.hunt.chains.length ? `<h2>Possible attack paths</h2><p>Each step was found on its own. The path as a whole was not walked.</p>${d.hunt.chains.map((c) => `<h3>${esc(c.title)}</h3><ol>${c.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol><p>${esc(c.how)}</p><p><strong>Break it here:</strong> ${esc(c.fix)}</p>`).join('')}` : '') +
+          `<h2>Scenarios tested</h2><table><tr><th>Scenario</th><th>Result</th></tr>${d.hunt.scenarios.map((x) => `<tr><td>${esc(x.title)}</td><td>${x.found ? `${x.found} found` : `Nothing proven in ${x.tries.length} tries`}</td></tr>`).join('')}</table>` +
+          (d.hunt.byHand.length ? `<h2>To try by hand on a copy (not tested)</h2><ul>${d.hunt.byHand.map((x) => `<li><strong>${esc(x.title)}.</strong> ${esc(x.why)} ${esc(x.request)}</li>`).join('')}</ul>` : '')
+        : '') +
       (d.tries?.length ? `<h2>Addresses tried on a hunch</h2><ul>${d.tries.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '') +
       `<h2>What was checked</h2><table><tr><th>Step</th><th>Result</th></tr>${d.steps.filter((s) => s.status === 'done').map((s) => `<tr><td>${esc(s.label)}</td><td>${esc(s.detail ?? 'Done')}</td></tr>`).join('')}</table>` +
       `<h2>Scope and limits</h2><p>Only pages that can be read were opened. Everything behind a button that saves, sends, pays or deletes was left alone, so it still needs a test on a copy or by hand.${d.people.length === 0 ? ' Nobody signed in, so nothing behind the sign-in was seen.' : d.people.length === 1 ? ' One person signed in, so whether one customer can open another customer’s records was not tested.' : ''}</p>` +

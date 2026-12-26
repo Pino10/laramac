@@ -8,6 +8,7 @@ import { useApp } from '../store'
 import { SevCounts, StepIcon } from '../pages/Recon'
 import AiPicker from './AiPicker'
 import { OwaspList } from './OwaspList'
+import { webEstimate } from '@shared/webestimate'
 import ProofBlock, { ConfidenceTag } from './ProofBlock'
 
 const SEV: ReconSeverity[] = ['critical', 'high', 'medium', 'low', 'info']
@@ -17,6 +18,8 @@ const clock = (ms: number): string => `${Math.floor(ms / 60000)}:${String(Math.f
 const LEVELS = [
   { id: 'quick' as const, name: 'Quick look', time: 'Usually a few minutes', does: ['Up to 25 pages as a stranger, 50 signed in', 'Headers, cookies, exposed files such as .env and .git', 'Whether one person can open another’s pages', 'Harmless test values in up to 15 places', 'At most 1,800 requests'] },
   { id: 'full' as const, name: 'Thorough', time: 'Can take 20 minutes or more', does: ['Up to 80 pages as a stranger, 160 signed in', 'A longer list of files and folders left lying around', 'Many more records and pages compared between people', 'Harmless test values in up to 60 places', 'At most 7,000 requests'] }
+,
+  { id: 'omega' as const, name: 'Omega', time: 'The deepest', does: ['Everything in Thorough', 'An AI works out what the site is for and plans attack scenarios', 'Access, roles, records, workflows and trusted values, over four rounds', 'Laramac tests each one and keeps only what the answer shows', 'A second look, possible attack paths, and ideas to try by hand'] }
 ]
 
 /** Web scan: a running site, as a stranger and as the people who signed in. */
@@ -29,7 +32,7 @@ export default function WebCheck(): React.JSX.Element {
   const [mode, setMode] = useState<'site' | 'url'>(from ? 'url' : 'site')
   const [site, setSite] = useState(sites[0]?.name ?? '')
   const [url, setUrl] = useState(from ?? '')
-  const [depth, setDepth] = useState<'quick' | 'full'>('full')
+  const [depth, setDepth] = useState<'quick' | 'full' | 'omega'>('full')
   const [marker, setMarker] = useState('')
   const [known, setKnown] = useState(true)
   const [ai, setAi] = useState<AiChoice | null>(null)
@@ -61,11 +64,17 @@ export default function WebCheck(): React.JSX.Element {
 
   const [imported, setImported] = useState<{ count: number; file: string } | null>(null)
   if (open) return <Result id={open} info={list.find((x) => x.id === open)} onBack={() => setOpen(null)} onList={setList} />
-  const signIn = async (who: 'a' | 'b'): Promise<void> => {
+  const signIn = async (who: 'a' | 'b' | 'out'): Promise<void> => {
     const r = await act('web-signin', () => api.invoke('web:signin', target, who, ok))
     if (r) setPeople(r)
   }
-  const why = mode === 'site' ? (!site ? 'Choose a site.' : !web ? 'Start Apache or Nginx first, so the site answers.' : null) : !valid ? 'Type the full address, starting with https://.' : needsOk && !ok ? 'Tick the box first.' : null
+  // A finished scan of this site at the same level says better than any guess.
+  const lastRun = (d: string): number | undefined => {
+    const want = mode === 'site' ? sites.find((s) => s.name === site)?.domain : url.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '')
+    const r = list.find((x) => x.status === 'done' && x.depth === d && x.finishedAt && new URL(x.target).hostname === want?.replace(/:\d+$/, ''))
+    return r ? Date.parse(r.finishedAt!) - Date.parse(r.createdAt) : undefined
+  }
+  const why = depth === 'omega' && !useAi ? 'Omega needs an AI: tick the box below.' : mode === 'site' ? (!site ? 'Choose a site.' : !web ? 'Start Apache or Nginx first, so the site answers.' : null) : !valid ? 'Type the full address, starting with https://.' : needsOk && !ok ? 'Tick the box first.' : null
 
   return (
     <>
@@ -141,12 +150,21 @@ export default function WebCheck(): React.JSX.Element {
           </div>
         )}
         <div className="field">
+          <label>Show Laramac how the site is used</label>
+          <div className="wc-import">
+            <button className="btn btn-sm" disabled={!valid || (needsOk && !ok) || busy.has('web-signin')} onClick={() => void signIn('out')}>
+              <Radar size={13} /> Record a visit
+            </button>
+            <span className="hint">{people.flows ? `${people.flows} different ${people.flows === 1 ? 'call' : 'calls'} learned.` : 'A window opens: use the site, then close it. Signing in as A or B below records too.'} Only addresses and field names are kept, never what you type.</span>
+          </div>
+        </div>
+        <div className="field">
           <label>How far</label>
           <div className="wc-levels" role="radiogroup" aria-label="How far">
             {LEVELS.map((l) => (
               <button key={l.id} role="radio" aria-checked={depth === l.id} onClick={() => setDepth(l.id)}>
                 <strong>{l.name}</strong>
-                <em>{l.time}</em>
+                <em>{webEstimate(l.id, { ai: useAi || l.id === 'omega', known, local: !needsOk, people: (people.a ? 1 : 0) + (people.b ? 1 : 0) }, lastRun(l.id))}</em>
                 <ul>
                   {l.does.map((x) => (
                     <li key={x}>{x}</li>
@@ -156,7 +174,8 @@ export default function WebCheck(): React.JSX.Element {
             ))}
           </div>
           <div className="hint">
-            {useAi ? `The AI adds up to ${depth === 'full' ? 'three' : 'two'} rounds of its own ideas, a few minutes each. ` : ''}Claude Code never opens the site itself in either level: it suggests addresses, Laramac checks and opens them.
+            {depth === 'omega' ? 'The AI plans and never touches the site. It sees addresses, field names and what kind of thing answered, never values, page text or sign-ins. It only reads: anything that would change data is written down for you, not sent. ' : ''}
+            {useAi && depth !== 'omega' ? `The AI adds up to ${depth === 'full' ? 'three' : 'two'} rounds of its own ideas, a few minutes each. ` : ''}Claude Code never opens the site itself in either level: it suggests addresses, Laramac checks and opens them.
           </div>
         </div>
         <div className="field">
@@ -217,7 +236,7 @@ function Result({ id, info, onBack, onList }: { id: string; info?: WebCheckInfo;
   const { act, busy } = useApp()
   const api = window.laramac
   const [d, setD] = useState<WebCheckDetail | null>(null)
-  const [tab, setTab] = useState<'findings' | 'pages' | 'steps'>('findings')
+  const [tab, setTab] = useState<'findings' | 'omega' | 'pages' | 'steps'>('findings')
   const [lines, setLines] = useState<string[]>([])
   const box = useRef<HTMLPreElement>(null)
   const stamp = `${info?.status}|${info?.steps.map((s) => s.status).join(',')}`
@@ -289,6 +308,7 @@ function Result({ id, info, onBack, onList }: { id: string; info?: WebCheckInfo;
         {(
           [
             ['findings', `Findings ${findings.length}`],
+            ...(d.hunt ? ([['omega', `Omega: ${d.hunt.scenarios.length} scenarios`]] as const) : []),
             ['pages', `Who can open what ${d.pages.length}`],
             ['steps', 'What was checked']
           ] as const
@@ -334,6 +354,50 @@ function Result({ id, info, onBack, onList }: { id: string; info?: WebCheckInfo;
           </div>
           {!running && d.owasp && <OwaspList list={d.owasp} />}
         </>
+      )}
+      {tab === 'omega' && d.hunt && (
+        <div className="panel">
+          {d.hunt.chains.map((c) => (
+            <details key={c.title} className="rc-finding">
+              <summary>
+                <span className="tag tag-warn">Possible path</span>
+                <span className="row-title">{c.title}</span>
+              </summary>
+              <ol>
+                {c.steps.map((x) => (
+                  <li key={x}>{x}</li>
+                ))}
+              </ol>
+              <p>{c.how}</p>
+              <p>
+                <strong>Break it here:</strong> {c.fix}
+              </p>
+            </details>
+          ))}
+          {d.hunt.scenarios.map((x) => (
+            <details key={x.title} className="rc-finding">
+              <summary>
+                <span className={x.found ? 'tag tag-warn' : 'tag'}>{x.found ? `${x.found} found` : 'Nothing proven'}</span>
+                <span className="row-title">{x.title}</span>
+              </summary>
+              <p>{x.why}</p>
+              <p className="mono hint" style={{ whiteSpace: 'pre-line' }}>
+                {x.tries.join('\n')}
+              </p>
+            </details>
+          ))}
+          {d.hunt.byHand.map((x) => (
+            <details key={x.title} className="rc-finding">
+              <summary>
+                <span className="tag">Try by hand</span>
+                <span className="row-title">{x.title}</span>
+              </summary>
+              <p>{x.why}</p>
+              <p className="mono hint">{x.request}</p>
+              <p className="hint">Not tested: it would change data. Try it on a copy.</p>
+            </details>
+          ))}
+        </div>
       )}
       {tab === 'pages' && (
         <div className="panel wc-table">

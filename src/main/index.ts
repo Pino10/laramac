@@ -89,7 +89,7 @@ import { connectClaudeDesktop, desktopAppInstalled, desktopConnected, desktopCon
 import * as scan from './scan'
 import * as webruns from './webruns'
 import { addDeepSeek, checkChoice, defaultThinker, think, thinkerName, thinkers } from './think'
-import { countSignIns, forgetSignIns, signIn, signInsFor } from './websignin'
+import { addFlows, countSignIns, flowsFor, forgetSignIns, signIn, signInsFor } from './websignin'
 import * as audit from './audit'
 import * as dumps from './dumps'
 import * as profiler from './profiler'
@@ -1223,7 +1223,10 @@ function registerIpc(): void {
         if (typeof src.url !== 'string') throw new ValidationError('Enter the repository address.')
         update(null, 'Downloading the repository')
         const nameFromUrl = src.url.replace(/\.git$/, '').split('/').filter(Boolean).pop() ?? 'repo'
-        root = await review.cloneForReview(src.url.trim(), typeof src.token === 'string' && src.token.trim() ? src.token.trim() : null)
+        const typed = typeof src.token === 'string' && src.token.trim() ? src.token.trim() : null
+        const az = azure.account()
+        const saved = !typed && az && azure.isOwnRepo(src.url.trim(), az.org) ? azure.token(keychain) : null
+        root = await review.cloneForReview(src.url.trim(), typed ?? saved)
         name = nameFromUrl
       }
       const remote = src.kind !== 'site'
@@ -2465,7 +2468,7 @@ function registerIpc(): void {
   handle('web:people', (t) => countSignIns(new URL(webTarget(t).target.url).origin))
   handle('web:signin', async (t, who, ok) => {
     const w = webTarget(t)
-    if (who !== 'a' && who !== 'b') throw new ValidationError('Choose person A or person B.')
+    if (who !== 'a' && who !== 'b' && who !== 'out') throw new ValidationError('Choose person A, person B or a visitor.')
     if (!w.mine && ok !== true) throw new ValidationError('Tick the box first: only sites you own or may test.')
     await signIn(w.target.url, who, mainWindow)
     return countSignIns(new URL(w.target.url).origin)
@@ -2480,8 +2483,9 @@ function registerIpc(): void {
     if (pick.canceled || !file) return null
     if (statSync(file).size > 80_000_000) throw new ValidationError('That file is too large. Save only the items for this site.')
     const r = importedAddresses(readFileSync(file, 'utf8'), origin)
-    if (!r.urls.length) throw new ValidationError(`No page on ${origin} was found in that file. Check that the site address matches.`)
+    if (!r.urls.length && !r.flows.length) throw new ValidationError(`No page on ${origin} was found in that file. Check that the site address matches.`)
     imported.set(origin, r.urls)
+    addFlows(origin, r.flows)
     return { count: r.urls.length, total: r.total, file: basename(file) }
   })
   handle('web:start', async (req) => {
@@ -2492,7 +2496,8 @@ function registerIpc(): void {
       {
         name: w.name,
         target: w.target,
-        depth: req.depth === 'full' ? 'full' : 'quick',
+        depth: req.depth === 'omega' && req.ai ? 'omega' : req.depth === 'quick' ? 'quick' : 'full',
+        flows: flowsFor(new URL(w.target.url).origin),
         people,
         seeds: req.imported === true ? imported.get(new URL(w.target.url).origin) : undefined,
         marker: typeof req.marker === 'string' ? req.marker.slice(0, 200) : undefined,
