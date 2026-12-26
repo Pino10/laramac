@@ -7,13 +7,14 @@ import type { ChildProcess } from 'child_process'
 import type { AiChoice, AiThinker } from '../shared/types'
 import { findCli } from './aitools'
 import { chatWith, detectLlms, listServers, saveServer, speaksAnthropic } from './models'
+import { askOpenCode } from './opencode'
 import type { ModelChoice } from './seckit/modelplan'
 import { getSettings } from './settings'
 import { askClaude } from './webruns'
 
 export const isChoice = (v: unknown): v is AiChoice => {
   const x = v as AiChoice
-  return !!x && typeof x === 'object' && (x.kind === 'claude' || (x.kind === 'model' && typeof x.baseUrl === 'string' && x.baseUrl.length < 300 && typeof x.model === 'string' && !!x.model && x.model.length < 200))
+  return !!x && typeof x === 'object' && (x.kind === 'claude' || (x.kind === 'opencode' && typeof x.model === 'string' && /^([\w.:/-]{1,150})?$/.test(x.model)) || (x.kind === 'model' && typeof x.baseUrl === 'string' && x.baseUrl.length < 300 && typeof x.model === 'string' && !!x.model && x.model.length < 200))
 }
 const local = (u: string): boolean => /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/i.test(u)
 
@@ -21,6 +22,7 @@ const local = (u: string): boolean => /^https?:\/\/(127\.0\.0\.1|localhost|\[::1
 export function checkChoice(v: unknown): AiChoice {
   if (!isChoice(v)) return defaultThinker()
   if (v.kind === 'claude') return { kind: 'claude' }
+  if (v.kind === 'opencode') return { kind: 'opencode', model: v.model }
   const known = local(v.baseUrl) || listServers().some((s) => s.baseUrl === v.baseUrl)
   if (!known) throw new Error('That AI is not one you added. Add it on the AI tools page first.')
   return { kind: 'model', baseUrl: v.baseUrl, model: v.model }
@@ -37,6 +39,7 @@ export function defaultThinker(): AiChoice {
 /** Every AI that can be picked right now, Claude first. */
 export async function thinkers(): Promise<AiThinker[]> {
   const out: AiThinker[] = [{ choice: { kind: 'claude' }, name: 'Claude Code', about: 'Your Claude account. The strongest choice.', ready: !!findCli(['claude']), remote: true, models: [] }]
+  if (findCli(['opencode'])) out.push({ choice: { kind: 'opencode', model: '' }, name: 'OpenCode', about: 'The model you set up in OpenCode, with all of its tools switched off.', ready: true, remote: true, models: [] })
   // DeepSeek has two addresses, one for each format. Here they are one AI: either answers the same.
   const seen = new Set<string>()
   for (const l of await detectLlms()) {
@@ -57,11 +60,12 @@ export async function thinkers(): Promise<AiThinker[]> {
   return out
 }
 
-export const thinkerName = (c: AiChoice): string => (c.kind === 'claude' ? 'Claude' : (c.model.split('/').pop() ?? c.model))
+export const thinkerName = (c: AiChoice): string => (c.kind === 'claude' ? 'Claude' : c.kind === 'opencode' ? 'OpenCode' : (c.model.split('/').pop() ?? c.model))
 
 /** Asks, and takes a model's own thinking out loud off the answer. */
 export async function think(prompt: string, choice: AiChoice, models: ModelChoice, onChild: (c: ChildProcess) => void = () => undefined, minutes = 10): Promise<string> {
   if (choice.kind === 'claude') return askClaude(prompt, models, onChild, minutes)
+  if (choice.kind === 'opencode') return askOpenCode(prompt, choice.model, onChild, minutes)
   const text = await chatWith(choice.baseUrl, choice.model, [{ role: 'user', content: prompt }], minutes * 60_000)
   const clean = text.replace(/<think>[\s\S]*?<\/think>/g, '').trim()
   if (!clean) throw new Error(`${thinkerName(choice)} gave an empty answer. Try again, or pick another AI.`)

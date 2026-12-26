@@ -128,13 +128,13 @@ Reviews a site, a repository (GitHub, Azure DevOps or any Git address) or a zip.
 - **Quick review:** an AI reads the code, helped by free scanners (Opengrep, Betterleaks, OSV-Scanner), and a second look tries to prove each finding wrong. Secrets in old Git commits are looked for too.
 - **Omega review:** attacks a private copy of the project. A finding is called **Proven** only when two separate runs left evidence. You get a report, a fix guide and a test pack, and can retest later.
 
-The reviewer is Claude Code, or another AI you add. When you choose an online AI, your code is sent to that provider.
+The reviewer is Claude Code, or another AI you add. Two review methods (a full review with evidence, and a retest) come with Laramac. For scans and questions OpenCode works too, with its tools switched off. When you choose an online AI, your code is sent to that provider.
 
 ### Web scan
 
 <img src="docs/screenshots/web-scan.png" alt="Web scan" width="820">
 
-Opens a running site as a stranger and as up to two people you sign in yourself, then compares who can open what. It only opens pages: it never sends a form or presses a button. The Omega level adds AI-planned attack scenarios from how the site is really used, proves each one itself and shows possible attack paths. Optional: an AI that suggests pages, a comparison with published problems (Nuclei), and addresses imported from Burp Suite or a HAR file.
+Opens a running site as a stranger and as up to two people you sign in yourself, then compares who can open what. It only opens pages: it never sends a form or presses a button. Full scans also open pages in a hidden browser and put a harmless marker in the address, to prove script holes, and try the names people often leave open. The Omega level adds AI-planned attack scenarios from how the site is really used, proves each one itself and shows possible attack paths. Optional: an AI that suggests pages, a comparison with published problems (Nuclei), and addresses imported from Burp Suite or a HAR file.
 
 ### Domain check
 

@@ -4,6 +4,7 @@
  * how its cookies travel, and whether the plain http address still answers. Then the report, written to
  * be handed over as it is. Only ordinary DNS questions and page reads: nothing is attacked or changed.
  */
+import { explain, VIEW } from '../shared/findingdetail'
 import { promises as dns } from 'dns'
 import { createHash } from 'crypto'
 import type { ReconDetail, ReconFindingInfo, ReconSeverity, SiteDetail } from '../shared/types'
@@ -164,31 +165,6 @@ export async function plainHttpFindings(hosts: { host: string; live?: { url: str
 // ---------------------------------------------------------------- The report
 
 /** What each kind of finding is worth to someone who means harm, and why it matters. General on purpose: it never claims this was done. */
-const VIEW: Record<string, [attacker: string, risk: string]> = {
-  mail: ['A message can carry your address as its sender. Staff, customers and suppliers have no easy way to tell.', 'Fake invoices, fake password resets and damage to your name.'],
-  headers: ['These headers are the second line of defence. Without them, any other mistake on the page goes further.', 'A small flaw elsewhere can become a bigger one.'],
-  cookies: ['A sign-in cookie that travels unencrypted, or that script can read, is a sign-in that can be taken over.', 'Someone else can act as a signed-in visitor.'],
-  transport: ['Anyone on the same network can read or change what passes.', 'Visitors’ data and what they see can be altered on the way.'],
-  takeover: ['Whoever registers the abandoned service next decides what this address shows.', 'A convincing fake page under your own name.'],
-  secret: ['Every visitor receives this file, so the key is already public.', 'The key can be used until it is replaced. Removing it from the file is not enough.'],
-  sourcemap: ['The original source shows how the front end works, with its comments and hidden routes.', 'It makes every other weakness easier to find.'],
-  exposure: ['These file names are among the first that automated scanners ask for.', 'What the file holds is public until it is removed.'],
-  listing: ['A folder listing hands over every file name, including the ones nobody linked to.', 'Backups and uploads can be found without guessing.'],
-  errorpage: ['Error details name folders, versions and sometimes queries.', 'It shortens the work of finding a real weakness.'],
-  cors: ['A page on another site can ask this one for data in a visitor’s name and read the answer.', 'Data meant for one visitor can reach someone else.'],
-  version: ['Known flaws for a known version can be looked up in minutes.', 'If the flaw applies here, ready-made attacks may exist.'],
-  access: ['The address is enough. It can be guessed, found in history or copied from a colleague’s screen.', 'People see or change what belongs to somebody else.'],
-  xss: ['A link in a message is enough to run script as whoever opens it.', 'Someone else can act as a signed-in visitor.'],
-  sql: ['This is one of the first things automated tools look for, and it leads straight to the data.', 'The whole database can be read, and sometimes changed.'],
-  redirect: ['The link starts with your real address, so people trust it.', 'Fake sign-in pages that look like yours.'],
-  hosthdr: ['Someone can ask for another person’s password reset and choose where the link points.', 'An account can be taken over with one click in a real e-mail from you.'],
-  privacy: ['Shared computers, history and logs keep more than people think.', 'Personal pages or sign-ins can be picked up later by somebody else.'],
-  csrf: ['A page on another site can send this form in the name of a signed-in visitor.', 'Changes nobody meant to make.'],
-  found: ['Automated scanners try these same names on every site, all day.', 'Whatever is there will be found by somebody.'],
-  known: ['Published problems come with ready-made ways to use them.', 'It depends on the version and the settings: check it first.'],
-  subdomain: ['Test and admin systems are often older, less watched and connected to real data.', 'A forgotten system can be the easiest way in.']
-}
-
 const listOrPara = (s: string): string => {
   const steps = s.split('\n').map((x) => x.replace(/^\d+\.\s*/, '').trim()).filter(Boolean)
   return steps.length > 1 ? `<ol>${steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : `<p>${esc(s)}</p>`
@@ -204,13 +180,16 @@ export function reportFindings(d: Pick<ReconDetail, 'findings'>): { main: Findin
 const state = (f: Finding): string => (f.confidence === 'confirmed' ? 'Confirmed' : 'Possible')
 const finding = (f: Finding, i: number, place: string): string => {
   const v = VIEW[f.kind]
+  const x = explain(f)
   return (
     `<h3>F${i + 1}: ${esc(f.title)}</h3><table><tr><th>Severity</th><th>Status</th><th>Where</th></tr><tr><td>${sevCell(f.severity)}</td><td>${state(f)}</td><td>${esc(f.url ?? place)}</td></tr></table>` +
     `<h4>Observation</h4><p>${esc(f.description ?? f.title)}</p>` +
-    `<h4>Evidence captured</h4>${f.proof ? `<pre>${esc([f.proof.request, f.proof.status ? `Answer: status ${f.proof.status}` : '', ...f.proof.shows, `Seen: ${f.proof.at}`].filter(Boolean).join('\n'))}</pre>` : '<p>No single answer proves this. Treat it as something to check.</p>'}` +
+    `<h4>Evidence captured</h4>${f.proof ? `<pre>${esc([f.proof.request, f.proof.status && !f.proof.browser ? `Answer: status ${f.proof.status}${f.proof.contentType ? `, ${f.proof.contentType}` : ''}, ${f.proof.bytes.toLocaleString('en-GB')} bytes` : '', ...f.proof.shows, x.fields.length ? `Names in the answer (values not kept): ${x.fields.join(', ')}` : '', `Seen: ${f.proof.at}`].filter(Boolean).join('\n'))}</pre>` : '<p>No single answer proves this. Treat it as something to check.</p>'}` +
     (v ? `<h4>Attacker view</h4><p>${esc(v[0])}</p><h4>Risk</h4><p>${esc(v[1])}</p>` : '') +
-    (f.proof ? `<h4>How to reproduce</h4><pre>${esc(f.proof.reproduce)}</pre>` : '') +
-    `<h4>Remediation</h4>${f.fix ? listOrPara(f.fix) : '<p>Check it with the person who runs this system.</p>'}`
+    (x.steps.length ? `<h4>Steps to repeat</h4><ol>${x.steps.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>` : '') +
+    (f.proof ? `<h4>${f.proof.browser ? 'The link' : 'How to reproduce'}</h4><pre>${esc(f.proof.reproduce)}</pre>` : '') +
+    `<h4>Remediation</h4>${f.fix ? listOrPara(f.fix) : '<p>Check it with the person who runs this system.</p>'}` +
+    `<h4>How to check it is fixed</h4><p>${esc(x.recheck)}</p>`
   )
 }
 export const findingSections = (list: Finding[], place: string): string => list.map((f, i) => finding(f, i, place)).join('')

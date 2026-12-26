@@ -13,6 +13,7 @@ import { randomBytes } from 'crypto'
 import type { ReviewerKind, ReviewFocus, ReviewInfo, ReviewResult, SecretHit } from '../shared/types'
 import { modelArgs, modelLabel, type ModelChoice } from './seckit/modelplan'
 import { reviewerRun, explainFailure, REVIEWER_NAMES, type LocalModel, type ReviewerId } from './seckit/reviewers'
+import { shippedItems, shippedNames, writeShippedSkills } from './myreviewskills'
 import { SKILLS, skillNames, skillText, writePlugin } from './seckit/skills'
 import { homedir } from 'os'
 import { extractZip } from './importer'
@@ -149,6 +150,7 @@ export const packsRoot = (): string => join(dirs.root(), 'skill-packs')
 
 export function ensurePlugins(): string[] {
   writePlugin(pluginDir(), 'laramac-security', 'Laramac security skills: code review method, secrets, dependencies, recon, JavaScript recon and reports.')
+  writeShippedSkills(pluginDir())
   const mine = mySkillsDir()
   if (!existsSync(join(mine, '.claude-plugin', 'plugin.json'))) {
     mkdirSync(join(mine, '.claude-plugin'), { recursive: true })
@@ -162,12 +164,12 @@ export function ensurePlugins(): string[] {
 /** Every skill a review can load, and the ones that fit this project. */
 export function skillPlan(root: string | null): { items: SkillItem[]; stack: StackTag[]; recommended: string[]; files: number } {
   ensurePlugins()
-  const items = skillCatalog({ app: 'Laramac', ownDir: pluginDir(), mineDir: mySkillsDir(), packsRoot: packsRoot() })
+  const items = [...shippedItems(pluginDir()), ...skillCatalog({ app: 'Laramac', ownDir: pluginDir(), mineDir: mySkillsDir(), packsRoot: packsRoot() })]
   const stack = root ? detectStack(root) : []
   return { items, stack, recommended: recommend(items, stack), files: root ? listSourceFiles(root).length : 0 }
 }
 
-export const skillList = (): string[] => [...Object.keys(SKILLS), ...skillNames(join(mySkillsDir(), 'skills'))]
+export const skillList = (): string[] => [...Object.keys(SKILLS), ...shippedNames, ...skillNames(join(mySkillsDir(), 'skills'))]
 
 // ---------------------------------------------------------------- Any agent CLI
 

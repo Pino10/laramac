@@ -89,6 +89,8 @@ import { checkPackUpdates, installPack, packSkillFolders, packState, packUpdates
 import { connectClaudeDesktop, desktopAppInstalled, desktopConnected, desktopConfigPath, repairClaudeDesktop } from './desktop'
 import * as scan from './scan'
 import * as webruns from './webruns'
+import { browserTests } from './browsercheck'
+import { openBrowser } from './browserwindow'
 import { addDeepSeek, checkChoice, defaultThinker, think, thinkerName, thinkers } from './think'
 import { addFlows, countSignIns, flowsFor, forgetSignIns, signIn, signInsFor } from './websignin'
 import * as audit from './audit'
@@ -2506,6 +2508,14 @@ function registerIpc(): void {
         models: cleanModelChoice(getSettings().claudeModels),
         ai: !!req.ai,
         look: (l) => lookUpNpm(l),
+        browser: async (found, o) => {
+          const b = openBrowser(w.target, people, { cancelled: o.cancelled })
+          try {
+            return await browserTests(found, b.visit, { line: o.line, cancelled: o.cancelled, known: found.findings })
+          } finally {
+            b.close()
+          }
+        },
         ask: ((c) => (prompt: string, m: ModelChoice, onChild?: (x: ChildProcess) => void) => think(prompt, c, m, onChild, c.kind === 'claude' ? 6 : 15))(req.ai ? pickThinker(req.ai) : { kind: 'claude' as const }),
         known: req.known
           ? async (line) => {
