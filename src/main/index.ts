@@ -1,3 +1,4 @@
+import * as apiscan from './apiscan'
 import type { ReviewResult } from '../shared/types'
 import { dropNote, noteForRestart, takeNote } from './omegaresume'
 import { importedAddresses } from './webimport'
@@ -3144,6 +3145,49 @@ function registerIpc(): void {
     const r = req as ApiRequest
     if (!lab.readsOnly(r)) throw new ValidationError('The safety look repeats the request a few times, so it only works on GET requests.')
     return jobs.run(`Looking at ${r.name}`, () => lab.safetyCheck(api.sendRequest, r, apiVars(api.loadStore(), envId, colId)))
+  })
+  const scanSetup = (colId: unknown, envId: unknown) => {
+    const store = api.loadStore()
+    const collection = store.collections.find((c) => c.id === colId)
+    if (!collection) throw new ValidationError('That collection is no longer there.')
+    return { store, collection, vars: apiVars(store, envId, colId) }
+  }
+  handle('api:scan-hosts', (colId, envId) => {
+    const s = scanSetup(colId, envId)
+    return apiscan.outsideHosts(s.collection, s.vars)
+  })
+  handle('api:scan', async (o) => {
+    const s = scanSetup(o?.collection, o?.env)
+    if (apiscan.outsideHosts(s.collection, s.vars).length && o.authorized !== true) throw new ValidationError('Tick the box first: only APIs you own or may test.')
+    return jobs.run(`Testing ${s.collection.name}`, async (update) => {
+      const r = await apiscan.runApiScan({
+        collection: s.collection,
+        vars: s.vars,
+        varsB: o.envB ? apiVars(s.store, o.envB, o.collection) : undefined,
+        from: o.from === 'inside' ? 'inside' : 'outside',
+        envName: s.store.environments.find((e) => e.id === o.env)?.name,
+        send: api.sendRequest,
+        say: (t) => update(null, t)
+      })
+      apiscan.saveApiScan(r)
+      activity.push(r.findings.length ? 'info' : 'success', `Tested the API ${r.name}`, `${r.findings.length} ${r.findings.length === 1 ? 'thing' : 'things'} to look at.`)
+      return r
+    })
+  })
+  handle('api:scans', () => apiscan.listApiScans())
+  handle('api:scan-delete', (id) => {
+    apiscan.deleteApiScan(String(id))
+    return apiscan.listApiScans()
+  })
+  handle('api:scan-export', async (id, kind) => {
+    const html = apiscan.apiReportFile(String(id))
+    const ext = kind === 'docx' ? 'docx' : 'pdf'
+    const to = await dialog.showSaveDialog(mainWindow!, { title: 'Save the report', defaultPath: join(app.getPath('downloads'), `API security test.${ext}`) })
+    if (to.canceled || !to.filePath) return null
+    if (ext === 'docx') await omega.htmlToDocx(html, to.filePath)
+    else await htmlToPdf(html, to.filePath)
+    shell.showItemInFolder(to.filePath)
+    return to.filePath
   })
   handle('api:suggest', (res) => lab.suggestTests(res))
   handle('api:changes', (before, after) => {

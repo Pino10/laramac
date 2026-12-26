@@ -329,3 +329,482 @@ html[data-tone='light'] .hist-counts span[data-n='true'] {
   display: flex;
   gap: 6px;
 }
+
+/* ---------- Services: a heartbeat for each one ---------- */
+.rack {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+  margin: 16px 0 6px;
+}
+.rack-unit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+  padding: 14px 14px 12px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, currentColor 3%, transparent);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+.rack-unit:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, currentColor 28%, transparent);
+}
+.rack-unit[data-s='running'] {
+  border-color: color-mix(in srgb, var(--ok) 38%, var(--line));
+  box-shadow: 0 10px 34px -22px var(--ok);
+}
+.rack-unit[data-s='error'] {
+  border-color: color-mix(in srgb, var(--bad) 55%, var(--line));
+}
+.rack-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rack-top strong {
+  font-size: 13.5px;
+}
+.rack-top em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 12px;
+  opacity: 0.55;
+  font-variant-numeric: tabular-nums;
+}
+.rack-unit svg {
+  width: calc(100% + 28px);
+  margin: 0 -14px;
+  height: 44px;
+  overflow: hidden;
+}
+.rack-unit path {
+  fill: none;
+  stroke-width: 1.6;
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+}
+.rack-beat {
+  stroke: var(--ok);
+  animation: rack-scroll 2.6s linear infinite;
+}
+.rack-flat {
+  stroke: currentColor;
+  opacity: 0.22;
+  stroke-dasharray: 4 5;
+}
+.rack-foot {
+  font-size: 12px;
+  opacity: 0.62;
+}
+@keyframes rack-scroll {
+  to {
+    transform: translateX(-80px);
+  }
+}
+
+/* ---------- Things arrive gently. "backwards" leaves no transform behind, so pop-ups are not trapped. ---------- */
+.st-card,
+.lang-card,
+.server-card,
+.site-row,
+.gh-repo,
+.code-feature,
+.rack-unit,
+.launch-tile {
+  animation: arrive 0.42s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+:is(.st-card, .lang-card, .server-card, .site-row, .gh-repo, .code-feature, .rack-unit, .launch-tile):nth-child(2) {
+  animation-delay: 0.04s;
+}
+:is(.st-card, .lang-card, .server-card, .site-row, .gh-repo, .code-feature, .rack-unit, .launch-tile):nth-child(3) {
+  animation-delay: 0.08s;
+}
+:is(.st-card, .lang-card, .server-card, .site-row, .gh-repo, .code-feature, .rack-unit, .launch-tile):nth-child(4) {
+  animation-delay: 0.12s;
+}
+:is(.st-card, .lang-card, .server-card, .site-row, .gh-repo, .code-feature, .rack-unit, .launch-tile):nth-child(n + 5) {
+  animation-delay: 0.16s;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+.st-card,
+.lang-card[role='button'],
+.code-feature {
+  transition: transform 0.18s ease, border-color 0.18s ease;
+}
+.st-card:hover,
+.lang-card[role='button']:hover,
+.code-feature:hover {
+  transform: translateY(-3px);
+}
+
+/* ---------- Empty pages that show the way ---------- */
+.launch.launch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 44px 24px 30px;
+  text-align: center;
+}
+.launch h2 {
+  margin: 0;
+  font-size: 22px;
+  letter-spacing: -0.01em;
+}
+.launch > p {
+  margin: 0;
+  max-width: 48ch;
+  opacity: 0.65;
+}
+.launch-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+  width: 100%;
+  max-width: 860px;
+  margin-top: 16px;
+}
+.launch-tile {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  align-content: start;
+  text-align: left;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, currentColor 3%, transparent);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: transform 0.18s ease, border-color 0.18s ease;
+}
+.launch-tile:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, currentColor 30%, transparent);
+}
+.launch-tile svg {
+  opacity: 0.85;
+}
+.launch-tile small {
+  opacity: 0.6;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.windows {
+  position: relative;
+  width: 210px;
+  height: 104px;
+}
+.windows i {
+  position: absolute;
+  width: 128px;
+  height: 80px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  background:
+    linear-gradient(color-mix(in srgb, currentColor 18%, transparent), color-mix(in srgb, currentColor 18%, transparent)) 12px 34px / 70px 6px no-repeat,
+    linear-gradient(color-mix(in srgb, currentColor 10%, transparent), color-mix(in srgb, currentColor 10%, transparent)) 12px 48px / 96px 6px no-repeat,
+    radial-gradient(circle, color-mix(in srgb, currentColor 45%, transparent) 2.5px, transparent 3px) 8px 6px / 11px 11px no-repeat,
+    radial-gradient(circle, color-mix(in srgb, currentColor 30%, transparent) 2.5px, transparent 3px) 19px 6px / 11px 11px no-repeat,
+    color-mix(in srgb, currentColor 4%, var(--bg, #0b0b0c));
+  animation: drift 6s ease-in-out infinite;
+}
+.windows i:nth-child(1) {
+  left: 0;
+  top: 2px;
+  opacity: 0.5;
+}
+.windows i:nth-child(2) {
+  right: 0;
+  top: 8px;
+  opacity: 0.7;
+  animation-delay: -2s;
+}
+.windows i:nth-child(3) {
+  left: 41px;
+  top: 20px;
+  animation-delay: -4s;
+}
+@keyframes drift {
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+/* ---------- Laramac Code: a little editor typing ---------- */
+@media (min-width: 1181px) {
+  .code-hero.code-hero {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+}
+.code-mock {
+  width: 240px;
+  display: grid;
+  gap: 9px;
+  padding: 14px 16px 18px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(8, 10, 16, 0.62);
+  transform: perspective(900px) rotateY(-9deg);
+}
+.code-mock i {
+  display: block;
+  height: 7px;
+  border-radius: 4px;
+  background: var(--c, #7c8aa5);
+  width: var(--w, 50%);
+  margin-left: var(--in, 0);
+  transform-origin: left;
+  animation: typing 7s steps(18) infinite backwards;
+}
+@keyframes typing {
+  0% {
+    transform: scaleX(0);
+  }
+  22%,
+  92% {
+    transform: scaleX(1);
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+@media (max-width: 1180px) {
+  .code-mock {
+    display: none;
+  }
+}
+
+/* ---------- API client ---------- */
+.apic-side {
+  min-width: 0;
+  overflow: hidden;
+}
+.apic-actions {
+  flex-wrap: wrap;
+  gap: 0;
+}
+.apic-actions .btn {
+  padding-inline: 10px;
+}
+.apic-actions .icon-btn {
+  width: 28px;
+  height: 28px;
+}
+.apic-tree {
+  overflow-x: hidden;
+}
+.apic-main > .apisec {
+  overflow-y: auto;
+  min-height: 0;
+}
+.apisec {
+  padding: 20px;
+  border-radius: var(--r-lg);
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+.apisec-head {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.apisec-head > div {
+  flex: 1;
+}
+.apisec-head h2 {
+  margin: 0;
+  font-size: 17px;
+}
+.apisec-head p {
+  margin: 3px 0 0;
+  opacity: 0.65;
+  font-size: 13px;
+}
+.apisec-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+.apisec-grid > * {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  font-size: 12.5px;
+}
+.apisec-go {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.apisec-result {
+  display: grid;
+  gap: 10px;
+}
+
+/* ---------- Reports and "do these first" ---------- */
+.report-dl {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px;
+  gap: 2px;
+  font-size: 12.5px;
+}
+.report-dl > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  opacity: 0.65;
+}
+.report-dl button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.report-dl button:hover {
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+.report-dl button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.do-first {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 14px 16px;
+  margin: 4px 0 12px;
+  background: color-mix(in srgb, currentColor 3%, transparent);
+}
+.do-first ol {
+  list-style: none;
+  counter-reset: n;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+.do-first li {
+  counter-increment: n;
+  display: grid;
+  grid-template-columns: 26px 1fr;
+  gap: 2px 10px;
+  align-content: start;
+}
+.do-first li::before {
+  content: counter(n);
+  grid-row: span 2;
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  font-weight: 600;
+  font-size: 12.5px;
+  border: 1px solid currentColor;
+  color: var(--warn);
+}
+.do-first li[data-sev='critical']::before,
+.do-first li[data-sev='high']::before {
+  color: var(--bad);
+}
+.do-first li span {
+  font-weight: 560;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.do-first li small {
+  opacity: 0.6;
+  font-size: 12px;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ---------- Which Claude ---------- */
+.model-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+}
+.model-cards button {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.model-cards button[aria-checked='true'] {
+  border-color: currentColor;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+.model-cards small {
+  opacity: 0.62;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+/* The Git page already says which host is open. */
+.git-sub .sub-head {
+  display: none;
+}
+.gh-connect {
+  max-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rack-beat,
+  .windows i,
+  .code-mock i,
+  .st-card,
+  .lang-card,
+  .server-card,
+  .site-row,
+  .gh-repo,
+  .code-feature,
+  .rack-unit,
+  .launch-tile {
+    animation: none !important;
+  }
+}
+.apic.apic {
+  height: calc(100vh - 134px);
+}
+.code-features.code-features {
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}

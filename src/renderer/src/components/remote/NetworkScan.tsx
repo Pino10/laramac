@@ -1,6 +1,7 @@
 import History from '../History'
+import ReportButtons from '../ReportButtons'
 import { useCallback, useEffect, useState } from 'react'
-import { AlertTriangle, Check, ExternalLink, FileText, Loader2, Network, Plus, Radar, ShieldCheck, Square, Trash2 } from 'lucide-react'
+import { AlertTriangle, Check, ExternalLink, Loader2, Network, Plus, Radar, ShieldCheck, Square, Trash2 } from 'lucide-react'
 import type { AiChoice, NetFinding, NetHost, NetScan, NetScanInfo, SshServerInput } from '@shared/types'
 import { useApp } from '../../store'
 import AiPicker from '../AiPicker'
@@ -162,12 +163,7 @@ function Result({ s, onAdd }: { s: NetScan; onAdd: (x: SshServerInput) => void }
           </span>
         </div>
         <Sevs c={s.counts} />
-        <button className="btn btn-sm" disabled={busy.has('net-report')} onClick={() => save('pdf')}>
-          <FileText size={13} /> PDF
-        </button>
-        <button className="btn btn-sm" disabled={busy.has('net-report')} onClick={() => save('docx')}>
-          <FileText size={13} /> Word
-        </button>
+        <ReportButtons busy={busy.has('net-report')} onSave={save} />
       </div>
       {s.overall && <p>{s.overall}</p>}
       {!!s.next?.length && (

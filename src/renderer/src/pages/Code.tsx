@@ -73,6 +73,11 @@ export default function Code(): React.JSX.Element {
             </div>
           )}
         </div>
+        <div className="code-mock" aria-hidden>
+          {[['34%', '#c084fc', 0], ['62%', '#60a5fa', 1], ['48%', '#94a3b8', 1], ['70%', '#34d399', 2], ['40%', '#fbbf24', 2], ['56%', '#60a5fa', 1], ['22%', '#c084fc', 0]].map(([w, c, depth], n) => (
+            <i key={n} style={{ ['--w' as string]: w, ['--c' as string]: c, ['--in' as string]: `${Number(depth) * 16}px`, animationDelay: `${n * 0.45}s` }} />
+          ))}
+        </div>
       </section>
 
       {s.installed && sites.length > 0 && (

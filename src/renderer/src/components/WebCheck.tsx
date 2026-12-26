@@ -1,6 +1,8 @@
 import History from './History'
+import DoFirst from './DoFirst'
+import ReportButtons from './ReportButtons'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Check, ChevronRight, Download, ExternalLink, FileUp, Globe2, Laptop, Pause, Play, Radar, Square, Trash2, UserRound } from 'lucide-react'
+import { ArrowLeft, Check, ChevronRight, ExternalLink, FileUp, Globe2, Laptop, Pause, Play, Radar, Square, Trash2, UserRound } from 'lucide-react'
 import type { AiChoice, ReconSeverity, WebCheckDetail, WebCheckInfo, WebSignIns } from '@shared/types'
 import { useApp } from '../store'
 import { SevCounts, StepIcon } from '../pages/Recon'
@@ -253,12 +255,7 @@ function Result({ id, info, onBack, onList }: { id: string; info?: WebCheckInfo;
             </>
           ) : (
             <>
-              <button className="btn btn-sm btn-primary" disabled={busy.has('web-export')} onClick={() => void act('web-export', () => api.invoke('web:export', id, 'pdf'))}>
-                <Download size={12} /> Report (PDF)
-              </button>
-              <button className="btn btn-sm" disabled={busy.has('web-export')} onClick={() => void act('web-export', () => api.invoke('web:export', id, 'docx'))}>
-                Word
-              </button>
+              <ReportButtons busy={busy.has('web-export')} onSave={(kind) => void act('web-export', () => api.invoke('web:export', id, kind))} />
               <button
                 className="icon-btn danger-text"
                 aria-label="Delete this scan"
@@ -303,6 +300,7 @@ function Result({ id, info, onBack, onList }: { id: string; info?: WebCheckInfo;
       </div>
       {tab === 'findings' && (
         <>
+          {!running && <DoFirst items={findings} />}
           <div className="panel">
             {findings.length === 0 && <div className="empty dim">{running ? 'Findings appear as the steps finish.' : s.status === 'done' ? 'Nothing stood out in what could be checked. Look at “What was checked” to see how far it got.' : 'It stopped before it could say anything.'}</div>}
             {findings.map((f) => (

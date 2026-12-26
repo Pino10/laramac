@@ -735,6 +735,38 @@ export interface ApiHistoryItem {
   request?: ApiRequest
 }
 
+export interface ApiScanFinding {
+  severity: ReconSeverity
+  title: string
+  request: string
+  url: string
+  detail: string
+  fix: string
+  status: 'confirmed' | 'possible'
+}
+export interface ApiScanRow {
+  name: string
+  method: HttpMethod
+  url: string
+  status: number | null
+  signedOut: number | null
+  note: string
+}
+/** A security test of one collection, from one side of the network. */
+export interface ApiScan {
+  id: string
+  collection: string
+  name: string
+  createdAt: string
+  from: 'outside' | 'inside'
+  env?: string
+  rows: ApiScanRow[]
+  findings: ApiScanFinding[]
+  counts: Record<ReconSeverity, number>
+  notes: string[]
+  sent: number
+}
+
 export interface ApiStore {
   collections: ApiCollection[]
   environments: ApiEnvironment[]
@@ -2028,6 +2060,11 @@ export interface Channels {
   'api:suggest': { args: [ApiResponse]; result: ApiAssertion[] }
   'api:changes': { args: [string, string]; result: ApiChange[] }
   'api:docs': { args: [string]; result: string | null }
+  'api:scan': { args: [{ collection: string; env: string | null; envB: string | null; from: 'outside' | 'inside'; authorized: boolean }]; result: ApiScan }
+  'api:scan-hosts': { args: [string, string | null]; result: string[] }
+  'api:scans': { args: []; result: ApiScan[] }
+  'api:scan-delete': { args: [string]; result: ApiScan[] }
+  'api:scan-export': { args: [string, 'pdf' | 'docx']; result: string | null }
   'api:run': { args: [string, string | null, string | null]; result: ApiRunResult[] }
   'api:import': { args: [string]; result: ApiImportResult }
   'api:import-file': { args: []; result: ApiImportResult | null }

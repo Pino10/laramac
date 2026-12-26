@@ -1,3 +1,12 @@
+## 1.17.0
+
+- API client: a security test for a whole collection (also one imported from Postman). It checks sign-in, made-up tokens, a second account, address lists that can be fooled, exposed files and settings. Run it outside and inside your network and compare. Nothing that could change data is sent. PDF and Word report.
+- Code review and Omega: choose "Opus where it counts", Sonnet, or Opus for everything.
+- Web scan: also finds folders that list their files and data addresses other websites may read.
+- Server scan without an AI now sums up the state, what to do first and what belongs together.
+- "Do these first" on scan results, and the same easy report buttons everywhere.
+- Services has a new live picture. Tidier empty pages for Sites and the API client, a livelier Laramac Code page, gentle animations, and a cleaner Git page.
+
 ## New in 1.16.1
 
 - An Omega review that is running when you update Laramac now carries on by itself after the restart.

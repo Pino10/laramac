@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import ApiSecurity from '../components/ApiSecurity'
 import { FileText,
   Check,
   ChevronDown,
@@ -16,8 +17,7 @@ import { FileText,
   Trash2,
   Upload,
   Variable,
-  X
-} from 'lucide-react'
+  X, ShieldCheck } from 'lucide-react'
 import type {
   ApiAssertion,
   ApiCollection,
@@ -232,6 +232,7 @@ export default function ApiClient(): React.JSX.Element {
   }, [api, sites])
   const [activeId, setActiveId] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('params')
+  const [testing, setTesting] = useState(false)
   const [respTab, setRespTab] = useState<'body' | 'headers' | 'tests' | 'changes' | 'lab'>('body')
   const [pretty, setPretty] = useState(true)
   const [responses, setResponses] = useState<Record<string, ApiResponse | { error: string }>>({})
@@ -400,6 +401,9 @@ export default function ApiClient(): React.JSX.Element {
           >
             <FolderPlus size={14} /> Collection
           </button>
+          <button className="icon-btn" data-tip="Security test a collection" aria-label="Security test" aria-pressed={testing} onClick={() => setTesting((v) => !v)}>
+            <ShieldCheck />
+          </button>
           <button className="icon-btn" data-tip="Import Postman, Insomnia or OpenAPI" aria-label="Import a file" onClick={async () => imported(await act('api-import', () => api.invoke('api:import-file')))}>
             <FileUp />
           </button>
@@ -560,16 +564,27 @@ export default function ApiClient(): React.JSX.Element {
       </aside>
 
       <section className="apic-main">
-        {!active ? (
-          <div className="group empty-state" style={{ marginTop: 40 }}>
-            <strong>Test an API</strong>
-            <span>Pick a request on the left, create a collection, or import a Postman collection or environment, an Insomnia export, an OpenAPI file or a cURL command.</span>
-            <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-              <button className="btn btn-primary" onClick={async () => imported(await act('api-import', () => api.invoke('api:import-file')))}>
-                <FileUp size={14} /> Import a file
+        {testing ? (
+          <ApiSecurity collections={store.collections} environments={[...store.environments, ...siteEnvs]} envId={store.activeEnv ?? null} onClose={() => setTesting(false)} onImport={async () => imported(await act('api-import', () => api.invoke('api:import-file')))} />
+        ) : !active ? (
+          <div className="launch glass">
+            <h2>Test an API</h2>
+            <p>Send requests, keep them in collections, and check that the API is safe.</p>
+            <div className="launch-tiles">
+              <button type="button" className="launch-tile" onClick={async () => imported(await act('api-import', () => api.invoke('api:import-file')))}>
+                <FileUp size={18} />
+                <strong>Import</strong>
+                <small>A Postman collection or environment, Insomnia or OpenAPI.</small>
               </button>
-              <button className="btn" onClick={() => setDialog({ kind: 'paste' })}>
-                Paste cURL
+              <button type="button" className="launch-tile" onClick={() => setDialog({ kind: 'paste' })}>
+                <Copy size={18} />
+                <strong>Paste cURL</strong>
+                <small>Turn a command you were given into a request.</small>
+              </button>
+              <button type="button" className="launch-tile" onClick={() => setTesting(true)}>
+                <ShieldCheck size={18} />
+                <strong>Security test</strong>
+                <small>A whole collection, from outside and inside your network.</small>
               </button>
             </div>
           </div>
