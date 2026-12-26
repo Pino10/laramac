@@ -3,7 +3,7 @@ import { Bot, KeyRound, Laptop, Sparkles } from 'lucide-react'
 import type { AiChoice, AiThinker } from '@shared/types'
 import { useApp } from '../store'
 
-const same = (a: AiChoice, b: AiChoice): boolean => a.kind === b.kind && (a.kind === 'claude' || (b.kind === 'model' && a.baseUrl === b.baseUrl))
+const same = (a: AiChoice, b: AiChoice): boolean => a.kind === b.kind && (a.kind === 'claude' || b.kind === 'opencode' || (a.kind === 'model' && b.kind === 'model' && a.baseUrl === b.baseUrl))
 
 /** Which AI does this job. Every AI you have is here, and DeepSeek can be added on the spot. */
 export default function AiPicker({ value, onChange, label = 'Which AI', off, note, agents, prefer }: { value: AiChoice | null; onChange: (c: AiChoice | null) => void; label?: string; off?: string; note?: string; /** Only an AI that Claude Code can work on. */ agents?: boolean; /** Start with your usual AI, even when None is a choice. */ prefer?: boolean }): React.JSX.Element {
@@ -40,7 +40,7 @@ export default function AiPicker({ value, onChange, label = 'Which AI', off, not
             <span className="reviewer-ic">{t.choice.kind === 'claude' ? <Sparkles size={16} /> : t.remote ? <Bot size={16} /> : <Laptop size={16} />}</span>
             <span className="reviewer-text">
               <strong>{t.name}</strong>
-              <small>{t.ready && !usable(t) ? 'Its server does not speak the format this needs. It works for scans and questions.' : t.ready ? t.about : t.choice.kind === 'claude' ? 'Install Claude Code on the AI tools page.' : 'Not answering right now.'}</small>
+              <small>{t.ready && !usable(t) ? t.choice.kind === 'opencode' ? 'Omega runs inside Claude Code. OpenCode works for scans and questions.' : 'Its server does not speak the format this needs. It works for scans and questions.' : t.ready ? t.about : t.choice.kind === 'claude' ? 'Install Claude Code on the AI tools page.' : 'Not answering right now.'}</small>
             </span>
           </button>
         ))}

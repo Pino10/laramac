@@ -18,6 +18,7 @@ import { corsReflection, errorLeak, proofOf, TEST_ORIGIN } from './seckit/confir
 import { EXPOSURE_PATHS, exposureReal, MORE_EXPOSURE_PATHS, pageInfo, type PageInfo } from './seckit/recon'
 import { pageFindings, plainHttpFindings } from './outside'
 import { chainFindings, followChain } from './redirects'
+import { LEFTOVERS, NAMES } from './fuzzwords'
 
 export type Who = 'out' | 'a' | 'b'
 export const WHO_WORDS: Record<Who, string> = { out: 'a stranger', a: 'person A', b: 'person B' }
@@ -238,6 +239,8 @@ export interface WebOptions {
   /** Something only person A should see: an e-mail address, a customer number. */
   marker?: string
   depth: 'quick' | 'full'
+  /** The most names to try. Fewer in tests. */
+  most?: number
   /** Addresses found another way that a stranger should look at too. */
   seeds?: string[]
 }
@@ -261,8 +264,17 @@ export interface WebOutcome {
 
 const fid = (...p: string[]): string => createHash('sha1').update(p.join('|')).digest('hex').slice(0, 12)
 /** The proof of an answer, with the visitor named instead of what they sent. */
+/** The names of the fields or settings in an answer, never their values. */
+export function fieldNames(body: string): string[] {
+  const b = body.slice(0, 200_000)
+  const json = /^\s*[[{]/.test(b)
+  const found = json ? [...b.matchAll(/"([A-Za-z_][\w.-]{0,40})"\s*:/g)].map((m) => m[1]) : /<\w+[\s>]/.test(b) ? [] : [...b.matchAll(/^\s*(?:export\s+)?([A-Z][A-Z0-9_]{2,60})\s*=/gm)].map((m) => m[1])
+  return [...new Set(found)].slice(0, 30)
+}
+
 export const showing = (r: Answer, shows: string[], who: Who = 'out', sent?: Record<string, string>): NonNullable<ReconFindingInfo['proof']> => {
-  const p = proofOf({ url: cleanUrl(r.url), status: r.status, headers: r.headers, body: r.body, shows, sent })
+  const fields = fieldNames(r.body)
+  const p = { ...proofOf({ url: cleanUrl(r.url), status: r.status, headers: r.headers, body: r.body, shows, sent }), ...(fields.length ? { fields } : {}) }
   return who === 'out' ? p : { ...p, request: `${p.request} (as ${WHO_WORDS[who]})`, reproduce: `Sign in as ${WHO_WORDS[who]} in a private window, then open: ${cleanUrl(r.url)}` }
 }
 
@@ -354,6 +366,46 @@ export async function runWebCheck(target: WebTarget, o: WebOptions, ctx: WebCont
     if (!ok && read.out.size <= 1) notes.push('Only the first address answered, and it showed no page. The rest of this check has little to work with.')
     return `${read.out.size} addresses, ${ok} pages opened`
   })
+  if (o.depth === 'full')
+    await step('names', 'Try the names people often leave open', async () => {
+      const nf = await client.get(`${origin}/laramac-check-${Date.now().toString(36)}x`)
+      const names = [...NAMES, ...LEFTOVERS].filter((n) => !EXPOSURE_PATHS.includes(n) && !MORE_EXPOSURE_PATHS.includes(n)).map((n) => ({ n, url: `${origin}/${n}` })).filter((x) => (safeToAsk(x.url, origin) || LEFTOVERS.includes(x.n)) && !read.out.has(x.url)).slice(0, o.most ?? 900)
+      let tried = 0
+      let open = 0
+      for (const { n, url } of names) {
+        if (client.sent > L.cap * 0.4) break
+        tried++
+        const r = await client.get(url, 'out', {}, 70_000).catch((e) => { if (e instanceof Stopped) throw e; return null })
+        if (!r || r.status !== 200 || !r.body.trim() || (nf.status === 200 && alike(r.body, nf.body) > 0.9) || refused(r)) continue
+        const home200 = read.out.get(home)
+        if (home200 && alike(r.body, home200.body) > 0.95) continue
+        const page = /html/i.test(r.headers.get('content-type') ?? '') || /^\s*<(!doctype|html)/i.test(r.body)
+        // A file that should be a file, answered with a web page, is the site's own "not found".
+        if (LEFTOVERS.includes(n)) {
+          if (page) continue
+          const again = await client.get(url, 'out', {}, 70_000)
+          if (again.status !== 200) continue
+          open++
+          add({ id: fid('leftover', n), kind: 'found', severity: /\.(sql|zip|gz|rar|7z|pem|key|pfx)$|id_rsa|password|secret|credential|\.env/i.test(n) ? 'high' : 'low', title: `${n} can be downloaded by anyone`, url: cleanUrl(url), description: `Nothing links to /${n}. It was found by trying the names people often leave behind, and it answers with a file.`, fix: 'Remove it from the web folder or block it in the web server. If it holds a password or key, change that too.', confidence: 'confirmed', proof: showing(again, ['It answers 200 with a file, not a web page', 'A made-up name does not', 'Asked twice with the same result']) })
+          continue
+        }
+        read.out.set(url, r)
+        open++
+        ctx.line(`found by name: /${n}`)
+        if (page) {
+          try {
+            infos.push(pageInfo(url, r.status, r.headers, r.body, r.ms))
+          } catch {
+            // A page that cannot be broken down.
+          }
+        }
+        if (/admin|debug|actuator|console|phpmyadmin|adminer|telescope|horizon|_profiler|backup/i.test(n) && !/<input\b[^>]*type\s*=\s*["']?password/i.test(r.body)) {
+          const again = await client.get(url, 'out', {}, 70_000)
+          if (again.status === 200) add({ id: fid('named', n), kind: 'found', severity: 'medium', title: `/${n} opens for a stranger`, url: cleanUrl(url), description: `Nothing links to /${n}. It was found by trying common names, it asks for no password, and its name suggests it is not meant for everyone.`, fix: 'Ask for a sign-in and check the role on the server, or remove it from the live site.', confidence: 'possible', proof: showing(again, [`It answers 200 with ${again.body.length} characters`, 'A made-up name does not', 'Asked twice with the same result']) })
+        }
+      }
+      return `${tried} names tried, ${open} answered`
+    })
   for (const who of ['a', 'b'] as const) {
     if (!o.people[who]) continue
     await step(`me-${who}`, `Look around as ${WHO_WORDS[who]}`, async () => {
@@ -446,6 +498,22 @@ export async function runWebCheck(target: WebTarget, o: WebOptions, ctx: WebCont
         if (seenRaw(r2)) {
           hits++
           add({ id: fid('reflect', shapeOf(t.u), t.key), kind: 'xss', severity: 'high', title: `Text from the address is put into ${pathOf(t.u)} as it is (${t.key})`, url: cleanUrl(t.u), description: `Whatever stands in “${t.key}” becomes part of the page, tags included. A link can carry script that runs in the visitor’s browser.`, fix: '1. Escape the value where it is printed (in Blade {{ }}, in plain PHP htmlspecialchars).\n2. Add a Content-Security-Policy as a second line of defence.', confidence: 'confirmed', proof: showing(r2, [`Our made-up tag <${tag}> came back as a real tag`, 'Asked twice with the same result'], t.who) })
+        }
+      }
+      // Other ways to write the same harmless marker, for filters that only know the plain one.
+      else {
+        const html = (r: Answer): boolean => /html/i.test(r.headers.get('content-type') ?? '')
+        const variants: { send: string; hit: (r: Answer) => boolean; title: string; shows: string }[] = [
+          { send: `%22%3E%3C${tag}%3E`, hit: seenRaw, title: 'Text written as codes gets past the escaping', shows: `The marker was sent written as codes and came back as a real tag <${tag}>` },
+          { send: `${tag}" data-${tag}="1`, hit: (r) => html(r) && new RegExp(`<[a-z][^<>]*\\sdata-${tag}="1`, 'i').test(r.body), title: 'Text from the address can add to a tag on the page', shows: `Our made-up attribute data-${tag} became part of a tag` }
+        ]
+        for (const v of variants) {
+          if (!v.hit(await ask(t, v.send))) continue
+          const again = await ask(t, v.send)
+          if (!v.hit(again)) continue
+          hits++
+          add({ id: fid('reflect', shapeOf(t.u), t.key), kind: 'xss', severity: 'high', title: `${v.title} in ${pathOf(t.u)} (${t.key})`, url: cleanUrl(t.u), description: `“${t.key}” changes the page’s own HTML. A link can carry script that runs in the visitor’s browser.`, fix: '1. Escape the value where it is printed, quotes included (in Blade {{ }}, in plain PHP htmlspecialchars with ENT_QUOTES).\n2. Do not decode the value a second time.\n3. Add a Content-Security-Policy as a second line of defence.', confidence: 'confirmed', proof: showing(again, [v.shows, 'Asked twice with the same result'], t.who) })
+          break
         }
       }
       const one = await ask(t, `${was}'`)

@@ -1611,7 +1611,7 @@ export interface ModelServerInput {
 }
 
 /** Which AI does a job: Claude Code, or a model on a server you added or that runs on this Mac. */
-export type AiChoice = { kind: 'claude' } | { kind: 'model'; baseUrl: string; model: string }
+export type AiChoice = { kind: 'claude' } | { kind: 'model'; baseUrl: string; model: string } | { kind: 'opencode'; model: string }
 export interface AiThinker {
   choice: AiChoice
   name: string
@@ -2387,7 +2387,7 @@ export interface ReconFindingInfo {
   /** Confirmed: the problem itself was seen. Possible: the evidence points at it but does not prove it. */
   confidence?: 'confirmed' | 'possible'
   /** The request, the size and fingerprint of the answer, and what in it proves the finding. */
-  proof?: { request: string; reproduce: string; status: number; contentType?: string; bytes: number; sha256: string; at: string; shows: string[] }
+  proof?: { request: string; reproduce: string; status: number; contentType?: string; bytes: number; sha256: string; at: string; shows: string[]; fields?: string[]; /** Seen in the hidden browser: the proof is a link to open. */ browser?: boolean }
   verdict?: 'confirmed' | 'false-positive'
   aiNote?: string
 }

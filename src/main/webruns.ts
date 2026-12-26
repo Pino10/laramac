@@ -13,10 +13,11 @@ import type { ReconFindingInfo, ReconSeverity, ReconStep, ScanFinding, WebCheckD
 import { findCli } from './aitools'
 import { esc, page } from './omegareport'
 import { findingSections, reportFindings, resultsTable } from './outside'
+import type { BrowserOutcome } from './browsercheck'
 import { dirs } from './paths'
 import { runtimeEnv } from './runtimes'
 import { modelArgs, type ModelChoice } from './seckit/modelplan'
-import { cleanTries, cleanUrl, mapForAi, runTries, runWebCheck, triesPrompt, WHO_WORDS, type SignIn, type WebTarget } from './webcheck'
+import { cleanTries, cleanUrl, mapForAi, runTries, runWebCheck, triesPrompt, WHO_WORDS, type SignIn, type WebOutcome, type WebTarget } from './webcheck'
 
 const dir = (): string => join(dirs.root(), 'webscans')
 const ID = /^[a-z0-9-]{8,80}$/
@@ -125,6 +126,8 @@ export interface WebRun {
   /** Runs Nuclei, when asked for. */
   known?: (line: (t: string) => void) => Promise<ScanFinding[]>
   pause?: number
+  /** Opens pages in a real browser. */
+  browser?: (w: WebOutcome, o: { line: (t: string) => void; cancelled: () => boolean }) => Promise<BrowserOutcome>
   /** Looks up published problems of JavaScript libraries. */
   look?: Parameters<typeof smartTests>[2]
 }
@@ -157,6 +160,30 @@ export function startWebCheck(o: WebRun, emit: (i: WebCheckInfo) => void, line: 
       Object.assign(d, { findings: w.findings, pages: w.pages, notes: w.notes, requests: w.requests })
       if (d.steps[0]?.status === 'failed') throw new Error(d.steps[0].detail)
       let writes: string[] = []
+      if (o.browser && o.depth !== 'quick' && !r.cancelled) {
+        const label = 'Open the pages in a real browser, and put a harmless marker in their addresses'
+        step('browser', label, 'running')
+        try {
+          const b = await o.browser(w, { line: (x) => line(id, x), cancelled: () => r.cancelled })
+          d.findings.push(...b.findings.filter((f) => !d.findings.some((x) => x.id === f.id)))
+          w.findings = d.findings
+          // What only the browser found is read the ordinary way, so the later tests cover it.
+          let more = 0
+          for (const u of b.opened.slice(0, 40)) {
+            if (r.cancelled) break
+            const a = await w.client.get(u, 'out').catch(() => null)
+            if (!a || a.status !== 200) continue
+            more++
+            w.read.out.set(u, a)
+            if (!d.pages.some((p) => p.url === cleanUrl(u))) d.pages.push({ url: cleanUrl(u), out: '200', title: 'Found in the browser' })
+          }
+          w.pages = d.pages
+          d.requests = w.client.sent
+          step('browser', label, 'done', `${b.pages} pages opened, ${b.tried} markers tried, ${more} addresses only the browser could find. ${b.findings.length} found`)
+        } catch (e) {
+          step('browser', label, r.cancelled ? 'skipped' : 'failed', (e as Error).message.slice(0, 200))
+        }
+      }
       if (!r.cancelled) {
         const label = 'Smarter tests: the site’s own scripts, closed pages under other spellings, records, values'
         step('smart', label, 'running')

@@ -2,6 +2,21 @@
 
 What changed in each version of Laramac, newest first. The **Upkeep, Updates** page in the app shows the same notes, taken from each [release](https://github.com/Pino10/laramac/releases). Older entries describe the app as it was then: the [README](README.md) describes it as it is now.
 
+## 1.20.0 (26 December 2026)
+
+**Findings you can act on**
+- Every web scan and domain check finding now says what was sent, which names came back (never their values), what somebody can do with it, the steps to repeat it, how to fix it and how to check it is fixed. The report says the same.
+
+**The web scan tests more like a person**
+- Full and Omega scans open pages in a real, hidden browser, follow the links that scripts draw, and put a harmless marker in the address. If the marker runs, that is proof. The window can only read.
+- It tries the names people often leave open, such as old backups and admin pages.
+- It tries the same harmless marker written in other ways, to get past filters that only know the plain one.
+
+**More help from AI and skills**
+- OpenCode can be picked as the AI, with all of its tools switched off. Laramac checks that before every question.
+- Two review methods ship with Laramac: a full code review with evidence, and a retest of a new version.
+- A new optional skill set: Mayan's web security audit.
+
 ## 1.19.1 (26 December 2026)
 
 - The Omega web scan now reports addresses that hand out passwords, account numbers or balances, and no longer mistakes the examples in an API description for real data.

@@ -104,6 +104,15 @@ export const SKILL_PACKS: SkillPack[] = [
     about: 'Anthropic’s /security-review: a senior security engineer’s review of your changes that only reports high-confidence problems and filters out the usual false positives. Use it as /security-review in Claude Code too.',
     layout: 'commands',
     pick: ['security-review']
+  },
+  {
+    id: 'mayan',
+    name: 'Web security audit (Mayan)',
+    repo: 'mayanthacreates/web-security-skill',
+    license: 'MIT',
+    about: 'A black-box audit of a website that changes nothing, with a guide for each kind of site (shop, payments, health and bookings, SaaS, APIs, WordPress, privacy) and one table of severity, finding, proof, fix and why.',
+    layout: 'skills',
+    pick: ['web-security']
   }
 ]
 

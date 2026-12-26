@@ -360,7 +360,7 @@ async function run(info: ReconInfo, req: ReconRequest, emit: Emit, line: Line): 
       push()
       try {
         const seen = { ...result, findings: findings as ReconResult['findings'] }
-        const report = req.ai?.kind === 'model' ? await think(reconPrompt(seen) + siteBrief(sites), req.ai, 'auto', undefined, 20) : await aiReport(seen, req.ai ? 'claude' : req.reviewer, d, r, (t) => line(info.id, t), siteBrief(sites))
+        const report = req.ai && req.ai.kind !== 'claude' ? await think(reconPrompt(seen) + siteBrief(sites), req.ai, 'auto', undefined, 20) : await aiReport(seen, req.ai ? 'claude' : req.reviewer, d, r, (t) => line(info.id, t), siteBrief(sites))
         writeFileSync(join(d, 'report.md'), report)
         applyVerdicts(report, findings)
         writeFileSync(join(d, 'result.json'), JSON.stringify({ ...result, findings, sites }))
